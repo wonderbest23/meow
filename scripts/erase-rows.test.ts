@@ -18,7 +18,7 @@ async function main() {
     assert.match(row.body, /되돌릴 수 없어요/, `${row.id}: 확인 창에 되돌릴 수 없다는 말이 없다`);
     assert.match(row.title, /\?$/, `${row.id}: 제목은 묻는 말`);
     assert.notEqual(row.yes, ERASE_CANCEL);
-    assert.ok(row.label.endsWith("지우기"));
+    assert.ok(row.label.endsWith("삭제"));
   }
 
   // 2) 자리 — 개인정보 · 보안 묶음, 회원 탈퇴 줄 바로 아래(참고 앱 앱 코드: 데이터 초기화 ≠ 탈퇴, 같은 묶음)

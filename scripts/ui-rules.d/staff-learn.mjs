@@ -2,7 +2,7 @@
  * 직원 연결 2단계 · 업무 가르치기(lib/staff-learn · 스위치 STAFF_LEARN_ENABLED, 기본 꺼짐) — 휴대폰 폭. 소스 쪽 규칙: scripts/staff-learn.test.ts 마)
  *   · 스위치가 꺼져 있으면 사람 탭에 입구가 없고, 가르치기 주소 · 초안 주소는 없는 화면(notFound — 화면이 그려지지 않는다)
  *   · 스위치가 켜진 미리보기(서버가 STAFF_LEARN_ENABLED=1 로 떠 있을 때)면 사람 탭 입구 → 가르치기 화면의 시작 칸 · 목록이 화면 폭을 넘지 않는다(375 · 412)
- * 서버 브라우저(작업 서버) · 실제 AI 는 부르지 않는다 — [보여 주기 시작]은 누르지 않는다.
+ * 서버 브라우저(작업 서버) · 실제 AI 는 부르지 않는다 — [기록 시작]은 누르지 않는다.
  */
 export default async function staffLearn({ page, BASE, mobile, check, sleep, violations }) {
   if (!mobile) return;

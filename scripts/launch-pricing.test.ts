@@ -26,7 +26,7 @@ for (const gone of ["PLAN_TYPE_PRICING", "PLAN_DEFAULT_PRICE", "planPrice", "PLA
 assert.equal(productAmount("domain"), DOMAIN_PRODUCT_AMOUNT);
 // 공개 문서(약관·사업자 정보)의 가격도 같은 값을 쓴다
 const terms = JSON.stringify(createLegalDocument("terms", defaultPlatformLegalSettings));
-for (const text of ["9,900원", "사업계획서 작성·직접 고치기·파일 내려받기: 무료(로그인 필요)", `하루 ${PLAN_FREE_DAILY_LIMIT}편까지`, "만들기·수정·공개: 무료(로그인 필요)", `하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}회까지`, "7. 사업계획서 고치기", "작성을 시작한 뒤에는 인공지능으로 본문을 다시 쓰거나, 바꾼 답으로 새로 작성하지 않습니다.", "고친 글은 Word·PDF 내려받기에 그대로 들어갑니다."]) assert.ok(terms.includes(text), text);
+for (const text of ["9,900원", "사업계획서 작성·직접 수정·파일 다운로드: 무료(로그인 필요)", `하루 ${PLAN_FREE_DAILY_LIMIT}편까지`, "만들기·수정·공개: 무료(로그인 필요)", `하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}회까지`, "7. 사업계획서 수정", "작성을 시작한 뒤에는 인공지능으로 본문을 다시 쓰거나, 바꾼 답으로 새로 작성하지 않습니다.", "고친 글은 Word·PDF 다운로드에 그대로 들어갑니다."]) assert.ok(terms.includes(text), text);
 // 19,000원 · 99,000원은 새 상품(2026-12-28 홈페이지 관리 · 홈페이지 제작)의 값으로만 나온다 — 그 줄을 빼면 옛 값과 똑같이 없어야 한다
 const termsWithoutWork = [`${paymentDomain.HOMEPAGE_MAKE_PRODUCT_NAME}: 99,000원`, `${paymentDomain.HOMEPAGE_CARE_PRODUCT_NAME}: 19,000원`].reduce((text, line) => { assert.ok(text.includes(line), line); return text.replaceAll(line, ""); }, terms);
 for (const stale of ["49,000원", "19,000원", "59,000원", "79,000원", "199,000원", "사업계획서 + 홈페이지:", "같은 사업의 사업계획서를 결제한 경우에만", "다시 생성 10회 추가", "7. 다시 생성 횟수", "69,000원", "99,000원", "4,900원", "무료 체험은 사업자등록", "무료로 써 보는 체험은 제공하지 않습니다", "결제 전에 첫 항목 하나를 먼저 작성해", "회원당 문서 3개까지"]) assert.ok(!termsWithoutWork.includes(stale), stale);

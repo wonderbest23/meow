@@ -81,11 +81,11 @@ const ADD: Record<VaultInfoKind, { action: string; fields: ScreenField[] }> = {
 
 export function vaultInfoScreen(doc: VaultInfoDoc): ScreenSection[] {
   return (["address", "phone", "payment_card"] as const).map((kind) => ({
-    id: kind, title: KIND_TITLE[kind], empty: "아직 넣은 것이 없어요.",
+    id: kind, title: KIND_TITLE[kind], empty: "저장한 정보가 없어요.",
     rows: doc.items.filter((item) => item.kind === kind).sort((a, b) => a.label.localeCompare(b.label, "ko")).map((item) => ({
       id: item.name, label: item.label, value: item.hint,
-      buttons: [{ label: "지우기", action: DELETE[kind], params: { name: item.name }, danger: true, confirm: `'${item.label}'을(를) 지울까요?` }],
+      buttons: [{ label: "삭제", action: DELETE[kind], params: { name: item.name }, danger: true, confirm: `'${item.label}'을(를) 삭제할까요?` }],
     })),
-    buttons: [{ label: `${KIND_TITLE[kind]} 넣기`, action: ADD[kind].action, fields: ADD[kind].fields }],
+    buttons: [{ label: `${KIND_TITLE[kind]} 추가`, action: ADD[kind].action, fields: ADD[kind].fields }],
   }));
 }

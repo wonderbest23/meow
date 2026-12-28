@@ -143,7 +143,7 @@ await rule("3) 종류는 바이트로 · 어림 요금 = 단가 × 사람 수", 
   const solapi = findIntegration("solapi")!;
   const sms = textEstimate(solapi, "SMS", 3)!, lms = textEstimate(solapi, "LMS", 2)!;
   assert.equal(sms.total, solapi.prices!.sms * 3); assert.equal(lms.total, solapi.prices!.lms * 2);
-  assert.match(sms.line, /^어림 /); assert.match(sms.line, /부가세 별도/);
+  assert.match(sms.line, /^예상 /); assert.match(sms.line, /부가세 별도/);
 });
 
 await rule("4) 알림톡 — 업체에서 읽은 검수 템플릿만 · 변수는 코드가 채운다", async () => {
@@ -259,7 +259,7 @@ await rule("10) 서명 — 서버가 보관함에서 · 말한 서명자만 · �
   assert.equal(ok.status, "waiting_for_approval");
   const card = w.cards.at(-1)!;
   assert.equal(card.mode, "sign"); assert.equal(card.verb, "서명 요청 보내기"); assert.equal(card.site, "모두싸인");
-  assert.deepEqual(card.rows.map((row) => [row.name, row.value]), [["문서", "근로계약서"], ["서명할 사람", "김민수"], ["받을 곳", "카카오톡 010-2345-6789"], ["기한", "14일"]], "기한은 14일까지");
+  assert.deepEqual(card.rows.map((row) => [row.name, row.value]), [["문서", "근로계약서"], ["서명할 사람", "김민수"], ["수신처", "카카오톡 010-2345-6789"], ["기한", "14일"]], "기한은 14일까지");
   assert.equal(sends(w).length, 0, "도구는 보내지 않는다");
   const route = read("app/api/talk/outbound/route.ts");
   assert.doesNotMatch(route, /base64|bytes|file/i, "화면이 보낸 파일을 받지 않는다(표만)");

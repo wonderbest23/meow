@@ -145,9 +145,9 @@ export function SupportSettings({ open, badge, onBadge, onClearConsult, onClose 
     <section className={styles.card} aria-label="상담 기록">
       <div className={styles.cardHead}><b>상담 기록</b></div>
       <button type="button" className={styles.listButton} disabled={cleared} onClick={async () => {
-        if (!await askConfirm({ message: "AI 창업 상담에서 나눈 대화와 파악한 조건을 지울까요?", confirmLabel: "지우기", danger: true })) return;
+        if (!await askConfirm({ message: "AI 창업 상담에서 나눈 대화와 파악한 조건을 지울까요?", confirmLabel: "삭제", danger: true })) return;
         onClearConsult(); setCleared(true);
-      }}>{cleared ? "AI 창업 상담 기록을 지웠어요" : "AI 창업 상담 기록 지우기"}</button>
+      }}>{cleared ? "AI 창업 상담 기록을 지웠어요" : "AI 창업 상담 기록 삭제"}</button>
       <Link className={styles.listButton} href="/account/support" onClick={onClose}>지난 문의 내역 보기<ChevronRight aria-hidden="true" /></Link>
     </section>
 

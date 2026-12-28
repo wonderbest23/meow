@@ -155,7 +155,7 @@ await fullRun();
   let n = 0;
   const wander = () => ({ id: "r", recipe: TEST_RECIPE, vault: FULL_VAULT, driver: testSite({ login: false }), allow: ALLOW, sleep: async () => {}, brain: listBrain([{ kind: "navigate", url: "https://apply.test/" }, () => ({ kind: "scroll", dy: ++n })]) });
   const steps = await new AgentRun({ ...wander(), limits: { maxSteps: 7 } }).start();
-  assert.equal(steps.status, "failed"); assert.match(steps.ended!, /걸음/); assert.ok(steps.steps.filter((step) => step.by === "agent").length <= 7);
+  assert.equal(steps.status, "failed"); assert.match(steps.ended!, /단계/); assert.ok(steps.steps.filter((step) => step.by === "agent").length <= 7);
   let clock = 0;
   const time = await new AgentRun({ ...wander(), now: () => (clock += 1000), limits: { maxActiveMs: 20_000, maxSteps: 1000 } }).start();
   assert.equal(time.status, "failed"); assert.match(time.ended!, /시간/);

@@ -44,16 +44,16 @@ function OfficeCard({ pick }: { pick: OfficePick }) {
     </summary>
     <div className={styles.body}>
       <dl className={styles.detail}>
-        <div><dt>무엇을 주나요</dt><dd>{office.product}</dd></div>
+        <div><dt>제공 내용</dt><dd>{office.product}</dd></div>
         <div><dt>종류 · 지역</dt><dd>{OFFICE_KIND_LABEL[office.kind]} · {shown(office.region)}</dd></div>
         <div><dt>가격</dt><dd>{shown(office.priceText)}</dd></div>
         <div><dt>최소 계약 · 보증금</dt><dd>{shown(office.minTerm)}</dd></div>
-        <div><dt>받는 서류</dt><dd>{shown(office.documents)}</dd></div>
-        <div><dt>안 되는 업종</dt><dd>{shown(office.blockedText)}</dd></div>
+        <div><dt>제공 서류</dt><dd>{shown(office.documents)}</dd></div>
+        <div><dt>제한 업종</dt><dd>{shown(office.blockedText)}</dd></div>
         {office.identity !== undefined && <div><dt>본인 확인</dt><dd>{shown(office.identity)}</dd></div>}
-        {office.duration !== undefined && <div><dt>걸리는 기간</dt><dd>{shown(office.duration)}</dd></div>}
-        {office.note && <div><dt>알아 둘 것</dt><dd>{office.note}</dd></div>}
-        <div><dt>확인한 날 · 출처</dt><dd>{checkedDay(office.checkedAt)}{office.verified ? " · 업체 공식 사이트" : " · 공식 사이트에서 확인하지 못했어요"}
+        {office.duration !== undefined && <div><dt>소요 기간</dt><dd>{shown(office.duration)}</dd></div>}
+        {office.note && <div><dt>유의사항</dt><dd>{office.note}</dd></div>}
+        <div><dt>확인일 · 출처</dt><dd>{checkedDay(office.checkedAt)}{office.verified ? " · 업체 공식 사이트" : " · 공식 사이트에서 확인하지 못했어요"}
           <span className={styles.sources}>{office.sources.map((url, index) => <a key={url} href={url} target="_blank" rel="noopener noreferrer">출처 {index + 1}</a>)}</span>
         </dd></div>
       </dl>
@@ -83,7 +83,7 @@ export default function AgentOffices() {
       <div className={styles.chips} role="group" aria-label="나라">
         {WHERE.map((item) => <AppButton key={item.value} variant={where === item.value ? "primary" : "secondary"} size="small" aria-pressed={where === item.value} onClick={() => pickWhere(item.value)} data-office-where={item.value}>{item.label}</AppButton>)}
       </div>
-      <div className={styles.chips} role="group" aria-label="찾는 것">
+      <div className={styles.chips} role="group" aria-label="검색 조건">
         {OFFERS[where].map((item) => <AppButton key={item.value} variant={offer === item.value ? "primary" : "secondary"} size="small" aria-pressed={offer === item.value} onClick={() => setOffer(item.value)} data-office-offer={item.value}>{item.label}</AppButton>)}
       </div>
       {where === "kr" && caution && <p className={styles.caution} role="note" data-office-caution="">{caution}</p>}

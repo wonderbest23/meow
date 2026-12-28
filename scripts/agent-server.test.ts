@@ -300,7 +300,7 @@ async function main() {
     const h = harness({ AGENT_RUN_MAX_STEPS: "5" }, { brain: () => listBrain([{ kind: "navigate", url: "https://apply.test/" }, () => ({ kind: "scroll", dy: 100 + n++, note: BRAIN_NOTE })]) });
     const id = String((await h.start(OWNER_A, TEST_RECIPE.id, { viewport: { width: 99999, height: "x" } })).json.runId);
     const ended = await h.settle(id);
-    assert.equal(ended.status, "failed"); assert.match(ended.ended ?? "", /걸음이 너무 많아져서/);
+    assert.equal(ended.status, "failed"); assert.match(ended.ended ?? "", /단계가 너무 많아져서/);
     assert.ok(ended.steps.some((step) => step.text === BRAIN_NOTE), "걸음 기록에는 두뇌의 말이 남는다(로그에는 없다)");
     keep(h);
 

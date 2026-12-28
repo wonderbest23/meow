@@ -52,7 +52,7 @@ export const ACTION_KINDS: Record<ActionKind, { label: string; auto: AutonomyLev
   fill: { label: "신청서 칸 채우기(보내기 전)", auto: "ask_irreversible" },
   save: { label: "내 사업 정보 · 초안 저장", auto: "ask_irreversible" },
   send: { label: "남에게 메시지 · 메일 보내기", auto: "max_auto" },
-  book: { label: "예약 잡기(돈이 들지 않는 것)", auto: "max_auto" },
+  book: { label: "무료 예약", auto: "max_auto" },
   call: { label: "전화 걸기", auto: "max_auto" },
   auth: { label: "로그인 · 본인 인증", auto: null },
   pay: { label: "결제", auto: null },

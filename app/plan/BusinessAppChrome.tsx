@@ -145,7 +145,7 @@ export default function BusinessAppChrome({ children, title, subtitle, actions, 
       (2026-11-15 사장님 — 로그인 뒤 메타 AI 실측: 넓은 메뉴가 기본이고 단추로 접는다). 접힌 줄: 펴기 · 새 대화 · 내 사업, 맨 아래 프로필 동그라미(손님은 작은 '로그인').
     */}
     {narrowRail && <aside className={`${chrome.side} ${chrome.railSide} ${drawer.wideOnly}`} aria-label="작업 메뉴" inert={open || profile} data-app-side="">
-      <button type="button" className={chrome.railTool} aria-label="메뉴 펴기" title="메뉴 펴기" aria-expanded={false} onClick={() => collapseRail(false)}><PanelLeft size={20} aria-hidden="true" /></button>
+      <button type="button" className={chrome.railTool} aria-label="메뉴 펼치기" title="메뉴 펼치기" aria-expanded={false} onClick={() => collapseRail(false)}><PanelLeft size={20} aria-hidden="true" /></button>
       {talk?.open && <Link className={chrome.railTool} href={TALK_HOME} aria-label={TALK_ENTRY_LABEL} title={TALK_ENTRY_LABEL} aria-current={active === "talk" ? "page" : undefined} data-talk-entry=""><MessageCircle size={20} aria-hidden="true" /></Link>}
       <Link className={chrome.railTool} href="/plan" aria-label="새 대화" title="새 대화" aria-current={active === "new" ? "page" : undefined}><SquarePen size={20} aria-hidden="true" /></Link>
       <Link className={chrome.railTool} href="/plan?view=all" aria-label="내 사업" title="내 사업" aria-current={active === "plans" ? "page" : undefined}><LayoutGrid size={20} aria-hidden="true" /></Link>

@@ -143,20 +143,20 @@ export default function ShowcaseDetail({ business }: { business: ShowcaseBusines
     </section>
 
     <section className={styles.layer} data-showcase-layer="about">
-      <h2>어떤 사업인지</h2>
+      <h2>사업 소개</h2>
       <p className={styles.text}>{business.story}</p>
       <dl className={styles.rows}>
-        <div><dt>파는 것</dt><dd>{business.about.sells}</dd></div>
-        <div><dt>사는 사람</dt><dd>{business.about.buyers}</dd></div>
-        <div><dt>어디서</dt><dd>{business.region}</dd></div>
-        <div><dt>지금 단계</dt><dd data-showcase-stage="">{stageLine}</dd></div>
-        <div><dt>한 달 매출</dt><dd>{showcaseRevenueLabel(business.revenue)}</dd></div>
-        <div><dt>오늘창업으로 한 일</dt><dd>{did.join(" · ")}</dd></div>
+        <div><dt>판매 상품</dt><dd>{business.about.sells}</dd></div>
+        <div><dt>고객</dt><dd>{business.about.buyers}</dd></div>
+        <div><dt>지역</dt><dd>{business.region}</dd></div>
+        <div><dt>현재 단계</dt><dd data-showcase-stage="">{stageLine}</dd></div>
+        <div><dt>월 매출</dt><dd>{showcaseRevenueLabel(business.revenue)}</dd></div>
+        <div><dt>오늘창업 이용 내역</dt><dd>{did.join(" · ")}</dd></div>
       </dl>
     </section>
 
     <section className={styles.layer} data-showcase-layer="owner">
-      <h2>하는 사람</h2>
+      <h2>운영자</h2>
       <button type="button" className={styles.owner} aria-haspopup="dialog" aria-expanded={profile} onClick={() => setProfile(!profile)} data-showcase-owner-open="">
         <span className={styles.ownerText}>
           <span className={styles.ownerName}>대표 {business.owner}(가명)</span>
@@ -190,13 +190,13 @@ export default function ShowcaseDetail({ business }: { business: ShowcaseBusines
     </section> : null}
 
     <section className={styles.layer} data-showcase-layer="more"><div className={styles.menu}>
-      <button type="button" className={styles.rowLink} aria-expanded={panel === "collab"} onClick={() => toggle("collab")} data-showcase-toggle="collab">협업 제안{state.collab ? " · 보냄" : ""}<ChevronRight size={18} strokeWidth={2} aria-hidden="true" /></button>
+      <button type="button" className={styles.rowLink} aria-expanded={panel === "collab"} onClick={() => toggle("collab")} data-showcase-toggle="collab">협업 제안{state.collab ? " · 전송 완료" : ""}<ChevronRight size={18} strokeWidth={2} aria-hidden="true" /></button>
       {panel === "collab" ? <div className={styles.open} data-showcase-panel="collab">
         <p className={styles.small}>예시 사업이라 사장님께 전해지지 않아요</p>
         {statusAt === "panel" && status ? <p className={styles.status} role="status" data-showcase-panel-status="">{status}</p> : null}
         {state.collab ? <>
           <p className={styles.text}>{showcaseCollabLabel(state.collab)} 제안을 남겼어요</p>
-          <div className={styles.actions}><button type="button" className={styles.textButton} onClick={() => act({ kind: "collab", collab: null }, () => "협업 제안을 거뒀어요", "panel")} data-showcase-action="collab-cancel">제안 거두기</button></div>
+          <div className={styles.actions}><button type="button" className={styles.textButton} onClick={() => act({ kind: "collab", collab: null }, () => "협업 제안을 거뒀어요", "panel")} data-showcase-action="collab-cancel">제안 취소</button></div>
         </> : <>
           <div className={styles.pickRow} role="group" aria-label="협업 종류">
             {SHOWCASE_COLLAB_KINDS.map((kind) => <button key={kind.id} type="button" className={styles.textButton} aria-pressed={collab === kind.id} onClick={() => setCollab(kind.id)} data-showcase-collab={kind.id}>{kind.label}</button>)}

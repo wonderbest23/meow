@@ -65,7 +65,7 @@ for (const recipe of AGENT_RECIPES) for (const field of prepareFields(recipe, {}
   assert.doesNotMatch(row, /state === "missing" \|\| editing/, "빈 칸을 처음부터 입력칸으로 그리던 예전 규칙");
   assert.match(row, /<p className=\{styles\.empty\}>\{emptyLine\(field\)\}<\/p>/, "값이 없는 줄은 안내 한 줄");
   assert.match(task, /계획서와 대화 내용으로 채웠어요\. 틀린 곳만 눌러서 고치세요\./, "맨 위 한 줄");
-  assert.match(row, /field\.basis === "guess" && <StatusBadge tone="neutral">짐작<\/StatusBadge>/, "짐작한 값에는 작은 '짐작' 표시");
+  assert.match(row, /field\.basis === "guess" && <StatusBadge tone="neutral">추정<\/StatusBadge>/, "짐작한 값에는 작은 '짐작' 표시");
   assert.match(task, /taskFields\(recipe, plan, meta\)/, "출처(짐작 · 해당 없음)를 함께 넘긴다 — 카드와 같은 한 함수(lib/agent/task-fields.ts)");
   assert.match(read("lib/agent/task-fields.ts"), /prepareFields\(recipe, filled\.vault, filled\)/, "한 함수가 출처(meta)를 함께 넘긴다");
   for (const path of screens) { const source = uncomment(read(path)); assert.doesNotMatch(source, /확인 필요|\.verified\b/, `${path}: 칸 이름 확인 여부는 내부 일 — 화면에 내보내지 않는다`); }

@@ -80,7 +80,7 @@ function FieldRow({ field, onSave, beforeHref }: { field: PreparedField; onSave:
     if (timer.current) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setCopied(""), 2000);
   }
-  const head = <div className={styles.fieldHead}><h3>{field.label}</h3>{field.state === "customer" ? <StatusBadge tone="info">직접 넣어요</StatusBadge> : field.basis === "guess" && <StatusBadge tone="neutral">짐작</StatusBadge>}</div>;
+  const head = <div className={styles.fieldHead}><h3>{field.label}</h3>{field.state === "customer" ? <StatusBadge tone="info">직접 넣어요</StatusBadge> : field.basis === "guess" && <StatusBadge tone="neutral">추정</StatusBadge>}</div>;
   const note = field.note && field.state !== "site" ? <p className={styles.note}>{field.note}</p> : null;
   if (field.state === "customer" || !field.vaultKey) return <li className={styles.field} data-field-state="customer">{head}{note}</li>;
   const key = field.vaultKey;
@@ -95,7 +95,7 @@ function FieldRow({ field, onSave, beforeHref }: { field: PreparedField; onSave:
     return <li className={styles.field} data-field-state={field.state}>{head}
       <div className={styles.valueRow}>
         <p className={styles.empty}>{emptyLine(field)}</p>
-        <AppButton variant="text" size="small" onClick={() => setEditing(true)} aria-label={`${field.label} 넣기`} data-field-edit="">넣기</AppButton>
+        <AppButton variant="text" size="small" onClick={() => setEditing(true)} aria-label={`${field.label} 입력`} data-field-edit="">입력</AppButton>
       </div>
       {beforeHref && field.before && <AppButton variant="text" size="small" className={styles.before} href={beforeHref} data-field-before="">{field.before.text}<ChevronRight size={16} aria-hidden="true" /></AppButton>}
     </li>;
@@ -104,7 +104,7 @@ function FieldRow({ field, onSave, beforeHref }: { field: PreparedField; onSave:
     <div className={styles.valueRow}>
       <p className={styles.value}>{displayValue(field)}</p>
       <AppButton variant="secondary" size="small" onClick={() => void copy()} aria-label={`${field.label} 복사`}>{copied === "done" ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}{copied === "done" ? "복사됨" : "복사"}</AppButton>
-      <AppButton variant="text" size="small" onClick={() => setEditing(true)} aria-label={`${field.label} 고치기`} data-field-edit="">고치기</AppButton>
+      <AppButton variant="text" size="small" onClick={() => setEditing(true)} aria-label={`${field.label} 수정`} data-field-edit="">수정</AppButton>
     </div>
     <span className={styles.srOnly} role="status">{copied === "done" ? `${field.label} 복사됨` : ""}</span>
     {copied === "failed" && <p className={styles.note} role="alert">복사하지 못했어요. 값을 길게 눌러 복사해 주세요.</p>}
@@ -141,7 +141,7 @@ export default function AgentTask() {
       <div className={styles.scroll}><div className={styles.content}>
         {remote.card && <section className={styles.block} aria-label="서버에서 진행" data-agent-remote="run" ref={reveal}>{remote.card}</section>}
         <section className={styles.block} aria-labelledby="agent-fields">
-          <h2 id="agent-fields">이렇게 넣을게요</h2>
+          <h2 id="agent-fields">입력 내용</h2>
           <p className={styles.lead}>계획서와 대화 내용으로 채웠어요. 틀린 곳만 눌러서 고치세요.</p>
           {saveFailed && <p className={styles.note} role="alert">이 기기에 저장하지 못했어요. 화면을 닫으면 고친 값이 사라져요.</p>}
           <ul className={styles.fields}>{fields.map((field) => <FieldRow key={field.label} field={field} onSave={save} beforeHref={field.before && findRecipe(field.before.recipeId)?.status === "ready" ? agentTaskHref(field.before.recipeId, plan.id) : null} />)}</ul>

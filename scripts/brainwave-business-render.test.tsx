@@ -27,7 +27,7 @@ assert.equal(count(legacy, 'src="/qa-light-photo.png"'), 1, "public page shows o
 // 편집 화면도 공개 화면과 같게 — 같은 사진은 처음 자리에만, 나머지 자리는 '사진 넣기' 칸(예전엔 편집 화면만 첫 화면 사진을 되풀이했다)
 const editorWithPhoto = render(createBusinessTemplate(content, "0-290"), () => {});
 assert.equal(count(editorWithPhoto, 'src="/qa-light-photo.png"'), 1, "editor shows the repeated photo once, like the public page");
-assert.ok(count(editorWithPhoto, "사진 넣기") >= 1, "editor turns repeated photo slots into add-photo slots");
+assert.ok(count(editorWithPhoto, "사진 추가") >= 1, "editor turns repeated photo slots into add-photo slots");
 assert.ok(!/Brainwave|Get started|consult|Easy Booking|1M\+/i.test(legacy), "no raw kit copy");
 const titled = render(createBusinessTemplate({ ...content, headline: "동네 카페 인스타, 매달 대신 채워 드려요" }, "0-290"));
 // 첫 화면: 큰 제목은 사업 이름, 그 아래 한 줄 소개, 그리고 버튼
@@ -60,12 +60,12 @@ for (const pageId of Object.keys(BUSINESS_TEMPLATE_PROFILES)) {
 }
 // 사진이 없으면 공개 화면에는 사진 자리가 없고, 편집 화면에만 '사진 넣기'가 있다
 const noPhoto = createBusinessTemplate({ ...content, image: "" }, "0-290");
-assert.ok(!render(noPhoto).includes("사진 넣기"));
+assert.ok(!render(noPhoto).includes("사진 추가"));
 assert.ok(!render(noPhoto).includes("<img"));
 const picks: string[] = [];
 const editorHtml = renderToStaticMarkup(createElement(BrainwaveBusinessMobile, { pageId: "0-290", overrides: noPhoto, hidden: new Set(noPhoto.hidden), sectionOrder: businessTemplateManifest["0-290"].sections.map(section => section.id), onPick: (_kind, id) => { picks.push(id); }, desktop: true }));
-assert.ok(count(editorHtml, "사진 넣기") >= 1, "editor offers a place to add a photo");
-assert.equal(count(editorHtml, "사진 넣기"), count(editorHtml, "data-bw-image="), "each slot button targets a real image slot");
+assert.ok(count(editorHtml, "사진 추가") >= 1, "editor offers a place to add a photo");
+assert.equal(count(editorHtml, "사진 추가"), count(editorHtml, "data-bw-image="), "each slot button targets a real image slot");
 // 사진이 있는 칸(첫 화면)에는 '사진 넣기'가 붙지 않는다
 assert.match(editorWithPhoto, /<img[^>]*data-bw-image="0:411\/0"/);
 assert.doesNotMatch(editorWithPhoto, /<button[^>]*data-bw-image="0:411\/0"/);
@@ -76,7 +76,7 @@ for (const pageId of Object.keys(BUSINESS_TEMPLATE_PROFILES)) {
   const editor = render(sample, () => {});
   assert.ok(!editor.includes('src="/brainwave/'), `${pageId}: editor shows a slot instead of the sample`);
 }
-assert.ok(render(createBusinessTemplate({ ...content, image: "/brainwave/0-290/imgBg.jpg" }, "0-290"), () => {}).includes("사진 넣기"));
+assert.ok(render(createBusinessTemplate({ ...content, image: "/brainwave/0-290/imgBg.jpg" }, "0-290"), () => {}).includes("사진 추가"));
 // 템플릿 기본 사진(노트북 앞 외국인, 손목시계…)도 사업 페이지에는 싣지 않는다 — 업종 사진은 그대로
 for (const option of landingTemplateOptions) {
   for (const pageId of ["0-290", "0-1102", "0-2385"]) assert.ok(!render(createBusinessTemplate({ ...content, image: option.heroImageUrl }, pageId)).includes(option.heroImageUrl), `${pageId}: ${option.id} stock photo hidden`);

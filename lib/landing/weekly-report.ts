@@ -87,11 +87,11 @@ export function buildWeeklyReportEmail(input: WeeklyReportInput): LeadEmailPaylo
     "",
     ...rows.map(([label, now, before, unit]) => `· ${label}: ${now.toLocaleString("ko-KR")}${unit} (${change(now, before, unit)})`),
     "",
-    `이번 주 해 볼 일: ${tip}`,
+    `이번 주 할 일: ${tip}`,
     ...(snsLines.length ? ["", ...snsLines, ...(input.snsUrl ? [`${snsLinkLabel}: ${input.snsUrl}`] : [])] : []),
     ...(input.recordUrl ? ["", `지난주 매출·주문을 아직 안 적으셨어요. 한 칸만 적어 두면 다음 주부터 비교해 드려요: ${input.recordUrl}`] : []),
     "",
-    `홈페이지 고치기: ${input.manageUrl ?? homepageManageUrl(null)}`,
+    `홈페이지 수정: ${input.manageUrl ?? homepageManageUrl(null)}`,
     `들어온 문의 보기: ${INQUIRIES_URL}`,
     `내 홈페이지: ${input.homepageUrl}`,
     "",
@@ -110,7 +110,7 @@ ${rows.map(([label, now, before, unit]) => `<tr><td style="${cell}color:#4e5968;
 <div style="margin:16px 0;padding:14px 16px;background-color:#eef4ff;border-radius:12px;font-size:14px;line-height:1.6;"><strong>이번 주 해 볼 일</strong><br>${escapeHtml(tip)}</div>
 ${snsLines.length ? `<div style="margin:0 0 16px;padding:14px 16px;background-color:#f3f0ff;border-radius:12px;font-size:14px;line-height:1.7;"><strong>${escapeHtml(snsLines[0])}</strong>${snsLines.slice(1).map(line => `<br>${escapeHtml(line)}`).join("")}${input.snsUrl ? `<br><a href="${escapeHtml(input.snsUrl)}" style="color:#6b4fd8;font-weight:700;">${snsLinkLabel} ›</a>` : ""}</div>` : ""}
 ${input.recordUrl ? `<div style="margin:0 0 16px;padding:14px 16px;background-color:#fff7e6;border-radius:12px;font-size:14px;line-height:1.6;">지난주 매출·주문을 아직 안 적으셨어요. 한 칸만 적어 두면 다음 주부터 비교해 드려요.<br><a href="${escapeHtml(input.recordUrl)}" style="color:#1b64da;font-weight:700;">지난주 기록 적기 ›</a></div>` : ""}
-<p style="margin:0 0 20px;"><a href="${escapeHtml(input.manageUrl ?? homepageManageUrl(null))}" style="display:inline-block;padding:12px 18px;background-color:#1b64da;color:#ffffff;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px;">홈페이지 고치기</a> <a href="${INQUIRIES_URL}" style="display:inline-block;padding:12px 18px;background-color:#eef3fd;color:#1d4fa8;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px;">들어온 문의 보기</a></p>
+<p style="margin:0 0 20px;"><a href="${escapeHtml(input.manageUrl ?? homepageManageUrl(null))}" style="display:inline-block;padding:12px 18px;background-color:#1b64da;color:#ffffff;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px;">홈페이지 수정</a> <a href="${INQUIRIES_URL}" style="display:inline-block;padding:12px 18px;background-color:#eef3fd;color:#1d4fa8;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px;">들어온 문의 보기</a></p>
 <p style="margin:0;color:#5f6b7a;font-size:12px;line-height:1.6;">방문 수는 방문 기록에 동의한 손님만 셉니다. 실제 방문은 이보다 많을 수 있어요.<br>내 홈페이지: <a href="${escapeHtml(input.homepageUrl)}" style="color:#5f6b7a;">${escapeHtml(input.homepageUrl)}</a><br><a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#5f6b7a;">이 메일 그만 받기</a></p>
 </div></body></html>`;
   return {

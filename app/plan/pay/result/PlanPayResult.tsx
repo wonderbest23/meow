@@ -78,8 +78,8 @@ export default function PlanPayResult() {
     const timer = window.setTimeout(() => router.replace(startHref), 1500);
     return () => window.clearTimeout(timer);
   }, [autoStart, startHref, router]);
-  const doneLabel = startsDocument ? "사업계획서 작성 시작하기" : product === "homepage" ? "홈페이지 고치러 가기" : product === "domain" ? "도메인 연결하러 가기" : product === "homepage-care" ? "고칠 곳 적으러 가기" : product === "domain-purchase" || product === "homepage-make" ? "진행 상황 보기" : "사업계획서로 가기";
-  const doneDesc = product === "homepage-make" ? "담당자가 곧 만들기 시작해요. 다 만들면 알려 드릴게요." : product === "homepage-care" ? "고칠 곳을 적으면 담당자가 고쳐 드려요." : product === "homepage" ? "홈페이지 편집과 공개가 열렸어요." : product === "domain" ? "1년 동안 내 도메인을 연결해 쓸 수 있어요." : product === "domain-purchase" ? ".com 주소는 몇 분 안에 사장님 명의로 등록하고 홈페이지 연결까지 자동으로 해 드려요(끝나면 문자·메일). .kr·.co.kr\u00a0은 영업일 1~2일 안에 등록하고 연결 준비를 마쳐 드려요." : product === "bundle" ? "사업계획서 작성과 홈페이지 편집·공개가 함께 열렸어요. 이제 사업계획서를 작성해요(몇 분 걸려요)." : "사업계획서 전체 항목이 열렸어요. 이제 사업계획서를 작성해요(몇 분 걸려요).";
+  const doneLabel = startsDocument ? "사업계획서 작성 시작하기" : product === "homepage" ? "홈페이지 수정하기" : product === "domain" ? "도메인 연결하기" : product === "homepage-care" ? "수정 요청하기" : product === "domain-purchase" || product === "homepage-make" ? "진행 상황 보기" : "사업계획서로 가기";
+  const doneDesc = product === "homepage-make" ? "제작이 완료되면 알려 드릴게요." : product === "homepage-care" ? "수정할 내용을 남기면 담당자가 수정해 드려요." : product === "homepage" ? "홈페이지 편집과 공개가 열렸어요." : product === "domain" ? "1년 동안 내 도메인을 연결해 쓸 수 있어요." : product === "domain-purchase" ? ".com 주소는 몇 분 안에 사장님 명의로 등록하고 홈페이지 연결까지 자동으로 해 드려요(끝나면 문자·메일). .kr·.co.kr\u00a0은 영업일 1~2일 안에 등록하고 연결 준비를 마쳐 드려요." : product === "bundle" ? "사업계획서 작성과 홈페이지 편집·공개가 함께 열렸어요. 이제 사업계획서를 작성해요(몇 분 걸려요)." : "사업계획서 전체 항목이 열렸어요. 이제 사업계획서를 작성해요(몇 분 걸려요).";
 
   return (
     <div className={styles.page}>

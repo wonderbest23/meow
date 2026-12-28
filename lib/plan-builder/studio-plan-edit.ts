@@ -12,7 +12,7 @@ export const PLAN_EDIT_MAX_LENGTH = 1200;
 
 /** 입력창 위에 보일 이름 — 예: "2장 실현 가능성 고치기", 번호 없는 장은 "개요(요약) 고치기". 장 이름은 partLabel(blueprint.ts)이 만든다 */
 export function planChapterEditLabel(chapter: string): string {
-  return `${chapter.replace(/\s+/g, " ").trim()} 고치기`;
+  return `${chapter.replace(/\s+/g, " ").trim()} 수정`;
 }
 
 /**
@@ -31,7 +31,7 @@ export function planChapterComposeRequest(chapter: string, sectionKeys: readonly
  */
 export function planSectionEditMessage(label: string, text: string, maxLength = PLAN_EDIT_MAX_LENGTH): string {
   const body = text.trim();
-  const hint = label.replace(/\s+/g, " ").replace(/\s*고치기$/, "").trim();
+  const hint = label.replace(/\s+/g, " ").replace(/\s+(?:수정|고치기)$/, "").trim();
   if (!body || !hint) return body;
   const prefixed = `[${hint}] ${body}`;
   if (prefixed.length > maxLength) return body;

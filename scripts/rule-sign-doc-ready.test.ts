@@ -136,7 +136,7 @@ async function main() {
     assert.ok(doc.includes("근로기준법에서 정하는 바에 따라"), "연차 유급휴가는 법이 정한 말");
     // 근로기준법 제17조 — 임금의 구성항목. 시급만 적힌 계약서는 주휴수당이 시급에 들었는지 다툼이 된다(2026-12-27 일감 예시 대조)
     assert.match(doc, /주휴수당[^\n]{0,80}÷ 40 × 8 × 시급/, "임금 칸에 주휴수당 — 셈하는 방법까지(근로기준법 제17조: 임금의 구성항목 · 계산방법)");
-    for (const optional of ["연락처", "생년월일", "근로자 주소", "4대 보험", "그 밖의 약속"]) assert.ok(!doc.includes(optional), `말하지 않은 '${optional}' 줄은 뺀다`);
+    for (const optional of ["연락처", "생년월일", "근로자 주소", "4대 보험", "특약 사항"]) assert.ok(!doc.includes(optional), `말하지 않은 '${optional}' 줄은 뺀다`);
     for (const invented of ["30분", "1시간", "25일", "토요일"]) assert.ok(!doc.includes(invented), `지어낸 조건 '${invented}'`);
     assert.ok(!/ \(|\($/.test(doc.replace(/"/g, "\n")), "문서 글에 '(' 앞 빈칸 · 여는 괄호로 끝나는 글");
     // 한국 시각 — 12월 10일 16시(UTC)는 한국 12월 11일

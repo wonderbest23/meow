@@ -115,7 +115,7 @@ const SOURCED: Array<[string, string, HubSource]> = [
   assert.equal((total / 10_000).toFixed(1), HUB_INVEST_YEARS.at(-1)!.value.toFixed(1), "큰 숫자와 막대가 같다");
   for (const item of HUB_INVEST_SECTORS) assert.equal(`${((item.value / total) * 100).toFixed(1)}%`, item.share, `${item.name}: 몫 = 값 ÷ 올해 합`);
   assert.deepEqual(HUB_INVEST_SECTORS.map((item) => item.value), HUB_INVEST_SECTORS.map((item) => item.value).sort((a, b) => b - a), "많은 순");
-  assert.ok(HUB_INVEST_SECTORS.reduce((sum, item) => sum + item.value, 0) < total && /다섯/.test(HUB_TEXT.sectorNote), "다섯 업종이 전체처럼 보이지 않게");
+  assert.ok(HUB_INVEST_SECTORS.reduce((sum, item) => sum + item.value, 0) < total && /상위 5개/.test(HUB_TEXT.sectorNote), "다섯 업종이 전체처럼 보이지 않게");
 }
 
 // ── 마 이어지는 일 ──

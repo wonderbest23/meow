@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
  */
 const page = readFileSync("app/account-deletion/page.tsx", "utf8");
 const text = readFileSync("lib/platform-legal/account-deletion.ts", "utf8");
-for (const [word, why] of [["오늘창업", "앱 이름"], ["회원 탈퇴", "앱 안 삭제 방법"], ["mailto:", "로그인 못 할 때 요청 방법"], ["지워지는 것", "지우는 데이터"], ["법에 따라 남는 것", "남기는 데이터"], ["3년 또는 5년", "보관 기간"]] as const) assert.ok(text.includes(word), `계정 삭제 안내에 ${why}(${word})가 있다`);
+for (const [word, why] of [["오늘창업", "앱 이름"], ["회원 탈퇴", "앱 안 삭제 방법"], ["mailto:", "로그인 못 할 때 요청 방법"], ["삭제되는 정보", "지우는 데이터"], ["법에 따라 보관하는 정보", "남기는 데이터"], ["3년 또는 5년", "보관 기간"]] as const) assert.ok(text.includes(word), `계정 삭제 안내에 ${why}(${word})가 있다`);
 assert.ok(!/getAuthenticatedUser|redirect\(/.test(page), "로그인 없이 열린다(로그인 확인 · 돌려보내기 없음)");
 for (const href of text.matchAll(/href: "(\/[^"]*)"/g)) {
   const path = href[1] === "/" ? "app/page.tsx" : `app${href[1]}/page.tsx`;

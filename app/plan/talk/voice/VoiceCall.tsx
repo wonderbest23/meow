@@ -82,7 +82,7 @@ export default function VoiceCall() {
           </form>
           <div className={styles.controls}>
             <button type="button" className={styles.round} aria-label={view.muted ? "마이크 켜기" : "마이크 끄기"} aria-pressed={view.muted} onClick={() => session.current?.setMuted(!view.muted)}>{view.muted ? <MicOff aria-hidden /> : <Mic aria-hidden />}</button>
-            <button type="button" className={`${styles.round} ${styles.hangup}`} aria-label="통화 끝내기" onClick={() => { void session.current?.end(); }}><PhoneOff aria-hidden /></button>
+            <button type="button" className={`${styles.round} ${styles.hangup}`} aria-label="통화 종료" onClick={() => { void session.current?.end(); }}><PhoneOff aria-hidden /></button>
           </div>
         </footer> : <footer className={styles.foot}><button type="button" className={styles.again} onClick={again}>다시 걸기</button></footer>}
       </>}

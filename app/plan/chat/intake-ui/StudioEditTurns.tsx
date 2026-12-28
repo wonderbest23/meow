@@ -7,7 +7,7 @@ import { ChatSpeaker, ReplyTyping } from "./IntakePanels";
 import { queuedRequestStatus, sectionHint, studioTargetChipText, type QueuedStudioRequest, type StudioEditTurn } from "./studio-edit";
 
 /*
- * 작업실 대화 칸 끝에 붙는 '대화로 고치기' 기록 — 손님 말 하나와 "이렇게 바꿀게요" 카드 하나가 한 묶음이다.
+ * 작업실 대화 칸 끝에 붙는 '대화로 고치기' 기록 — 손님 말 하나와 "변경 내용" 카드 하나가 한 묶음이다.
  * 카드의 단추는 오른쪽 칸의 처리기(StudioEditHandler)를 부르고, 결과는 BusinessIntake 가 상태로 바꿔 다시 그린다.
  */
 export function StudioEditTurns({ turns, disabled = false, onApply, onDismiss, onUndo, onRetry, onAction, pro = false }: {
@@ -46,7 +46,7 @@ function EditReply({ turn, disabled, onApply, onDismiss, onUndo, onRetry, onActi
   if (!proposal) return null;
   const applied = turn.status === "applied" || turn.status === "undoing";
   const working = turn.status === "applying" || turn.status === "undoing";
-  const heading = turn.status === "applied" ? "바꿨어요" : turn.status === "applying" ? "바꾸는 중…" : turn.status === "undoing" ? "되돌리는 중…" : turn.status === "undone" ? "되돌렸어요" : turn.status === "dismissed" ? "그대로 뒀어요" : "이렇게 바꿀게요";
+  const heading = turn.status === "applied" ? "바꿨어요" : turn.status === "applying" ? "바꾸는 중…" : turn.status === "undoing" ? "되돌리는 중…" : turn.status === "undone" ? "되돌렸어요" : turn.status === "dismissed" ? "그대로 뒀어요" : "변경 내용";
   /* 그대로 두기 · 되돌리기를 한 카드는 접어서 요약만 남긴다 */
   const closed = turn.status === "dismissed" || turn.status === "undone";
   return <div className={styles.assistantMessage}>
@@ -58,7 +58,7 @@ function EditReply({ turn, disabled, onApply, onDismiss, onUndo, onRetry, onActi
       {!closed && proposal.cost && <small>{proposal.cost}</small>}
       {turn.archived && <small>이전 화면에서 만든 제안이에요 · 다시 바꾸려면 원하는 내용을 다시 말씀해 주세요</small>}
       {turn.status === "proposed" && !turn.archived && <div className={styles.chipRow}>
-        <button type="button" className={`${styles.chip} ${styles.chipStrong}`} disabled={disabled} onClick={() => onApply(turn)}>바꾸기</button>
+        <button type="button" className={`${styles.chip} ${styles.chipStrong}`} disabled={disabled} onClick={() => onApply(turn)}>변경</button>
         <button type="button" className={styles.chip} disabled={disabled} onClick={() => onDismiss(turn)}>{pro ? "취소" : "그대로 두기"}</button>
         {/* 작업실 고치기는 적용한 뒤에도 [되돌리기]가 있다(처리기의 undo) */}
         {pro && <small className={styles.changeUndoNote}>바꾼 뒤에도 되돌릴 수 있어요</small>}
@@ -81,7 +81,7 @@ export function QueuedStudioRequests({ items, generating, onCancel, onEdit, dock
       {/* 장 이름은 '[1장 사업 개요]' 날것 대신 작은 꼬리표로(PC 점검 2026-10-24) */}
       {item.section && sectionHint(item.section.label) && <StatusBadge tone="neutral" className={styles.queueTag}>{sectionHint(item.section.label)}</StatusBadge>}
       <span className={styles.queueText} title={item.text}>{item.text}</span>
-      {onEdit && <button type="button" className={styles.queueButton} aria-label={`기다리는 요청 고치기: ${item.text.slice(0, 40)}`} title="고치기" onClick={() => onEdit(item)}><PencilLine size={14} aria-hidden="true" /></button>}
+      {onEdit && <button type="button" className={styles.queueButton} aria-label={`기다리는 요청 수정: ${item.text.slice(0, 40)}`} title="수정" onClick={() => onEdit(item)}><PencilLine size={14} aria-hidden="true" /></button>}
       <button type="button" className={styles.queueButton} aria-label={`기다리는 요청 취소: ${item.text.slice(0, 40)}`} title="취소" onClick={() => onCancel(item.id)}><X size={14} aria-hidden="true" /></button>
     </div>)}
     {/* '다음 요청' 이름표가 이미 기다린다는 뜻이라 '대기 중 · 다 쓰면 반영할게요' 줄은 두지 않는다(r37 점검) */}

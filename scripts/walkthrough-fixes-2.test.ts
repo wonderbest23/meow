@@ -56,7 +56,7 @@ ok(() => {
 });
 ok(() => {
   const intakeUi = read("../app/plan/chat/BusinessIntake.tsx");
-  assert.match(intakeUi, /plan\.intake\.workplaceQuote \? \[\{ id: "__workplace", label: "일할 곳"/, "일할 곳이 알아들은 줄에 보인다");
+  assert.match(intakeUi, /plan\.intake\.workplaceQuote \? \[\{ id: "__workplace", label: "사업장"/, "일할 곳이 알아들은 줄에 보인다");
   assert.match(read("../lib/plan-builder/intake-command.ts"), /quote: z\.string\(\)\.max\(200\)\.optional\(\)/, "저장 명령이 읽은 말을 받는다");
 });
 
@@ -130,7 +130,7 @@ ok(() => {
   const screen = read("../app/plan/homepage/HomepageScreen.tsx");
   assert.match(screen, /oneulstart:name-ask:/, "묻지 못한 이름을 사업마다 기억한다");
   assert.match(screen, /noteTitleEdit\(\{ \.\.\.draft, pageData \}\)/, "편집기가 저장할 때 적어 둔다(닫기 전에 떠나도 남는다)");
-  assert.match(screen, /data-name-ask[\s\S]{0,300}사업 이름 바꾸기/);
+  assert.match(screen, /data-name-ask[\s\S]{0,300}사업 이름 변경/);
 });
 
 // 8 — 같은 사업의 단계 이름은 한 함수(planStage)로: 내 사업 목록과 내 계정이 같다

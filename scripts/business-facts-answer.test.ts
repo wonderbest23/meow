@@ -132,7 +132,7 @@ for (const q of ["부가세 신고해야 해요?", "사업자 신고해야 해�
   const facts = checkFacts({ registration: [fixture], permit: [permitFixture] }, TODAY).facts;
   const g = groundTaxQuestion("카페 차리려면 무슨 신고를 해요?", { sector: "food_beverage", ksic: "56221" }, TODAY, facts);
   assert.ok(g.topic && g.kind === "permit" && g.matches.map(m => m.fact.id).join() === "test.permit.cafe", "영업신고 질문은 영업신고 묶음에서만 찾는다");
-  assert.match(factsFooter(g.topic ? g.matches : []), /최종 확인할 곳: 시·군·구청$/, "마지막 확인처는 그 항목의 담당 기관");
+  assert.match(factsFooter(g.topic ? g.matches : []), /최종 확인처: 시·군·구청$/, "마지막 확인처는 그 항목의 담당 기관");
   assert.equal(checkGroundedReply("수수료는 28,000원이에요.", g.topic ? g.matches : []).ok, true);
   assert.equal(checkGroundedReply("수수료는 3만 원쯤이에요.", g.topic ? g.matches : []).ok, false);
   const none = groundTaxQuestion("네일숍은 무슨 신고를 해요?", { sector: "beauty" }, TODAY, facts);
@@ -159,7 +159,7 @@ for (const q of ["부가세 신고해야 해요?", "사업자 신고해야 해�
   // 마지막 확인처는 항목마다 — 학원은 교육지원청
   const academy = checkFacts({ permit: [{ ...permitFixture, id: "test.permit.academy", sectors: ["education"], ksic: ["855"], keywords: ["학원"], questions: ["학원 차리려면 어떻게 해요?"], answer: "학원은 교육감에게 등록해요.", agency: "교육지원청(교육감)" }] }, TODAY).facts;
   const ag = groundTaxQuestion("학원 등록해야 해요?", { sector: "education", ksic: "85501" }, TODAY, academy);
-  assert.match(factsFooter(ag.topic ? ag.matches : []), /최종 확인할 곳: 교육지원청\(교육감\)$/);
+  assert.match(factsFooter(ag.topic ? ag.matches : []), /최종 확인처: 교육지원청\(교육감\)$/);
   const tax = groundTaxQuestion("사업자등록 언제까지 해요?", {}, TODAY, facts);
   assert.ok(tax.topic && tax.kind === "tax" && tax.matches.every(m => m.fact.group !== "permit"), "세금 질문에는 영업신고 항목이 섞이지 않는다");
 }

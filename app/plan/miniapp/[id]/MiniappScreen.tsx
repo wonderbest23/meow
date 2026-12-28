@@ -25,9 +25,9 @@ import styles from "./miniapp-screen.module.css";
  * 규칙 시험: scripts/artifacts-archive.test.ts · scripts/ui-rules.mjs ㉒(scripts/ui-rules-archive.mjs)
  */
 export const MINIAPP_MENU_ROWS = [
-  { key: "rename", label: "이름 바꾸기", icon: PencilLine },
-  { key: "edit", label: `${TALK_PARTNER}과 이 미니앱 고치기`, icon: MessageCircle },
-  { key: "untab", label: "탭에서 빼기", icon: MinusCircle },
+  { key: "rename", label: "이름 변경", icon: PencilLine },
+  { key: "edit", label: `${TALK_PARTNER}과 이 미니앱 수정`, icon: MessageCircle },
+  { key: "untab", label: "탭에서 제거", icon: MinusCircle },
   { key: "delete", label: "삭제", icon: Trash2 },
 ] as const;
 
@@ -58,7 +58,7 @@ export default function MiniappScreen({ id, title: first, icon, planId, html, st
     <TalkSheet name="miniapp-menu" title={`${title} 메뉴`} open={menu} onClose={() => setMenu(false)} head={head}>
       <nav className={styles.rows} aria-label="미니앱 메뉴">
         {MINIAPP_MENU_ROWS.map((row) => { const Icon = row.icon; return <button key={row.key} type="button" className={styles.row} data-danger={row.key === "delete" ? "" : undefined} onClick={() => act(row.key)} data-miniapp-menu-row={row.key}>
-          <Icon aria-hidden="true" strokeWidth={1.6} />{row.key === "untab" && !inTab ? "탭에 넣기" : row.label}
+          <Icon aria-hidden="true" strokeWidth={1.6} />{row.key === "untab" && !inTab ? "탭에 추가" : row.label}
         </button>; })}
       </nav>
     </TalkSheet>
@@ -91,12 +91,12 @@ function RenameDialog({ id, title, onClose, onDone }: { id: string; title: strin
   return <>
     <button type="button" className={talk.rewindScrim} aria-label="닫기" onClick={onClose} />
     <div ref={ref} className={talk.rewind} role="dialog" aria-modal="true" aria-labelledby="miniapp-rename-title" data-miniapp-rename="">
-      <strong id="miniapp-rename-title">이름 바꾸기</strong>
+      <strong id="miniapp-rename-title">이름 변경</strong>
       <input className={styles.renameInput} value={value} maxLength={60} aria-label="미니앱 이름" onChange={(event) => setValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void save(); }} />
       {failed && <p role="alert">바꾸지 못했어요. 잠시 뒤에 다시 해 주세요.</p>}
       <div className={talk.rewindRow}>
         <button type="button" onClick={onClose}>취소</button>
-        <button type="button" disabled={busy || !value.trim()} onClick={() => void save()} data-miniapp-rename-save="">바꾸기</button>
+        <button type="button" disabled={busy || !value.trim()} onClick={() => void save()} data-miniapp-rename-save="">변경</button>
       </div>
     </div>
   </>;

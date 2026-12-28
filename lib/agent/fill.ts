@@ -2,10 +2,10 @@ import type { AgentRecipe, AgentVault, PreparedField, VaultKey } from "./types";
 import type { VaultBasis } from "./vault";
 
 export const VAULT_LABEL: Record<VaultKey, string> = {
-  bizName: "상호", industry: "업종", items: "파는 것", address: "사업장 주소", premises: "사업장", openDate: "개업일",
+  bizName: "상호", industry: "업종", items: "판매 상품", address: "사업장 주소", premises: "사업장", openDate: "개업일",
   taxType: "과세 유형", employees: "직원 수", mallName: "온라인 판매처 이름", mallUrl: "온라인 판매처 주소", brandName: "상표로 쓸 이름",
 };
-const PREMISES = { home: "집(자가 또는 거주지)", rent: "빌린 곳(임차)", own: "내 건물(자가)", none: "" } as const;
+const PREMISES = { home: "집(자가 또는 거주지)", rent: "임차 사업장", own: "내 건물(자가)", none: "" } as const;
 
 /** 내 사업 정보에 있는 값을 화면에 보일 글로 — 없는 값을 지어내지 않는다(빈 글) */
 export function vaultText(vault: AgentVault, key: VaultKey): string {

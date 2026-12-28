@@ -373,7 +373,7 @@ export function HomepageKitPanel({
     </Fold>
 
     <Fold id="hk-business" title="사업자 정보"
-      badge={missing.length ? <StatusBadge tone="warning">채울 것 {missing.length}개</StatusBadge> : <StatusBadge tone="success" done>완료</StatusBadge>}>
+      badge={missing.length ? <StatusBadge tone="warning">미입력 {missing.length}개</StatusBadge> : <StatusBadge tone="success" done>완료</StatusBadge>}>
       <div className="hk-grid">
         <FieldLabel><span>사업 이름</span><TextField value={draft.businessName} maxLength={120} onChange={(e) => update({ businessName: e.target.value })} /></FieldLabel>
         <FieldLabel><span>대표자</span><TextField value={draft.businessRepresentative} onChange={(e) => update({ businessRepresentative: e.target.value })} placeholder="사업자등록증과 같은 이름" /></FieldLabel>
@@ -398,13 +398,13 @@ export function HomepageKitPanel({
         </> : null}
         <label className="hk-switch">
           <input type="checkbox" checked={draft.analyticsEnabled} onChange={(e) => update({ analyticsEnabled: e.target.checked })} />
-          <span>방문 수 세기 <small>동의한 손님만 세요</small></span>
+          <span>방문자 통계 <small>동의한 손님만 세요</small></span>
         </label>
         </div>
         {draft.leadCaptureEnabled ? <FieldLabel><span>개인정보 문의처</span><TextField value={draft.privacyContact} onChange={(e) => update({ privacyContact: e.target.value, privacyPolicy: privacyPolicyWithContact(draft.privacyPolicy, e.target.value) })} placeholder="이메일 또는 전화번호" /></FieldLabel> : null}
         <FieldLabel><span>문의 버튼 문구</span><TextField value={draft.ctaLabel} maxLength={40} onChange={(e) => update({ ctaLabel: e.target.value })} /></FieldLabel>
         <div className="hk-slug-field">
-          <FieldLabel htmlFor="hk-slug"><span>무료 주소 끝부분</span></FieldLabel>
+          <FieldLabel htmlFor="hk-slug"><span>무료 주소</span></FieldLabel>
           <FieldGroup className="slug-input"><em>/launch/</em><input id="hk-slug" ref={slugRef} value={draft.slug} maxLength={60} autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="url"
             aria-invalid={slugMessage ? true : undefined} aria-describedby="hk-slug-help"
             onChange={(e) => update({ slug: e.target.value.toLowerCase() })} onBlur={() => setSlugLeft(true)} /></FieldGroup>
@@ -436,7 +436,7 @@ export function HomepageKitPanel({
 
     {/* 문의 알림 번호 — 문의 목록은 '손님 문의' 화면에 */}
     <Fold id="hk-leads" title="손님 문의"
-      badge={leadsError ? <StatusBadge tone="danger">확인 필요</StatusBadge> : leads === null ? <StatusBadge tone="neutral">불러오는 중</StatusBadge> : <StatusBadge tone={openLeads ? "info" : "neutral"}>{openLeads ? `답할 것 ${openLeads}건` : `${leads.length}건`}</StatusBadge>}>
+      badge={leadsError ? <StatusBadge tone="danger">확인 필요</StatusBadge> : leads === null ? <StatusBadge tone="neutral">불러오는 중</StatusBadge> : <StatusBadge tone={openLeads ? "info" : "neutral"}>{openLeads ? `답변 대기 ${openLeads}건` : `${leads.length}건`}</StatusBadge>}>
       <HomepageAlertSettings projectId={projectId} suggestedPhone={draft.businessPhone} />
       <InquiryReplySwitch projectId={projectId} />
       <TalkTalkConnect projectId={projectId} />
@@ -464,19 +464,19 @@ export function HomepageKitPanel({
       {/* 미리보기 하나와 그 아래 단추 하나 — 디자인을 바꾸는 일은 '홈페이지 고치기' 안에, 색은 디자인을 따라온다 */}
       <div className="hk-mock" id="hk-preview">
         {/* 미리보기 안에 킷 템플릿의 <button>·<input> 이 있어서 <button> 으로 감싸면 invalid HTML(하이드레이션 오류) */}
-        <div role="button" tabIndex={busy ? -1 : 0} aria-disabled={busy} aria-busy={aiFill?.running || undefined} ref={previewBodyRef} className={`hk-preview-body ${view === "mobile" ? "hk-preview-phone" : ""}`} onClick={() => { if (!busy) onOpenEditor(); }} onKeyDown={(e) => { if (!busy && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onOpenEditor(); } }} aria-label="홈페이지 고치기">
+        <div role="button" tabIndex={busy ? -1 : 0} aria-disabled={busy} aria-busy={aiFill?.running || undefined} ref={previewBodyRef} className={`hk-preview-body ${view === "mobile" ? "hk-preview-phone" : ""}`} onClick={() => { if (!busy) onOpenEditor(); }} onKeyDown={(e) => { if (!busy && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onOpenEditor(); } }} aria-label="홈페이지 수정">
           {/* 미리보기 속 단추·입력칸은 진짜가 아니다 — inert로 Tab·낭독기에서 빼고, 바깥 '홈페이지 고치기' 단추 하나만 남긴다(휴대폰 틀은 스크롤되게 틀 안쪽에만) */}
           {view === "mobile"
             ? <div className="hk-phone"><div inert aria-hidden="true"><LandingBlocksRenderer data={draft.pageData!} /><PublicAppendixPreview appendix={appendixFromDraft(draft)} /></div></div>
             : <div inert aria-hidden="true"><LandingBlocksRenderer data={draft.pageData!} /><PublicAppendixPreview appendix={appendixFromDraft(draft)} /></div>}
           {/* AI가 채우는 동안 — 다른 화면과 같은 로딩 모양으로, 몇 초째인지 함께 */}
           {/* 대화로 고칠 곳 — 제안 카드가 떠 있는 동안 그 글 위에 '바꿀 곳' 표시(컴퓨터 모양에서만 이름표, 휴대폰 틀은 테두리만) */}
-          {pickBox ? <span className="hk-target" aria-hidden="true" style={{ left: pickBox.left, top: pickBox.top, width: pickBox.width, height: pickBox.height }}><span className="hk-target-label"><Target size={12} /> 바꿀 곳</span></span> : null}
+          {pickBox ? <span className="hk-target" aria-hidden="true" style={{ left: pickBox.left, top: pickBox.top, width: pickBox.width, height: pickBox.height }}><span className="hk-target-label"><Target size={12} /> 수정할 부분</span></span> : null}
           {aiFill?.running ? <div className="hk-preview-loading">
             <PlanLoading note={aiFill.note ?? `AI가 계획서를 읽고 홈페이지를 채우고 있어요. 보통 30초쯤 걸려요 · ${fillSeconds}초`} />
           </div> : null}
         </div>
-        {!studio && <button type="button" className="hk-mock-edit" disabled={busy} onClick={onOpenEditor}><Pencil size={16} aria-hidden /> 홈페이지 고치기</button>}
+        {!studio && <button type="button" className="hk-mock-edit" disabled={busy} onClick={onOpenEditor}><Pencil size={16} aria-hidden /> 홈페이지 수정</button>}
       </div>
       {studio ? <div className="hk-studio-settings">
         <p className="hk-studio-settings-head">홈페이지 설정</p>

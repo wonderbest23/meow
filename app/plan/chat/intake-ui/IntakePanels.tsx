@@ -12,7 +12,7 @@ import { LoadingStatus, Spinner } from "../../PlanLoading";
 import { ArrowRight, ArrowUp, Check, CheckCircle2, ChevronRight, Copy, FileText, Lightbulb, ListFilter, LoaderCircle, Paperclip, PencilLine, Plus, Store, X } from "lucide-react";
 import type { IntakeCommand, IntakeSnapshot, IntakeValue } from "../../../../lib/plan-builder/intake-types";
 import { getIntakeQuestion, type IntakeMode, type IntakeQuestion } from "../../../../lib/plan-builder/intake-questions";
-import { COACH_FIELD_LABELS, coachFieldDisplay } from "../../../../lib/plan-builder/coach-presentation";
+import { COACH_FIELD_LABELS, coachFieldDisplay, shownFieldLabel } from "../../../../lib/plan-builder/coach-presentation";
 import { amountRanges, CHIP_GROUPS, COST_RATIO_PRESETS, suggestPriceFromCost, formatWon, numberAnswer, numberPresetLabel, numberPresets, openEndPresets, periodMonths, scaledAmountRanges, stepFor, wonAnswer, wonLabel, type AmountRange } from "../../../../lib/plan-builder/intake-options";
 import { answerText, assembleHybridText, hybridComplete, incompleteChoiceText, COUNT_PREFIX, candidateConflict, attachmentName, bulkCandidateIds, chipLimit, groupTitle, intakeChipSector, isFilterGroup, isHybridQuestion, isPrefillQuestion, metricNeedsCount, optionGroups, PERIOD_PRESETS, periodDates, periodDisplay, periodPresetRange, plainText, readableFinancialSummary, selectedCount, stepVisible, suggestedIntakeIndustry, summaryAnswerText, toggleChip, unmatchedPieces, withCount, type AnswerDraft, jobProgress, intakeNextStep } from "./model";
 import { mentionedAnswer, mentionsSolo, undecidedHelp } from "./guidance";
@@ -287,7 +287,7 @@ export function QuestionForm({ question, snapshot, draft, editing, disabled, onC
                 onClick: () => { if (!arrowPick.current && draft.selected.includes(option.value)) sendPicked(option.value); },
               } : {}} />
             <span><strong>{option.label}</strong>{option.hint && <small className={styles.optionHint}>{option.hint}</small>}{idea && <><span className={styles.optionDescription}>{chatTextPreview(idea.description) ?? idea.description}</span>{idea.resourceFit?.status !== "unknown" && <ResourceFitDetails fit={idea.resourceFit} compact />}{idea.retained && <small>앞서 고른 사업이에요 · 바뀐 조건에 맞는지 한 번 더 봐 주세요</small>}</>}</span>
-          </label>{idea && <details className={styles.disclosure}><summary>{option.label} 자세히 보기</summary><p>{idea.description}</p>{idea.reasons.length > 0 && <p className={styles.optionReason}>{idea.reasons.join(" · ")}</p>}{idea.cautions.length > 0 && <p className={styles.optionCaution}>미리 알아 둘 점: {idea.cautions.join(" ")}</p>}<ResourceFitDetails fit={idea.resourceFit} /></details>}</div>;
+          </label>{idea && <details className={styles.disclosure}><summary>{option.label} 자세히 보기</summary><p>{idea.description}</p>{idea.reasons.length > 0 && <p className={styles.optionReason}>{idea.reasons.join(" · ")}</p>}{idea.cautions.length > 0 && <p className={styles.optionCaution}>유의사항: {idea.cautions.join(" ")}</p>}<ResourceFitDetails fit={idea.resourceFit} /></details>}</div>;
         })}
       </fieldset>)}
       {/* 여러 개 고르는 질문은 입력창의 보내기 하나로 보낸다(소유자 결정 2026-10-09) — 칩 옆 '다 골랐어요'를 두면 보낼 곳이 둘이라 헷갈렸다 */}
@@ -295,7 +295,7 @@ export function QuestionForm({ question, snapshot, draft, editing, disabled, onC
       {candidate && (inChat
         /* 선택지 칩과 같은 모양이면 사업 하나로 보인다 — '잘 모르겠어요'처럼 밑줄 글자 단추로(전수조사 2026-11-04) */
         ? <button type="button" className={styles.unknownChoice} aria-pressed={draft.custom} disabled={disabled} onClick={() => { onChange({ ...draft, custom: !draft.custom, selected: [], unknown: false, ksic: undefined }); if (!draft.custom) onComposer?.(); }}><strong>직접 적을래요</strong></button>
-        : <label className={styles.customToggle}><input type="checkbox" checked={draft.custom} onChange={event => onChange({ ...draft, custom: event.target.checked, selected: [], unknown: false, ksic: undefined })} />직접 생각한 사업 적기</label>)}
+        : <label className={styles.customToggle}><input type="checkbox" checked={draft.custom} onChange={event => onChange({ ...draft, custom: event.target.checked, selected: [], unknown: false, ksic: undefined })} />내 사업 직접 입력</label>)}
       {hybrid && <HybridChips question={question} draft={draft} disabled={disabled} groups={groups} revealed={revealed} suggestions={inChat ? suggestions : undefined} onChange={onChange} coach={coach} onSend={send} />}
       {ticket && <AmountLadder question={question} ranges={ticketRanges} disabled={disabled} staging={inChat} exactLabel="정확한 금액 알아요 (기록 있음)" onCommit={commit} onRange={range => stage(`${range.label} (예상)`)} onExact={amount => stage(`${formatWon(amount)} (실제 기록)`)} />}
       {prefill && <div className={styles.chipStep} role="group" aria-label="문장 시작 선택">
@@ -445,7 +445,7 @@ function NumberQuick({ question, draft, presets, disabled, staging, onChange, on
   const setValue = (next: number) => onChange({ ...draft, unknown: false, text: String(Math.min(max, Math.max(0, next))) });
   const step = stepFor(current ?? 0, unit);
   return <div className={styles.numberQuick}>
-    {presets.length > 0 && <div className={styles.chipRow} role="group" aria-label="자주 고르는 값">{presets.map(preset => <button key={preset} type="button" className={styles.chip} data-selected={current === preset || undefined} disabled={disabled} onClick={() => onCommit(numberAnswer(preset, unit))}>{numberPresetLabel(question, preset)}</button>)}</div>}
+    {presets.length > 0 && <div className={styles.chipRow} role="group" aria-label="추천 값">{presets.map(preset => <button key={preset} type="button" className={styles.chip} data-selected={current === preset || undefined} disabled={disabled} onClick={() => onCommit(numberAnswer(preset, unit))}>{numberPresetLabel(question, preset)}</button>)}</div>}
     <div className={styles.stepper} role="group" aria-label="값 조정">
       <button type="button" className={styles.stepButton} aria-label={`${step}${unit} 줄이기`} disabled={disabled || (current ?? 0) <= 0} onClick={() => setValue((current ?? 0) - stepFor(Math.max(0, (current ?? 0) - 1), unit))}>−</button>
       <FieldGroup as="label" className={styles.stepValue}><span className={styles.srOnly}>{question.label}</span><input type="text" inputMode="decimal" autoComplete="off" maxLength={12} placeholder="0" value={numericText} disabled={disabled} onChange={event => onChange({ ...draft, unknown: false, text: event.target.value.replace(/[^\d.]/g, "") })} /><span>{unit}{question.period ? ` / ${question.period}` : ""}</span></FieldGroup>
@@ -507,11 +507,11 @@ function AmountLadder({ question, ranges, legend, disabled, staging, exactLabel 
     {legend && !range && !keypad && <p className={styles.stepLegend}>{legend}</p>}
     {!range && ranges.length > 0 && <div className={styles.chipRow} role="group" aria-label="금액 범위">{ranges.map((item, index) => <button key={item.label} type="button" className={styles.chip} disabled={disabled} onClick={() => pick(index)}>{item.label}</button>)}</div>}
     {!range && !keypad && onRange && <div className={styles.chipRow}><button type="button" className={styles.chip} disabled={disabled} onClick={() => openKeypad(null)}>{exactLabel}</button></div>}
-    {range && <div className={styles.chipStep} role="group" aria-label={`${range.label} 안에서 고르기`}>
-      <p className={styles.stepLegend}>{range.label}<AppButton type="button" variant="text" className={styles.textButton} disabled={disabled} onClick={() => { setRangeIndex(null); setKeypad(false); }}>범위 다시 고르기</AppButton></p>
+    {range && <div className={styles.chipStep} role="group" aria-label={`${range.label} 안에서 선택`}>
+      <p className={styles.stepLegend}>{range.label}<AppButton type="button" variant="text" className={styles.textButton} disabled={disabled} onClick={() => { setRangeIndex(null); setKeypad(false); }}>범위 다시 선택</AppButton></p>
       <div className={styles.chipRow}>
-        {range.min !== null && range.min > 0 && <button type="button" className={styles.chip} disabled={disabled} onClick={() => onCommit(wonAnswer(range.min!))}>적게 잡아 {wonLabel(range.min)}</button>}
-        {range.max !== null && <button type="button" className={styles.chip} disabled={disabled} onClick={() => onCommit(wonAnswer(range.max!))}>많게 잡아 {wonLabel(range.max)}</button>}
+        {range.min !== null && range.min > 0 && <button type="button" className={styles.chip} disabled={disabled} onClick={() => onCommit(wonAnswer(range.min!))}>최소 {wonLabel(range.min)}</button>}
+        {range.max !== null && <button type="button" className={styles.chip} disabled={disabled} onClick={() => onCommit(wonAnswer(range.max!))}>최대 {wonLabel(range.max)}</button>}
         {logChips.slice(1).map(value => <button key={value} type="button" className={styles.chip} disabled={disabled} onClick={() => onCommit(wonAnswer(value))}>{wonLabel(value)}</button>)}
         {!keypad && <button type="button" className={styles.chip} disabled={disabled} onClick={() => openKeypad(range.min)}>{exactLabel}</button>}
       </div>
@@ -525,7 +525,7 @@ function AmountLadder({ question, ranges, legend, disabled, staging, exactLabel 
         </div>
       </div>
       <p className={styles.keypadPreview}>{amount !== null ? `= ${formatWon(amount)}${question.period ? ` / ${question.period}` : ""}` : "숫자만 입력해 주세요"}</p>
-      <AppButton type="button" variant="secondary" className={styles.secondaryButton} disabled={disabled || amount === null} onClick={() => { if (amount === null) return; if (onExact) { onExact(amount); setKeypad(false); } else onCommit(wonAnswer(amount)); }}>{staging ? "금액 선택" : onExact ? "이 금액으로 적기" : "이 금액으로 저장"}<Check size={17} aria-hidden="true" /></AppButton>
+      <AppButton type="button" variant="secondary" className={styles.secondaryButton} disabled={disabled || amount === null} onClick={() => { if (amount === null) return; if (onExact) { onExact(amount); setKeypad(false); } else onCommit(wonAnswer(amount)); }}>{staging ? "금액 선택" : onExact ? "이 금액으로 입력" : "이 금액으로 저장"}<Check size={17} aria-hidden="true" /></AppButton>
     </div>}
   </div>;
 }
@@ -545,16 +545,16 @@ export function DirectionEditConfirm({ snapshot, disabled, onApply, onDismiss }:
   if (!job || job.status !== "complete" || job.proposalStatus || !(job.proposal?.length || job.rethink)) return null;
   const changes = job.proposal ?? [];
   return <div className={styles.changeCard} data-edit-proposal data-before-plan>
-    <b>{changes.length ? "이렇게 바꿀게요" : "사업 방향을 다시 정리할까요?"}</b>
+    <b>{changes.length ? "변경 내용" : "사업 방향을 다시 정리할까요?"}</b>
     {changes.map(change => {
       const question = snapshot.questions.find(item => item.id === change.questionId);
       const current = snapshot.intake.answers[change.questionId];
       const before = question && current?.status === "answered" ? summaryAnswerText(question, current.value, snapshot.candidateIdeas) : "";
       const after = question ? summaryAnswerText(question, change.value, snapshot.candidateIdeas) : String(change.value);
-      return <p key={change.questionId}><span>{question?.label ?? change.questionId}</span>{before && <s>{before}</s>}<strong>{after}</strong></p>;
+      return <p key={change.questionId}><span>{shownFieldLabel(question?.label ?? change.questionId)}</span>{before && <s>{before}</s>}<strong>{after}</strong></p>;
     })}
     <small>{changes.length ? "바꾸면 이 기준으로 사업 방향을 다시 정리해요." : "말씀하신 내용을 넣어 사업 방향을 다시 정리해요."}</small>
-    <div className={styles.chipRow}><button type="button" className={`${styles.chip} ${styles.chipStrong}`} disabled={disabled} onClick={onApply}>{changes.length ? "바꾸기" : "다시 정리하기"}</button><button type="button" className={styles.chip} disabled={disabled} onClick={onDismiss}>그대로 두기</button></div>
+    <div className={styles.chipRow}><button type="button" className={`${styles.chip} ${styles.chipStrong}`} disabled={disabled} onClick={onApply}>{changes.length ? "변경" : "다시 정리하기"}</button><button type="button" className={styles.chip} disabled={disabled} onClick={onDismiss}>그대로 두기</button></div>
   </div>;
 }
 
@@ -576,16 +576,16 @@ export function EditChatTurn({ snapshot, disabled, onSend, onApply, onDismiss, p
     {running && <JobProgress snapshot={snapshot} announce variant="chat" />}
     {pending && pro && <WorkLog items={[editFoundItem(job!.proposal!.length)]} />}
     {pending && <div className={styles.changeCard} data-edit-proposal>
-      <b>{pro && <PencilLine size={14} className={styles.changeIcon} aria-hidden="true" />}이렇게 바꿀게요</b>{/* 군데 수는 바로 위 작업 기록(바꿀 곳 N군데를 찾았어요)이 말한다 — 머리에서 또 말하지 않는다(PC 점검 2026-10-24) */}
+      <b>{pro && <PencilLine size={14} className={styles.changeIcon} aria-hidden="true" />}변경 내용</b>{/* 군데 수는 바로 위 작업 기록(바꿀 곳 N군데를 찾았어요)이 말한다 — 머리에서 또 말하지 않는다(PC 점검 2026-10-24) */}
       {job!.proposal!.map(change => {
         const question = snapshot.questions.find(item => item.id === change.questionId);
         const current = snapshot.intake.answers[change.questionId];
         const before = question && current?.status === "answered" ? summaryAnswerText(question, current.value, snapshot.candidateIdeas) : "";
         const after = question ? summaryAnswerText(question, change.value, snapshot.candidateIdeas) : String(change.value);
-        return <p key={change.questionId}><span>{question?.label ?? change.questionId}</span>{before && <s>{before}</s>}{pro && before && <ArrowRight size={13} className={styles.changeArrow} aria-hidden="true" />}<strong>{after}</strong></p>;
+        return <p key={change.questionId}><span>{shownFieldLabel(question?.label ?? change.questionId)}</span>{before && <s>{before}</s>}{pro && before && <ArrowRight size={13} className={styles.changeArrow} aria-hidden="true" />}<strong>{after}</strong></p>;
       })}
-      {pro && !!chapters?.length && <ul className={styles.changeChapters} aria-label="계획서에서 바뀌는 장">{chapters.map(chapter => <li key={chapter}>{chapter}</li>)}</ul>}
-      <div className={styles.chipRow}><button type="button" className={`${styles.chip} ${styles.chipStrong}`} disabled={disabled} onClick={onApply}>바꾸기</button><button type="button" className={styles.chip} disabled={disabled} onClick={onDismiss}>그대로 두기</button></div>
+      {pro && !!chapters?.length && <ul className={styles.changeChapters} aria-label="변경되는 계획서 항목">{chapters.map(chapter => <li key={chapter}>{chapter}</li>)}</ul>}
+      <div className={styles.chipRow}><button type="button" className={`${styles.chip} ${styles.chipStrong}`} disabled={disabled} onClick={onApply}>변경</button><button type="button" className={styles.chip} disabled={disabled} onClick={onDismiss}>그대로 두기</button></div>
     </div>}
     {!running && !pending && !pro && <div className={styles.chipRow}>{examples.map(text => <button key={text} type="button" className={styles.chip} disabled={disabled} onClick={() => onSend(text)}>{text}</button>)}</div>}
   </section>;
@@ -629,8 +629,8 @@ export function DocumentLockedTurn({ planId, chatEdit, onChatEdit, pro = false, 
     <div className={styles.chipRow}>
       <Link className={`${styles.chip} ${styles.chipStrong}`} href={`/plan/document?planId=${id}`}>계획서 보기<ChevronRight size={16} aria-hidden="true" /></Link>
       {/* 작업실(onChatEdit)은 '계획서 보기' 하나 — 고치기는 바로 아래 늘 열린 입력창, 손으로 고치기는 계획서 페이지 메뉴(2026-11-10). 예전 화면만 두 길을 칩으로 */}
-      {!onChatEdit && chatEdit && <Link className={styles.chip} href={`/plan/chat?planId=${id}&edit=chat`}>대화로 고치기<ChevronRight size={16} aria-hidden="true" /></Link>}
-      {!onChatEdit && <Link className={styles.chip} href={`/plan/document?planId=${id}&edit=facts`}>직접 고치기<ChevronRight size={16} aria-hidden="true" /></Link>}
+      {!onChatEdit && chatEdit && <Link className={styles.chip} href={`/plan/chat?planId=${id}&edit=chat`}>대화로 수정<ChevronRight size={16} aria-hidden="true" /></Link>}
+      {!onChatEdit && <Link className={styles.chip} href={`/plan/document?planId=${id}&edit=facts`}>직접 수정<ChevronRight size={16} aria-hidden="true" /></Link>}
     </div>
   </section>;
 }
@@ -874,7 +874,7 @@ function fillNoticeText(text: string): string {
 function ShapedNotice({ business, onEdit }: { business: string; onEdit?: () => void }) {
   return <div className={styles.shapedNotice}>
     <p>{onEdit ? "적어 주신 말로 이렇게 잡아 봤어요. 다르면 눌러서 고쳐 주세요." : "적어 주신 말로 이렇게 잡아 봤어요."}</p>
-    {onEdit ? <button type="button" className={styles.shapedPill} onClick={onEdit} aria-label={`잡은 사업 고치기: ${business}`}><span>{business}</span><PencilLine size={14} aria-hidden="true" /></button>
+    {onEdit ? <button type="button" className={styles.shapedPill} onClick={onEdit} aria-label={`선택한 사업 수정: ${business}`}><span>{business}</span><PencilLine size={14} aria-hidden="true" /></button>
       : <span className={styles.shapedPill}><span>{business}</span></span>}
   </div>;
 }
@@ -886,7 +886,7 @@ function ShapedNotice({ business, onEdit }: { business: string; onEdit?: () => v
 function NameComposer({ label, value, placeholder, disabled, canSend, onChange, onSubmit, onCancel }: { label: string; value: string; placeholder: string; disabled?: boolean; canSend: boolean; onChange: (value: string) => void; onSubmit: (event: FormEvent) => void; onCancel?: () => void }) {
   return <form className={styles.composerName} onSubmit={onSubmit}>
     <TextField className={styles.composerNameField} aria-label={label} maxLength={40} value={value} autoFocus placeholder={placeholder} enterKeyHint="send" onChange={event => onChange(event.target.value)} onKeyDown={event => { if (event.key === "Escape" && onCancel) { event.preventDefault(); onCancel(); } }} />
-    {onCancel && <button type="button" className={styles.composerNameCancel} aria-label="직접 적기 그만두기" title="그만두기" onClick={onCancel}><X size={16} aria-hidden="true" /></button>}
+    {onCancel && <button type="button" className={styles.composerNameCancel} aria-label="직접 입력 취소" title="취소" onClick={onCancel}><X size={16} aria-hidden="true" /></button>}
     <button type="submit" className={styles.composerNameSend} aria-label="이 이름으로" title="이 이름으로" disabled={disabled || !canSend}><ArrowUp size={18} aria-hidden="true" /></button>
   </form>;
 }
@@ -908,7 +908,7 @@ export function AnswerHistory({ snapshot, drafts, onEdit, onKeepAsMemo, readOnly
     const labelled = answer && answer.status !== "unknown" ? Array.isArray(answer.value) ? answer.value.map(item => question.options?.find(option => option.value === item)?.label ?? item).join(", ") : question.options?.find(option => option.value === answer.value)?.label ?? (summaryAnswerText(question, answer.value, snapshot.candidateIdeas) || answerText(answer.value)) : "";
     /* 업종은 고른 세부 업종(화초 및 식물 소매업)을 앞에 — 큰 분류만 보이면 다른 걸 고른 줄 안다 */
     const value = answer ? answer.status === "unknown" ? "아직 정하지 않았어요" : question.id === "industry" && snapshot.ksic ? `${snapshot.ksic.name} · ${ksicSectorLabel(snapshot.ksic.code, snapshot.intake.sector, labelled)}` : labelled : coachFieldDisplay(snapshot.coach.fields.find(field => field.key === question.fieldKey)?.value ?? "");
-    return <li key={question.id}><div><strong>{question.label}</strong><p>{plainText(value) || "아직 저장하지 않은 답변"}</p>{draftIds.includes(question.id) && <small>이 기기에 입력 중인 내용이 있어요</small>}</div>{!readOnly && <button className={styles.iconButton} type="button" title={`${question.label} 수정`} aria-label={`${question.label} 수정`} onClick={() => onEdit(question.id)}><PencilLine size={17} /></button>}</li>;
+    return <li key={question.id}><div><strong>{shownFieldLabel(question.label)}</strong><p>{plainText(value) || "아직 저장하지 않은 답변"}</p>{draftIds.includes(question.id) && <small>이 기기에 입력 중인 내용이 있어요</small>}</div>{!readOnly && <button className={styles.iconButton} type="button" title={`${question.label} 수정`} aria-label={`${question.label} 수정`} onClick={() => onEdit(question.id)}><PencilLine size={17} /></button>}</li>;
   })}</ul></details>}</>;
 }
 
@@ -926,12 +926,12 @@ export function ExtractionReview({ snapshot, disabled, onCommand }: { snapshot: 
     <h3 id="intake-review-heading">메모의 이 내용을 반영할까요?</h3>
     <p className={styles.reviewRemaining}>확인할 내용 {candidates.length}개</p>
     <div className={styles.extractionTurn} key={candidate.id} aria-live="polite" aria-atomic="true">
-      <strong>{COACH_FIELD_LABELS[candidate.fieldKey]}</strong>
+      <strong>{shownFieldLabel(COACH_FIELD_LABELS[candidate.fieldKey])}</strong>
       <ConversationText text={plainText(candidate.value) || "표시할 수 없는 값"} />
       {conflict.requiresOverwrite && <div className={styles.overwrite}>
         <p>{conflict.changed ? "그동안 바뀐 답변이 있어요. 바꾸기 전에 확인해 주세요." : "저장한 답변과 달라요."}</p>
         <p>현재 값: {plainText(conflict.current) || "미입력"}</p>
-        <label><input type="checkbox" disabled={disabled} checked={approved} onChange={event => setApprovedVersion(event.target.checked ? version : null)} />현재 값을 이 내용으로 바꾸기</label>
+        <label><input type="checkbox" disabled={disabled} checked={approved} onChange={event => setApprovedVersion(event.target.checked ? version : null)} />현재 값을 이 내용으로 변경</label>
       </div>}
       <details className={styles.disclosure}><summary>메모 원문 보기</summary><blockquote>{plainText(candidate.quote)}</blockquote></details>
     </div>
@@ -952,7 +952,7 @@ export function SavedNotes({ snapshot, disabled, onExtract }: { snapshot: Intake
 }
 
 // 요약 칸의 사업 구조 이름 — '고객·지불자'·'시장 구조' 같은 말 대신 쉬운 말로(여정 점검 2026-10-23). 저장 값과 문서 쪽 이름(STRUCTURE_LABELS)은 그대로다
-const STRUCTURE_AXIS_LABEL: Record<StructureAxis, string> = { payer: "돈을 내는 고객", offering: "파는 것", delivery: "고객에게 전하는 방식", revenue: "돈 버는 방식", sides: "고객 종류", license: "신고·허가" };
+const STRUCTURE_AXIS_LABEL: Record<StructureAxis, string> = { payer: "결제 고객", offering: "판매 상품", delivery: "제공 방식", revenue: "수익 방식", sides: "고객 종류", license: "신고·허가" };
 const STRUCTURE_VALUE_LABEL: Partial<Record<StructureAxis, Record<string, string>>> = {
   sides: { one: "고객 한 종류", two: "파는 쪽·사는 쪽 둘 다" },
   offering: { mixed: "여러 가지 섞음" },
@@ -1216,13 +1216,13 @@ export function DesignResult({ snapshot, disabled, onName, onStartOption }: { sn
   const startOptions = choosable.length > 0 && <div className={styles.startOptions} role="group" aria-label="다른 시작 방법">
     <p className={styles.startOptionsHead}><Lightbulb size={15} aria-hidden="true" />AI 추천: 이렇게도 시작할 수 있어요</p>
     {choosable.map(item => <button key={item.index} type="button" className={styles.startOption} disabled={disabled} onClick={() => onStartOption?.(item.index)}>
-      <b>{item.name}</b><span><KeyMarked text={item.scope} className={styles.keyMark} /></span><small>이 방법으로 바꾸기<ChevronRight size={14} aria-hidden="true" /></small>
+      <b>{item.name}</b><span><KeyMarked text={item.scope} className={styles.keyMark} /></span><small>이 방법으로 변경<ChevronRight size={14} aria-hidden="true" /></small>
     </button>)}
   </div>;
   if (operating) return <section className={styles.result} aria-label="결과" data-result-open>
-    {part(askShopName ? "지금 쓰는 가게 이름을 알려 주세요" : "지금 가게 이름", <>
+    {part(askShopName ? "지금 쓰는 가게 이름을 알려 주세요" : "현재 상호명", <>
       {onName ? <form className={styles.identityCustom} onSubmit={event => { event.preventDefault(); if (shopName && (askShopName || shopName !== current)) { onName(shopName); setCustom(null); } }}>
-          <TextField aria-label="지금 가게 이름" maxLength={40} value={shownName} onChange={event => setCustom(event.target.value)} placeholder="간판에 적힌 이름 (예: 망원 아침빵집)" />
+          <TextField aria-label="현재 상호명" maxLength={40} value={shownName} onChange={event => setCustom(event.target.value)} placeholder="간판에 적힌 이름 (예: 망원 아침빵집)" />
           <AppButton type="submit" variant="secondary" className={styles.secondaryButton} disabled={disabled || !shopName || !askShopName && shopName === current}>이 이름으로</AppButton>
         </form> : <p className={styles.resultNameText}>{businessDisplayName(current)}</p>}
       <small className={styles.identityNote}>{askShopName ? "간판·스토어에 쓰는 이름을 적으면 계획서와 홈페이지에 그 이름이 들어가요. 적기 전까지는 임시 이름으로 둬요." : "계획서와 홈페이지에 이 이름이 들어가요."}</small>
@@ -1232,7 +1232,7 @@ export function DesignResult({ snapshot, disabled, onName, onStartOption }: { sn
       </div>}
     </>, "name")}
     {part("사업 방향", headline)}
-    {part("이렇게 바꿔 봐요", <>{design.startingPlan.name && <p className={styles.resultNameText}>{design.startingPlan.name}</p>}{text(design.startingPlan.scope)}{startOptions}</>)}
+    {part("개선 방향", <>{design.startingPlan.name && <p className={styles.resultNameText}>{design.startingPlan.name}</p>}{text(design.startingPlan.scope)}{startOptions}</>)}
     {part("먼저 해볼 일", text(design.nextAction.action))}
   </section>;
   return <section className={styles.result} aria-label="결과" data-result-open>
@@ -1242,7 +1242,7 @@ export function DesignResult({ snapshot, disabled, onName, onStartOption }: { sn
       * 처음 이름 · AI 후보 · 지금 이름이 모두 테두리 있는 단추이고, 지금 고른 이름은 ✓ + 파란 테두리(aria-pressed). '직접 적기'는 연필 아이콘 글 단추라 이름처럼 보이지 않는다.
       */}
     {part("사업 이름", onName ? <>
-      <div className={styles.nameOptions} role="group" aria-label="사업 이름 고르기">
+      <div className={styles.nameOptions} role="group" aria-label="사업 이름 선택">
         {/* 지금 이름이 맨 앞 — 고른 것이 먼저 보이고, 그 옆이 바꿀 수 있는 후보. 고른 단추는 흐리게(disabled) 하지 않는다(눌린 표시만) */}
         {[...new Set([current, ...(original ? [original] : []), ...identity.names.map(item => item.name)])].map(name => {
           const chosen = name === current;
@@ -1252,10 +1252,10 @@ export function DesignResult({ snapshot, disabled, onName, onStartOption }: { sn
         })}
       </div>
       {custom === null
-        ? <button type="button" className={styles.nameWrite} disabled={disabled} onClick={() => setCustom(identity.names.some(item => item.name === current) ? "" : current)}><PencilLine size={15} aria-hidden="true" />직접 적기</button>
+        ? <button type="button" className={styles.nameWrite} disabled={disabled} onClick={() => setCustom(identity.names.some(item => item.name === current) ? "" : current)}><PencilLine size={15} aria-hidden="true" />직접 입력</button>
         : <NameComposer label="사업 이름 직접 입력" value={custom} placeholder="예: 새벽반찬" disabled={disabled} canSend={!!custom.trim()} onChange={setCustom} onSubmit={submitCustom} onCancel={() => setCustom(null)} />}
     </> : <p className={styles.resultNameText}>{businessDisplayName(current)}</p>)}
-    {part("이렇게 시작해요", <>{design.startingPlan.name && <p className={styles.resultNameText}>{design.startingPlan.name}</p>}{text(design.startingPlan.scope)}{startOptions}</>)}
+    {part("시작 방법", <>{design.startingPlan.name && <p className={styles.resultNameText}>{design.startingPlan.name}</p>}{text(design.startingPlan.scope)}{startOptions}</>)}
     {part("먼저 해볼 일", text(design.nextAction.action))}
   </section>;
 }
@@ -1266,13 +1266,13 @@ export function DesignDirection({ snapshot, continued = false }: { snapshot: Int
   if (!design || design.sourceRevision !== (snapshot.coach.documentRevision ?? snapshot.coach.revision)) return null;
   return <section className={styles.direction} aria-label="정리한 사업 방향">
     {!continued && <p className={styles.eyebrow}>사업 방향 요약</p>}
-    <h3>{continued ? "이렇게 시작해요" : "이렇게 시작해 볼까요?"}</h3>
+    <h3>{"시작 방법"}</h3>
     <ConversationText text={design.startingPlan.scope} />
-    <div className={styles.nextAction}><h3>먼저 해볼 일 하나 <small>선택 사항</small></h3><ConversationText text={design.nextAction.action} /></div>
+    <div className={styles.nextAction}><h3>먼저 해볼 일 <small>선택 사항</small></h3><ConversationText text={design.nextAction.action} /></div>
     <details className={styles.disclosure}><summary>제안 이유와 실행 예시 보기</summary>
       <h4>제안 이유</h4><p>{design.startingPlan.whyThis}</p><p>{design.startingPlan.connectionToVision}</p>
       <h4>바로 쓸 문구</h4><p>{design.nextAction.usableText}</p><h4>완료 기준</h4><p>{design.nextAction.doneWhen}</p>
-      {design.startingPlan.notIncluded.length > 0 && <><h4>이번에 포함하지 않은 것</h4><ul>{design.startingPlan.notIncluded.map((text, index) => <li key={index}>{text}</li>)}</ul></>}
+      {design.startingPlan.notIncluded.length > 0 && <><h4>이번 제외 항목</h4><ul>{design.startingPlan.notIncluded.map((text, index) => <li key={index}>{text}</li>)}</ul></>}
       {design.assumptions.length > 0 && <><h4>아직 확인할 내용</h4><ul>{design.assumptions.map((item, index) => <li key={index}>{item.statement}<p>{item.howToCheck}</p></li>)}</ul></>}
     </details>
     {/* AI 결과 표시(인공지능기본법) — 제목 괄호 대신 맨 아래 한 줄로(대표 요청 2026-10-15: 'AI 제안, 검증 전' 꼬리표가 AI 같고 어색하다) */}
@@ -1311,7 +1311,7 @@ export function BusinessSummary({ snapshot, disabled, aiBusy, prepared, onEdit, 
     // 분류 코드는 보이지 않는다(손님에게 뜻 없는 숫자) — 큰 분류 이름만 작은 줄로
     const ksicLine = ksic && (display || shown) && (display || shown) !== ksic.name ? ksicSectorLabel(ksic.code, snapshot.intake.sector, display || shown) : null;
     const main = ksic ? ksic.name : display;
-    return <div key={item.id}><dt><span>{item.label}</span>{item.basis === "proposal" || item.basis === "unknown" ? <small data-basis={item.basis}>{item.basis === "proposal" ? "AI 초안" : "아직 안 정함"}</small> : null}{editableId && !readOnly && <button type="button" className={styles.iconButton} aria-label={`${item.label} 수정`} title={`${item.label} 수정`} onClick={() => onEdit(editableId)}><PencilLine size={15} /></button>}</dt><dd><ConversationText text={main || "아직 정하지 않았어요"} />{ksicLine && <small className={styles.ksicNote}>{ksicLine}</small>}</dd></div>;
+    return <div key={item.id}><dt><span>{shownFieldLabel(item.label)}</span>{item.basis === "proposal" || item.basis === "unknown" ? <small data-basis={item.basis}>{item.basis === "proposal" ? "AI 초안" : "미정"}</small> : null}{editableId && !readOnly && <button type="button" className={styles.iconButton} aria-label={`${item.label} 수정`} title={`${item.label} 수정`} onClick={() => onEdit(editableId)}><PencilLine size={15} /></button>}</dt><dd><ConversationText text={main || "아직 정하지 않았어요"} />{ksicLine && <small className={styles.ksicNote}>{ksicLine}</small>}</dd></div>;
   };
   return <>
     <div className={styles.summaryHeading}><h2 id="intake-summary-heading">사업 요약</h2><p>{snapshot.coreComplete ? "기본 질문 입력 완료" : `기본 질문 ${snapshot.coreAnswered} / ${snapshot.coreTotal}`}</p></div>
@@ -1323,10 +1323,10 @@ export function BusinessSummary({ snapshot, disabled, aiBusy, prepared, onEdit, 
     <BusinessIdentityHero snapshot={snapshot} compact />
     {original && <section className={styles.original}><h3>처음 적은 설명</h3><ConversationText text={original} /></section>}
     {highlights.length > 0 && <dl className={styles.summaryFields}>{highlights.map(renderField)}</dl>}
-    {(remaining.length > 0 || extraAnswers.length > 0) && <details className={styles.summaryDetails} open><summary>다른 답변 보기 ·{remaining.length + extraAnswers.length}개</summary><dl className={styles.summaryFields}>{remaining.map(renderField)}{extraAnswers.map(question => <div key={question.id}><dt><span>{question.label}</span>{!readOnly && <button type="button" className={styles.iconButton} aria-label={`${question.label} 수정`} title={`${question.label} 수정`} onClick={() => onEdit(question.id)}><PencilLine size={15} /></button>}</dt><dd><ConversationText text={snapshot.intake.answers[question.id].status === "unknown" ? "아직 정하지 않았어요" : plainText(summaryAnswerText(question, snapshot.intake.answers[question.id].value, snapshot.candidateIdeas)) || plainText(answerText(snapshot.intake.answers[question.id].value)) || "아직 정하지 않았어요"} /></dd></div>)}</dl></details>}
+    {(remaining.length > 0 || extraAnswers.length > 0) && <details className={styles.summaryDetails} open><summary>다른 답변 보기 ·{remaining.length + extraAnswers.length}개</summary><dl className={styles.summaryFields}>{remaining.map(renderField)}{extraAnswers.map(question => <div key={question.id}><dt><span>{shownFieldLabel(question.label)}</span>{!readOnly && <button type="button" className={styles.iconButton} aria-label={`${question.label} 수정`} title={`${question.label} 수정`} onClick={() => onEdit(question.id)}><PencilLine size={15} /></button>}</dt><dd><ConversationText text={snapshot.intake.answers[question.id].status === "unknown" ? "아직 정하지 않았어요" : plainText(summaryAnswerText(question, snapshot.intake.answers[question.id].value, snapshot.candidateIdeas)) || plainText(answerText(snapshot.intake.answers[question.id].value)) || "아직 정하지 않았어요"} /></dd></div>)}</dl></details>}
     {!snapshot.summary.length && !extraAnswers.length && <p className={styles.muted}>아직 저장한 답변이 없습니다.</p>}
     {snapshot.structure && <details className={`${styles.structure} ${styles.summaryDetails}`}>
-      <summary>고객·제공 방식 바꾸기</summary>
+      <summary>고객·제공 방식 변경</summary>
       <p className={styles.muted}>고르신 업종으로 짐작한 내용이에요. 직접 고른 내용은 따로 표시했어요.</p>
       {snapshot.structure.fallback === "unclassified" && <p className={styles.muted}>업종을 아직 정하지 않아 넓게 잡혀 있어요. 아래 항목을 직접 고르면 질문과 계산이 그대로 따라가요.</p>}
       {snapshot.structure.fallback === "compound" && <p className={styles.muted}>여러 업종이 섞인 사업으로 보여요. 매출이 가장 큰 업종을 기준으로 두고, 섞인 항목은 '여러 … 섞음'을 골라 주세요.</p>}

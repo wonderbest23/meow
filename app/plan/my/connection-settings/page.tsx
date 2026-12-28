@@ -43,7 +43,7 @@ export default async function ConnectionSettingsListPage() {
           <ChevronRight className={styles.protChev} aria-hidden="true" />
         </Link>)}
       </div>
-      <p className={styles.protNote}>연결마다 읽기 · 쓰기와 지우기를 바로 할지 · 먼저 물을지 · 하지 않을지 정해요. 오늘창업 AI 는 이 설정을 바꿀 수 없어요.</p>
+      <p className={styles.protNote}>연결마다 읽기 · 쓰기와 삭제를 바로 할지 · 먼저 물을지 · 하지 않을지 정해요. 오늘창업 AI 는 이 설정을 바꿀 수 없어요.</p>
     </> : <p className={styles.empty} role="alert">{result.body.error.message}</p>}
   </SubScreen>;
 }

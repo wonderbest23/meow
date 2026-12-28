@@ -475,7 +475,7 @@ async function main() {
       if (!next) { assert.doesNotMatch(shown, /\| 지금 \| 바꾸면 \|/, item.name); continue; }
       seen++;
       const row = (label: string) => shown.split("\n").find(line => line.startsWith(`| ${label}`)) ?? "";
-      const pair = (a: string, b: string) => (row("볼 것").includes("바꾸면") ? `${a} | ${b}` : (assert.equal(a, b, `${item.name}: 다른 값을 한 칸에 숨겼다`), a));
+      const pair = (a: string, b: string) => (row("항목").includes("바꾸면") ? `${a} | ${b}` : (assert.equal(a, b, `${item.name}: 다른 값을 한 칸에 숨겼다`), a));
       assert.equal(row("판매가"), `| 판매가 | ${pair(money.won(flow.unitPrice), money.won(next.unitPrice))} |`, item.name);
       assert.equal(row("월 고정비"), `| 월 고정비 | ${pair(money.man(flow.monthlyFixedCost), money.man(next.monthlyFixedCost))} |`, item.name);
       assert.ok(row("준비 예산").split("|").length === 5, item.name);
@@ -578,7 +578,7 @@ async function main() {
       for (const [label, change] of ways) {
         const next = rebuild(change); if (!next || next.monthlyFixedCost <= 0) continue;
         const block = money.glanceBlock(flow, rebuild, { label, next, profit: null });
-        const table = block.split("## 가진 돈 나누기")[0].split("\n").filter(line => /^\| (?!볼 것|---)/.test(line)).map(line => line.split("|").slice(1, -1).map(text => text.trim()));
+        const table = block.split("## 가진 돈 나누기")[0].split("\n").filter(line => /^\| (?!항목|---)/.test(line)).map(line => line.split("|").slice(1, -1).map(text => text.trim()));
         assert.ok(table.length >= 3 && new Set(table.map(cells => cells.length)).size === 1, item.name);
         if (table[0].length === 3) { assert.ok(table.some(cells => cells[1] !== cells[2]), `${item.name} · ${label}: 견줄 것이 없는 두 칸`); two++; }
         else { assert.ok(next.unitPrice === flow.unitPrice && next.monthlyFixedCost === flow.monthlyFixedCost, `${item.name} · ${label}: 달라지는 값을 숨겼다`); one++; }
@@ -706,7 +706,7 @@ async function main() {
     assert.match(whole.WHOLE_SYSTEM, /'아직 넣지 않은 비용'을 '들어 있는지 보라'고 쓰지 않습니다/);
     assert.match(whole.WHOLE_SYSTEM, /빌리는 요일이나 시간/);
     // 실제 AI 글의 심사(2026-12-26): '평일 저녁' 손님인데 주말 저녁까지 세어 본전에 닿는다고 했고, 기준 금액 없이 '기준 안인지 묻습니다'라고 했다
-    assert.match(whole.WHOLE_SYSTEM, /그 요일에 있는 자리만/); assert.match(whole.WHOLE_SYSTEM, /무엇과 견줄지 모르는 확인/); assert.match(whole.WHOLE_SYSTEM, /'글에 적힌 곳: ○○'/);
+    assert.match(whole.WHOLE_SYSTEM, /그 요일에 있는 자리만/); assert.match(whole.WHOLE_SYSTEM, /무엇과 견줄지 모르는 확인/); assert.match(whole.WHOLE_SYSTEM, /'표기 지역: ○○'/);
     assert.match(whole.STARTUP_BRIEFS["strategy/distribution"].role, /월세 칸은 '월세를 내고 [^']+ 남으면'처럼/);
     // 지시문 예시의 금액은 글에 그대로 옮겨 적힐 수 있다 — 자리 줄의 예시에는 금액을 두지 않는다
     assert.doesNotMatch(whole.STARTUP_BRIEFS["strategy/distribution"].role, /\d[\d,]*(?:만 )?원/);

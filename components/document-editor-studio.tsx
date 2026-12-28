@@ -168,7 +168,7 @@ export function DocumentEditorStudio({
       const payload = await response.json() as { result?: AssistResult; error?: { message?: string } };
       if (!response.ok || !payload.result) throw new Error(payload.error?.message ?? "문장 제안을 만들지 못했습니다.");
       setAssistResult(payload.result);
-      setMessage("제안을 확인한 뒤 ‘이 문장으로 바꾸기’를 눌러주세요.");
+      setMessage("제안을 확인한 뒤 ‘이 문장으로 변경’을 눌러주세요.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "문장 제안을 만들지 못했습니다.");
     } finally {
@@ -229,11 +229,11 @@ export function DocumentEditorStudio({
             <header><span><Sparkles /> 인공지능 제안</span><strong>{assistResult.summary}</strong></header>
             <div><DeliveryDocumentPreview markdown={assistResult.replacement} /></div>
             {assistResult.warnings.map((warning) => <p key={warning}>{warning}</p>)}
-            <footer><button onClick={() => setAssistResult(null)}>그대로 두기</button><button onClick={() => replaceActiveBody(assistResult.replacement)}><Sparkles /> 이 문장으로 바꾸기</button></footer>
+            <footer><button onClick={() => setAssistResult(null)}>그대로 두기</button><button onClick={() => replaceActiveBody(assistResult.replacement)}><Sparkles /> 이 문장으로 변경</button></footer>
           </article>}
 
           {quickBlocks.length > 0 && <details className="document-editor-data-tools">
-            <summary><FileText /> 저장된 자료 넣기 <ChevronDown /></summary>
+            <summary><FileText /> 저장된 자료 추가 <ChevronDown /></summary>
             <div>{quickBlocks.map((block) => <button key={block.id} onClick={() => insertBlock(block)}><strong>{block.label}</strong><span>{block.description}</span><ArrowRight /></button>)}</div>
           </details>}
         </section>

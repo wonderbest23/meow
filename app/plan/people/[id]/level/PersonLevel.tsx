@@ -81,7 +81,7 @@ export default function PersonLevel({ id }: { id: string }) {
           <button type="button" className={styles.step} aria-label="다음 단계" disabled={shown >= 4} onClick={() => setShown((shown + 1) as Level)} data-person-level-next=""><ChevronRight strokeWidth={2.4} aria-hidden="true" /></button>
         </div>
         <p className={styles.sheetDesc}>{detail.detail}</p>
-        <p className={styles.exampleLabel}>이렇게 말해요</p>
+        <p className={styles.exampleLabel}>대화 예시</p>
         <div className={styles.examples} data-person-level-examples="">
           {detail.examples.map((line, index) => <div key={index} className={styles.say} data-side={line.side}>
             {line.side === "them" && <span className={styles.mini} aria-hidden="true">{person.name.slice(0, 1)}</span>}
@@ -89,7 +89,7 @@ export default function PersonLevel({ id }: { id: string }) {
             {line.side === "mine" && <span className={styles.mini} aria-hidden="true"><img src="/today-startup-mark-2026-128.webp" alt="" width={22} height={22} /></span>}
           </div>)}
         </div>
-        <button type="button" className={styles.pick} onClick={() => { choose(shown); setShown(null); }} data-person-level-pick="">이 단계로 고르기</button>
+        <button type="button" className={styles.pick} onClick={() => { choose(shown); setShown(null); }} data-person-level-pick="">이 단계로 선택</button>
       </div>
     </>}
   </main>;

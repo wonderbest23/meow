@@ -40,6 +40,6 @@ export function summaryText(input: { counterpart: string; outcome: PhoneOutcome;
   const who = input.counterpart.trim() || "상대";
   if (input.outcome !== "answered") return `${who}에 건 전화 — ${PHONE_OUTCOMES[input.outcome].title}. ${PHONE_OUTCOMES[input.outcome].line}`;
   const part = (title: string, items: PhoneSummaryItem[] = []) => (items.length ? `${title}\n${items.map((item) => `- ${item.text}`).join("\n")}` : "");
-  const body = [part("알아낸 것", input.summary?.found), part("약속한 것", input.summary?.promised), part("하실 일", input.summary?.todo)].filter(Boolean);
+  const body = [part("확인 내용", input.summary?.found), part("진행 예정", input.summary?.promised), part("할 일", input.summary?.todo)].filter(Boolean);
   return [`${who}에 건 전화를 마쳤어요.`, ...(body.length ? body : ["통화에서 확인된 내용을 정리하지 못했어요."])].join("\n\n");
 }

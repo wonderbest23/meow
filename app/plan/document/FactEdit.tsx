@@ -7,6 +7,7 @@ import { Spinner } from "../PlanLoading";
 import type { IntakeSnapshot, IntakeValue } from "../../../lib/plan-builder/intake-types";
 import { amountCheckPrompt, type IntakeQuestion } from "../../../lib/plan-builder/intake-questions";
 import { EDITABLE_FACT_IDS, factNeedles, findFactRanges, parseWon, type EditableFact } from "../../../lib/plan-builder/fact-highlight";
+import { shownFieldLabel } from "../../../lib/plan-builder/coach-presentation";
 import { isShortCell } from "../../../lib/plan-builder/table-cells";
 import { readChatResponse } from "../../../lib/http/read-chat-response";
 import { QuestionForm } from "../chat/intake-ui/IntakePanels";
@@ -211,10 +212,10 @@ function draftSubmission(question: IntakeQuestion, draft: AnswerDraft): { value:
 
 /** The card above the document: every editable fact as a chip. "계획서에 반영하기" lives once, in the edit bar above (대표 결정 r39). */
 export function FactCard({ edit, onPick, onRetry }: { edit: ReturnType<typeof useFactEdit>; onPick: (questionId: string, anchor: DOMRect) => void; onRetry?: () => void }) {
-  return <section className={styles.factCard} aria-label="고칠 수 있는 내용" data-fact-card>
+  return <section className={styles.factCard} aria-label="수정 가능한 내용" data-fact-card>
     <strong>고칠 수 있는 곳만 표시했어요</strong>
     {!edit.snapshot && !edit.error && <p role="status"><Spinner /> 사업 정보를 불러오고 있어요…</p>}
-    {edit.facts.length > 0 && <div className={styles.factChips}>{edit.facts.map(fact => <button key={fact.questionId} type="button" data-fact-chip={fact.questionId} disabled={edit.busy} onClick={event => onPick(fact.questionId, event.currentTarget.getBoundingClientRect())}><small>{fact.label}</small>{factShown(fact)}</button>)}</div>}
+    {edit.facts.length > 0 && <div className={styles.factChips}>{edit.facts.map(fact => <button key={fact.questionId} type="button" data-fact-chip={fact.questionId} disabled={edit.busy} onClick={event => onPick(fact.questionId, event.currentTarget.getBoundingClientRect())}><small>{shownFieldLabel(fact.label)}</small>{factShown(fact)}</button>)}</div>}
     {edit.error && <p className={styles.factError} role="alert">{edit.error.message} {edit.error.href && <Link href={edit.error.href}>{edit.error.label}</Link>}{edit.error.retry && onRetry && <AppButton type="button" variant="secondary" size="small" className={styles.factRetry} disabled={edit.busy} onClick={onRetry}><RefreshCw size={15} aria-hidden="true" />다시 시도</AppButton>}</p>}
   </section>;
 }
@@ -272,8 +273,8 @@ export function FactPopover({ edit, questionId, anchor, onClose, onSaved }: { ed
     const result = await edit.post({ action: "answer", questionId: fact.questionId, value: submission.value, ...(submission.unknown ? { unknown: true } : {}), ...(submission.ksic ? { ksic: submission.ksic } : {}) });
     if (result) onSaved();
   };
-  return <div ref={box} className={styles.factPopover} style={{ top: position.top, left: position.left }} role="dialog" aria-label={`${fact.label} 바꾸기`} tabIndex={-1} data-fact-popover>
-    <header><div><b>{fact.label} 바꾸기</b><small>지금: {factShown(fact)}</small></div><button type="button" aria-label="닫기" onClick={onClose}><X size={16} /></button></header>
+  return <div ref={box} className={styles.factPopover} style={{ top: position.top, left: position.left }} role="dialog" aria-label={`${shownFieldLabel(fact.label)} 변경`} tabIndex={-1} data-fact-popover>
+    <header><div><b>{shownFieldLabel(fact.label)} 변경</b><small>지금: {factShown(fact)}</small></div><button type="button" aria-label="닫기" onClick={onClose}><X size={16} /></button></header>
     {amount ? <form className={styles.factAmount} onSubmit={event => { event.preventDefault(); void saveAmount(); }}>
       {/* 휴대폰은 숫자 자판이 뜬다 — 예시도 숫자로 둔다('6만'은 숫자 자판으로 칠 수 없다). 키보드로 '6만'을 적어도 읽는다 */}
       <FieldLabel htmlFor="fact-amount">새 금액</FieldLabel>
@@ -286,6 +287,6 @@ export function FactPopover({ edit, questionId, anchor, onClose, onSaved }: { ed
     </div>}
     {/* 서버가 어떤 이유로든 거절하면 이 창 안에 한 줄로 — 창 뒤 칩 카드에만 뜨면 [바꾸기]가 조용히 실패한 것처럼 보였다(손님 여정 3회차 장면 27) */}
     {edit.error && <p className={styles.factError} role="alert" data-fact-popover-error>{edit.error.message} {edit.error.href && <Link href={edit.error.href}>{edit.error.label}</Link>}</p>}
-    <footer><small>{amount ? "본문 속 이 금액은 바로 바뀌어요. 표와 계산된 숫자는 그대로예요" : "바꾼 내용은 이어서 쓰는 항목에 들어가요"}</small><AppButton type="button" variant="primary" size="small" className={styles.primary} disabled={edit.busy || (amount ? won === null : !draftSubmission(fact.question, draft))} onClick={() => void (amount ? saveAmount() : save(draft))}>{checking ? "맞아요" : "바꾸기"}</AppButton></footer>
+    <footer><small>{amount ? "본문 속 이 금액은 바로 바뀌어요. 표와 계산된 숫자는 그대로예요" : "바꾼 내용은 이어서 쓰는 항목에 들어가요"}</small><AppButton type="button" variant="primary" size="small" className={styles.primary} disabled={edit.busy || (amount ? won === null : !draftSubmission(fact.question, draft))} onClick={() => void (amount ? saveAmount() : save(draft))}>{checking ? "맞아요" : "변경"}</AppButton></footer>
   </div>;
 }

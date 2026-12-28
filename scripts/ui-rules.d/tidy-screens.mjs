@@ -61,7 +61,7 @@ export default async function tidyScreens({ page, BASE, width, mobile, violation
   const confirm = async (want) => { await sleep(500); if (!(await press(want, ":is([role=dialog], [role=alertdialog])"))) bad("준비", `검사 못 함: 확인 창의 ‘${want}’가 없어요`); };
   try {
     await home(); await press("이걸로 할게요"); await sleep(900); await press("직접 할게요"); await sleep(900); await home(); await openWork();
-    await judge("맡기기", HOME, "99,000원");
+    await judge("신청", HOME, "99,000원");
     /* 접는 줄을 하나씩 펴서 — 연락 방법 · 사업자 정보 · 내 도메인 · 손님 문의 */
     const folds = await page.evaluate(() => [...document.querySelectorAll(".hk-fold")].map((fold) => fold.id).filter((id) => id && id !== "hk-expert"));
     if (folds.length < 4) bad("준비", `검사 못 함: 접는 줄이 ${folds.length}개뿐이에요`);
@@ -76,9 +76,9 @@ export default async function tidyScreens({ page, BASE, width, mobile, violation
       if (!(await page.evaluate(() => { const go = document.querySelector("[data-pay-bar] button"); go?.click(); return Boolean(go); }))) bad(where, "검사 못 함: 결제 단추가 없어요");
       await sleep(300); await consents(`${where} · 동의 없이 누름`, "[data-pay-bar]");
     }
-    await work({ wish: "메뉴 사진을 크게, 전화 단추를 맨 위에" }); await home(); await judge("맡긴 뒤", HOME, "맡기셨어요");
-    await work({ step: "ready" }); await home(); await judge("다 만든 뒤", HOME, "다 만들었어요");
-    await press("고쳐 주세요"); await judge("고쳐 주세요", HOME, "고칠 곳");
+    await work({ wish: "메뉴 사진을 크게, 전화 단추를 맨 위에" }); await home(); await judge("맡긴 뒤", HOME, "제작 신청이 완료됐어요");
+    await work({ step: "ready" }); await home(); await judge("다 만든 뒤", HOME, "제작이 완료됐어요");
+    await press("수정 요청하기"); await judge("수정 요청", HOME, "회 남음");
     /* 작업실에서 실제로 공개 → 멈추기 → 다시 공개 → 고치고 새 버전 공개 */
     await studio(); await publishWay("작업실 · 다 만든 뒤", ["이대로 공개하기"]);
     await press("이대로 공개하기"); await confirm("그래도 공개"); await publishWay("작업실 · 공개한 뒤 주소 정하기", []);
@@ -89,9 +89,9 @@ export default async function tidyScreens({ page, BASE, width, mobile, violation
     await editContact();
     await publishWay("작업실 · 공개한 뒤 고침", ["새 버전 공개"]); await shareWay("작업실 · 공개한 뒤 고침");
     await notLive("작업실 · 공개한 뒤 고침");
-    await work({ step: "published" }); await home(); await judge("주소 정하기", HOME, "원하는 주소"); await consents("주소 정하기");
+    await work({ step: "published" }); await home(); await judge("주소 정하기", HOME, "희망 도메인"); await consents("주소 정하기");
     await openWork(); await judge("공개한 뒤", HOME, "19,000원");
-    await work({ kind: "care" }); await home(); await openWork(); await judge("관리 중", HOME, "번 남음");
+    await work({ kind: "care" }); await home(); await openWork(); await judge("관리 중", HOME, "회 남음");
     /* 아무것도 맡기지 않고 스스로 공개한 사업 — 가장 흔한 길 */
     const own = await page.evaluate(makePlanInPage).catch(() => null);
     if (!own?.planId || own.planId === planId) { bad("준비", "검사 못 함: 둘째 사업을 만들지 못했어요"); return; }
@@ -100,6 +100,15 @@ export default async function tidyScreens({ page, BASE, width, mobile, violation
     await studio(own.planId); await publishWay("작업실 · 스스로 만든 뒤", ["공개하기"]);
     await press("공개하기"); await confirm("그래도 공개"); await publishWay("작업실 · 스스로 공개한 뒤", []); await shareWay("작업실 · 스스로 공개한 뒤");
     await work({ planId: own.planId }); await studio(own.planId); await publishWay("작업실 · 공개한 뒤 맡김", []); await shareWay("작업실 · 공개한 뒤 맡김");
-    await editContact(); await publishWay("작업실 · 맡긴 뒤 고침", []); await shareWay("작업실 · 맡긴 뒤 고침"); await notLive("작업실 · 맡긴 뒤 고침");
+    await editContact(); await publishWay("작업실 · 맡긴 뒤 고침", ["새 버전 공개"]); await shareWay("작업실 · 맡긴 뒤 고침"); await notLive("작업실 · 맡긴 뒤 고침");
+    /* 맡기고 멈춰도 다시 열 수 있다(2026-12-28 대조: 단추도 없이 "‘다시 공개’를 누르면"이라고만 했다) — 만드는 중에만 공개가 없고, 그때는 언제 다시 여는지 미리 말한다 */
+    const stop = async () => { for (let turn = 0; turn < 24; turn++) { if (await label("공개 멈추기")) return; await sleep(250); } bad("준비", "검사 못 함: ‘공개 멈추기’가 없어요"); };
+    await stop(); await confirm("공개 멈추기"); await publishWay("작업실 · 맡긴 뒤 멈춤", ["다시 공개"]);
+    await press("다시 공개"); await sleep(300); await press("그래도 공개"); await publishWay("작업실 · 맡긴 뒤 다시 공개", []); await shareWay("작업실 · 맡긴 뒤 다시 공개");
+    await work({ planId: own.planId, step: "making" }); await studio(own.planId); await publishWay("작업실 · 만드는 중", []); await shareWay("작업실 · 만드는 중");
+    await stop(); await sleep(400);
+    if (!(await page.evaluate(`(${SEEN_TEXT})(document.querySelector(":is([role=dialog], [role=alertdialog])")).includes("제작이 끝난 뒤 다시 공개")`))) bad("작업실 · 만드는 중 멈춤", "언제 다시 열 수 있는지 말하지 않아요");
+    await confirm("공개 멈추기"); await publishWay("작업실 · 만드는 중 멈춤", []);
+    await work({ planId: own.planId, step: "ready" }); await studio(own.planId); await publishWay("작업실 · 멈춘 뒤 다 만듦", ["이대로 공개하기"]);
   } finally { await page.removeScriptToEvaluateOnNewDocument(mock.identifier).catch(() => {}); }
 }

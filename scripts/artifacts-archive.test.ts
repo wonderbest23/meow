@@ -113,7 +113,7 @@ const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
     const M = ARTIFACT_MEASURED.miniappMenu, screen = code("app/plan/miniapp/[id]/MiniappScreen.tsx"), css = read("app/plan/miniapp/[id]/miniapp-screen.module.css");
     const rows = [...screen.matchAll(/\{ key: "(\w+)", label: ([^,]+), icon/g)].map((hit) => hit[1]);
     assert.deepEqual(rows, [...M.rows], "실측 순서");
-    assert.match(screen, /label: "이름 바꾸기"/); assert.match(screen, /label: `\$\{TALK_PARTNER\}과 이 미니앱 고치기`/); assert.match(screen, /label: "탭에서 빼기"/); assert.match(screen, /label: "삭제"/);
+    assert.match(screen, /label: "이름 변경"/); assert.match(screen, /label: `\$\{TALK_PARTNER\}과 이 미니앱 수정`/); assert.match(screen, /label: "탭에서 제거"/); assert.match(screen, /label: "삭제"/);
     assert.match(css, new RegExp(`\\.row \\{[^}]*height: ${M.row}px[^}]*font-size: ${M.rowText}px`));
     assert.match(css, new RegExp(`\\.row svg \\{[^}]*width: ${M.rowIcon}px`));
     assert.match(css, new RegExp(`\\.name \\{[^}]*font-size: ${M.name}px; font-weight: ${M.nameWeight}`));
@@ -141,7 +141,7 @@ const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
 
   await rule("R-FILE-1 줄마다 열기 · 공유 · 저장 · 복사(글이면) · 대화에서 보기 · 지우기 — 앱 코드 순서(open · share · save · copy · 대화로 · delete), 지울 수 없으면 지우기 없음", () => {
     assert.deepEqual([...ARCHIVE_ACTION_ORDER], ["open", "share", "save", "copy", "chat", "delete"]);
-    assert.deepEqual(ARCHIVE_ACTION_ORDER.map((action) => ARCHIVE_ACTION_LABEL[action]), ["열기", "공유", "저장", "복사", "대화에서 보기", "지우기"]);
+    assert.deepEqual(ARCHIVE_ACTION_ORDER.map((action) => ARCHIVE_ACTION_LABEL[action]), ["열기", "공유", "저장", "복사", "대화에서 보기", "삭제"]);
     assert.deepEqual(archiveActions(summary({ kind: "document" })), ["open", "share", "save", "copy", "chat", "delete"], "문서는 글 — 복사 있음");
     for (const kind of ["image", "capture", "bundle"] as const) assert.deepEqual(archiveActions(summary({ kind })), ["open", "share", "save", "chat", "delete"], `${kind}: 글이 아니라 복사 없음`);
     assert.deepEqual(archiveActions(summary({ kind: "miniapp" })), ["open", "chat", "delete"], "미니앱은 파일이 아니다(바깥으로 내보내지 않는다)");

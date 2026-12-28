@@ -42,11 +42,11 @@ async function main() {
         const words = kind ? kind.names[0]! : service;
         const text = await zeroTurn(words, `부산 서면에서 ${words} 월 얼마인지 가격이 나와 있는 곳으로 찾아 주세요`, apply, [...registered, "https://soomgo.com/x", "https://www.daangn.com/y"]);
         // 보인 값이 없으니 돈 이야기 주의 줄은 없다 — 서비스 자체의 주의(구청 신고 · 사업자등록 주소)만 남는다
-        const caution = text.split("\n\n").find((line) => line.startsWith("주의할 점")) ?? "";
+        const caution = text.split("\n\n").find((line) => line.startsWith("주의사항")) ?? "";
         // 서비스 주의 + 손님 말이 고른 종류의 주의(종류를 고르지 않았으면 모든 종류 — 2026-12-11 점검 22차 11 · scripts/rule-price-zero-kind-cautions.test.ts)
         const own = cautionsFor(row, askedKinds(row, [words, `부산 서면에서 ${words} 월 얼마인지 가격이 나와 있는 곳으로 찾아 주세요`]));
         for (const line of own) if (caution.includes(line)) assert.doesNotMatch(line, MONEY, `${row.id}/${kind?.label ?? "-"}: 보인 값이 없는데 가격 주의 줄 — ${line}`);
-        assert.equal(caution, own.filter((line) => !MONEY.test(line)).length ? `주의할 점: ${own.filter((line) => !MONEY.test(line)).join(" ")}` : "", `${row.id}/${kind?.label ?? "-"}: 서비스 주의만 — ${text}`);
+        assert.equal(caution, own.filter((line) => !MONEY.test(line)).length ? `주의사항: ${own.filter((line) => !MONEY.test(line)).join(" ")}` : "", `${row.id}/${kind?.label ?? "-"}: 서비스 주의만 — ${text}`);
         assert.doesNotMatch(text, HOST, `${row.id}/${kind?.label ?? "-"}: 주소 날것 — ${text}`);
         const last = text.split("\n\n").at(-1) ?? "";
         // 못 찾은 차례 · 신청하겠다는 말 없음 → 신청 카드 없음(2026-12-10 점검 11차 11 · scripts/rule-apply-card-needs-rows.test.ts) — 끝줄은 카드 없는 길(else)

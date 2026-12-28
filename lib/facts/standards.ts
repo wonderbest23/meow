@@ -29,6 +29,6 @@ export function standardsFor(ids: readonly string[], today: string, held: Readon
   return ids.flatMap((id) => STANDARDS.filter((row) => row.id === id && shown(row, today) && !held?.has(standardKey(id)) && (!row.when || row.when.some((word) => words.includes(word)))));
 }
 /** 날마다 다시 읽을 줄 */
-export const standardWatch = (today: string) => STANDARDS.filter((row) => shown(row, today)).flatMap((row) => row.watch.map((watch) => ({ id: standardKey(row.id), label: `어느 가게나 지킬 것 — ${row.name}`, watch })));
+export const standardWatch = (today: string) => STANDARDS.filter((row) => shown(row, today)).flatMap((row) => row.watch.map((watch) => ({ id: standardKey(row.id), label: `공통 준수 사항 — ${row.name}`, watch })));
 /** 글에 이미 적혀 있는가 */
 export const standardCovered = (row: Standard, text: string) => { const all = plain(text); return row.covered.some((word) => all.includes(plain(word))); };

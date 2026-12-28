@@ -266,7 +266,7 @@ export const ACCOUNT_SECURITY_TABLE: ActionTable<AccountSecurityCtx> = {
   login_session_revoke: {
     params: { login_session_id: { kind: "text", max: 64, required: true, pattern: /^[0-9a-f-]{8,64}$/i } },
     run: async (v, ctx) => {
-      if (v.login_session_id === ctx.sessionId) return fail("CURRENT_SESSION", "지금 쓰는 기기는 로그아웃 단추로 끝내 주세요.");
+      if (v.login_session_id === ctx.sessionId) return fail("CURRENT_SESSION", "지금 쓰는 기기는 로그아웃 버튼으로 끝내 주세요.");
       const removed = await ctx.sessions.revoke(ctx.userId, v.login_session_id as string);
       return removed ? ok("그 기기에서 로그아웃했어요.") : fail("NOT_FOUND", "이미 로그아웃된 기기예요.");
     },
@@ -359,16 +359,16 @@ export function accountSecurityScreen(doc: AccountSecurityDoc, sessions: LoginSe
   const totpOn = doc.totp.state === "on";
   const sections: ScreenSection[] = [];
   if (secondFactorPending(doc, currentSession)) sections.push({ id: "second-factor", title: "2단계 인증이 필요해요", rows: [{ id: "verify", label: "이 기기에서 로그인을 마쳐 주세요", buttons: [
-    { label: "인증 앱 번호 넣기", action: "second_factor_verify", params: { method: "totp" }, fields: [{ name: "code", label: "6자리 번호", type: "tel", required: true, max: 6 }] },
+    { label: "인증 앱 번호 입력", action: "second_factor_verify", params: { method: "totp" }, fields: [{ name: "code", label: "6자리 번호", type: "tel", required: true, max: 6 }] },
     ...(doc.phone ? [{ label: "문자로 받기", action: "second_factor_send_code" }] : []),
-    { label: "복구 코드 넣기", action: "second_factor_verify", params: { method: "recovery" }, fields: [{ name: "code", label: "복구 코드", required: true, max: 12 }] },
+    { label: "복구 코드 입력", action: "second_factor_verify", params: { method: "recovery" }, fields: [{ name: "code", label: "복구 코드", required: true, max: 12 }] },
     { label: "취소하고 로그아웃", action: "second_factor_cancel", danger: true },
   ] }] });
   sections.push({ id: "two-step", title: "2단계 인증", rows: [
     { id: "phone", label: "내 전화번호", value: doc.phone ? `${doc.phone.masked} · 확인함` : "확인 전", buttons: [
-      { label: doc.phone ? "번호 바꾸기" : "인증번호 받기", action: "profile_phone_request", fields: [{ name: "phone", label: "휴대폰 번호", type: "tel", required: true, max: 20 }, ...(doc.phone && totpOn ? [{ name: "current_code", label: "지금 인증 앱 번호", type: "tel" as const, max: 6 }] : [])] },
+      { label: doc.phone ? "번호 변경" : "인증번호 받기", action: "profile_phone_request", fields: [{ name: "phone", label: "휴대폰 번호", type: "tel", required: true, max: 20 }, ...(doc.phone && totpOn ? [{ name: "current_code", label: "지금 인증 앱 번호", type: "tel" as const, max: 6 }] : [])] },
       ...(doc.pending?.purpose === "profile_phone" ? [
-        { label: "인증번호 넣기", action: "profile_phone_verify", fields: [{ name: "phone", label: "휴대폰 번호", type: "tel" as const, required: true, max: 20 }, { name: "code", label: "인증번호 6자리", type: "tel" as const, required: true, max: 6 }] },
+        { label: "인증번호 입력", action: "profile_phone_verify", fields: [{ name: "phone", label: "휴대폰 번호", type: "tel" as const, required: true, max: 20 }, { name: "code", label: "인증번호 6자리", type: "tel" as const, required: true, max: 6 }] },
         { label: "문자가 안 와요", action: "profile_phone_not_received" },
       ] : []),
     ] },
@@ -380,14 +380,14 @@ export function accountSecurityScreen(doc: AccountSecurityDoc, sessions: LoginSe
       { label: "처음부터", action: "authenticator_enroll_begin" },
     ] : [{ label: "켜기", action: "authenticator_enroll_begin" }] },
     ...(totpOn ? [{ id: "proof", label: "본인 확인", value: past(doc.proofUntil, now) ? "민감한 설정 전에 한 번" : "확인됨 · 5분", buttons: doc.pending?.purpose === "factor_proof"
-      ? [{ label: "번호 넣기", action: "factor_proof_confirm", params: { challenge_id: doc.pending.challengeId, method: doc.pending.phone ? "sms" : "totp" }, fields: [{ name: "code", label: "6자리 번호", type: "tel" as const, required: true, max: 6 }] }]
+      ? [{ label: "번호 입력", action: "factor_proof_confirm", params: { challenge_id: doc.pending.challengeId, method: doc.pending.phone ? "sms" : "totp" }, fields: [{ name: "code", label: "6자리 번호", type: "tel" as const, required: true, max: 6 }] }]
       : [{ label: "인증 앱으로 확인", action: "factor_proof_begin", params: { method: "totp" } }, ...(doc.phone ? [{ label: "문자로 확인", action: "factor_proof_begin", params: { method: "sms" } }] : [])] }] : []),
   ] });
   sections.push({ id: "devices", title: "로그인된 기기", empty: "로그인된 기기를 읽지 못했어요.", rows: sessions.map((session) => ({
     id: session.id, label: session.device || "알 수 없는 기기", value: `${session.id === currentSession ? "지금 이 기기 · " : ""}마지막 ${(session.lastSeenAt ?? session.createdAt).slice(0, 10)}`,
     buttons: session.id === currentSession ? [] : [{ label: "로그아웃", action: "login_session_revoke", params: { login_session_id: session.id }, danger: true }],
   })), buttons: sessions.length > 1 ? [{ label: "다른 기기 모두 로그아웃", action: "login_session_revoke_others", danger: true, confirm: "이 기기만 남기고 모두 로그아웃할까요?" }] : [] });
-  sections.push({ id: "market", title: "나라", rows: [{ id: "market", label: "쓰는 나라", value: `${doc.market.market}${doc.market.waitlisted ? " · 열리면 알림" : ""}`, toggle: { action: "account_market_update", params: { market: doc.market.market }, key: "marketing", on: doc.market.marketing }, note: "켜면 새 기능 · 혜택 소식을 받아요(마케팅 수신 동의).", buttons: [{ label: "나라 바꾸기", action: "account_market_update", fields: [{ name: "market", label: `나라 코드(${MARKETS.join(" · ")})`, required: true, max: 6, value: doc.market.market }] }] }] });
+  sections.push({ id: "market", title: "나라", rows: [{ id: "market", label: "쓰는 나라", value: `${doc.market.market}${doc.market.waitlisted ? " · 열리면 알림" : ""}`, toggle: { action: "account_market_update", params: { market: doc.market.market }, key: "marketing", on: doc.market.marketing }, note: "켜면 새 기능 · 혜택 소식을 받아요(마케팅 수신 동의).", buttons: [{ label: "나라 변경", action: "account_market_update", fields: [{ name: "market", label: `나라 코드(${MARKETS.join(" · ")})`, required: true, max: 6, value: doc.market.market }] }] }] });
   sections.push({ id: "reset", title: "사업 데이터", rows: [{ id: "reset", label: "사업 데이터 초기화", value: doc.resetAt ? `마지막 초기화 ${doc.resetAt.slice(0, 10)}` : undefined, note: "기억 · 대화 · 연결한 로그인을 지워요. 계정과 결제 기록은 남아요(탈퇴와 달라요).", buttons: [{ label: "초기화", action: "reset_account_data", danger: true, fields: [{ name: "confirm", label: "'초기화'라고 써 주세요", required: true, max: 20 }] }] }] });
   return sections;
 }

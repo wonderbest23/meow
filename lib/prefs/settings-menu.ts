@@ -59,11 +59,11 @@ export const SAFETY_NOTE_HREF: string = MY_SUB_SCREENS.privacy.href;
 export const CONTROL_SCREENS: Record<MenuControl, string> = { "ai-consent": MY_SUB_SCREENS.aiConsent.href };
 
 /** 본인 정보 지우기 줄 — 회원 탈퇴와 다르다(계정 · 결제 기록은 남기고 맡긴 정보만 지운다). 지우는 길이 생기기 전까지 준비 중 */
-export const ERASE_ROW: MenuRow = { id: "erase", label: "맡긴 정보 한 번에 지우기", icon: "trash", soon: true, now: "지금은 앱 · 서비스 연결에서 하나씩 끊거나, 회원 탈퇴로 모두 지울 수 있어요." };
+export const ERASE_ROW: MenuRow = { id: "erase", label: "연결 정보 전체 삭제", icon: "trash", soon: true, now: "지금은 앱 · 서비스 연결에서 하나씩 끊거나, 회원 탈퇴로 모두 지울 수 있어요." };
 
 export const MY_MENU_GROUPS: ReadonlyArray<MenuGroup> = [
   { id: "privacy", title: "개인정보 · 보안",
-    note: { id: "privacy-facts", title: "맡긴 정보는 이렇게 다뤄요", line: "로그인 정보는 암호화해서 다루고, 연결한 로그인은 잠가서 둬요.", icon: "shield", href: MY_SUB_SCREENS.privacy.href },
+    note: { id: "privacy-facts", title: "개인정보 보호 안내", line: "로그인 정보는 암호화해서 다루고, 연결한 로그인은 잠가서 둬요.", icon: "shield", href: MY_SUB_SCREENS.privacy.href },
     rows: [
       // 결제 내역(우리에게만 있는 줄)은 참고 앱 '결제 수단' 자리 — 기존 내 계정 화면의 결제 내역 칸
       { id: "payments", label: "결제 내역", icon: "card", href: "/plan/me#me-payments" },
@@ -73,8 +73,8 @@ export const MY_MENU_GROUPS: ReadonlyArray<MenuGroup> = [
       { id: "ai-consent", label: "AI 국외 이전 동의", icon: "consent", control: "ai-consent" },
       { id: "security", label: "로그아웃 · 회원 탈퇴", icon: "lock", href: "/plan/settings/security" },
       // 기록 지우기 — 회원 탈퇴와 따로(참고 앱 앱 코드 reset_account_data ≠ delete_account). 스위치 · 기능이 꺼져 있으면 줄이 없다(lib/prefs/erase-rows.ts)
-      { id: "erase-talk", label: "대화 기록 지우기", icon: "trash", action: "erase-talk" },
-      { id: "erase-offers", label: "지난 제안 지우기", icon: "trash", action: "erase-offers" },
+      { id: "erase-talk", label: "대화 기록 삭제", icon: "trash", action: "erase-talk" },
+      { id: "erase-offers", label: "지난 제안 삭제", icon: "trash", action: "erase-offers" },
       ERASE_ROW,
     ] },
   { id: "app", title: "앱 설정", rows: [
@@ -86,7 +86,7 @@ export const MY_MENU_GROUPS: ReadonlyArray<MenuGroup> = [
     { id: "channel", label: CHANNEL_TITLE, icon: "megaphone", href: CHANNEL_HREF },
   ] },
   { id: "support", title: "도움받기", rows: [
-    { id: "support", label: "문의 · 문제 알리기", icon: "help", href: "/account/support" },
+    { id: "support", label: "문의 · 문제 신고", icon: "help", href: "/account/support" },
     { id: "policy", label: POLICY_SCREEN_TITLE, icon: "doc", href: "/plan/info?doc=terms" },
   ] },
 ];
@@ -102,7 +102,7 @@ export type WorkAlertSwitch = "enabled" | "progress" | "hidden";
  */
 export const HIDE_CONTENT_LABEL = "알림에서 내용 가리기";
 export const WORK_ALERT_SWITCHES: ReadonlyArray<{ id: WorkAlertSwitch; label: string; line: string }> = [
-  { id: "enabled", label: "대신 하는 일 알림", line: "직접 하실 일 · 끝남 · 실패를 알려요" },
+  { id: "enabled", label: "대행 업무 알림", line: "직접 하실 일 · 끝남 · 실패를 알려요" },
   { id: "progress", label: "진행 중 알림", line: "일하는 동안의 소식도 받아요" },
   { id: "hidden", label: HIDE_CONTENT_LABEL, line: "무슨 일인지 알림에 적지 않아요" },
 ];

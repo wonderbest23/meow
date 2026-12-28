@@ -63,29 +63,29 @@ export function AppDetail({ item, back = null }: { item: AppItem; back?: TalkRet
     </div>
 
     <dl className={styles.detailFacts} data-apps-detail-facts="">
-      <div><dt>할 수 있는 일</dt><dd data-apps-detail-do="">{appDoLine(item, back?.asked)}</dd></div>
+      <div><dt>제공 기능</dt><dd data-apps-detail-do="">{appDoLine(item, back?.asked)}</dd></div>
       {connected ? <>
-        <div><dt>연결한 날</dt><dd>{appDay(item.connectedAt) || "기록이 없어요"}</dd></div>
-        <div><dt>마지막으로 쓴 날</dt><dd>{appDay(item.lastUsedAt) || "아직 쓰지 않았어요"} · {CONNECTION_KEEP_DAYS}일 동안 쓰지 않으면 저절로 끊겨요</dd></div>
+        <div><dt>연결일</dt><dd>{appDay(item.connectedAt) || "기록이 없어요"}</dd></div>
+        <div><dt>최근 사용일</dt><dd>{appDay(item.lastUsedAt) || "아직 쓰지 않았어요"} · {CONNECTION_KEEP_DAYS}일 동안 쓰지 않으면 자동으로 해제돼요</dd></div>
         {item.login && <div data-apps-login={item.login.kind}><dt>{LOGIN_METHOD_TEXT.label}</dt><dd>{LOGIN_METHOD_TEXT[item.login.kind].value} · {LOGIN_METHOD_TEXT[item.login.kind].note}</dd></div>}
-        <div><dt>맡긴 것</dt><dd>{entrustedLine(item.login)}</dd></div>
+        <div><dt>저장한 정보</dt><dd>{entrustedLine(item.login)}</dd></div>
       </> : item.reason ? <div><dt>{STATE_LINE[item.state]}</dt><dd>{item.reason}</dd></div>
         : <div><dt>연결하면</dt><dd>한 번만 직접 로그인하면 다음부터 로그인 없이 이어서 해요.</dd></div>}
     </dl>
 
-    {connected ? <button type="button" className={styles.cut} onClick={() => setAsking(true)} data-apps-cut=""><Unplug strokeWidth={1.75} aria-hidden="true" />연결 끊기</button>
+    {connected ? <button type="button" className={styles.cut} onClick={() => setAsking(true)} data-apps-cut=""><Unplug strokeWidth={1.75} aria-hidden="true" />연결 해제</button>
       : item.state === "ready" ? <div className={styles.detailAct}>
         {!run.activeId && <button type="button" className={styles.blackPill} onClick={() => void run.start({ connectionId: item.key, name: item.name })} disabled={Boolean(run.starting)} aria-busy={Boolean(run.starting)} data-apps-connect="">{run.starting ? "여는 중" : "연결하기"}</button>}
         {run.card}
         {run.error && <p className={styles.fail} role="alert">{run.error.message}</p>}
       </div> : null}
-    {cutFailed && <p className={styles.fail} role="alert">지금은 끊지 못했어요. 잠시 후 다시 눌러 주세요.</p>}
+    {cutFailed && <p className={styles.fail} role="alert">지금은 해제하지 못했어요. 잠시 후 다시 눌러 주세요.</p>}
 
     {asking && <div className={styles.scrim} data-apps-cut-confirm="">
       <section className={styles.dialog} role="alertdialog" aria-modal="true" aria-labelledby="apps-cut-title" aria-describedby="apps-cut-body">
-        <h2 id="apps-cut-title">{item.name} 연결을 끊을까요?</h2>
+        <h2 id="apps-cut-title">{item.name} 연결을 해제할까요?</h2>
         <p id="apps-cut-body">잠가 둔 로그인 상태를 지워요. 다음에 쓰려면 다시 한 번 직접 로그인해야 해요.</p>
-        <button type="button" className={styles.blackPill} onClick={() => void cut()} disabled={cutting} aria-busy={cutting} data-apps-cut-yes="">{cutting ? "끊는 중" : "연결 끊기"}</button>
+        <button type="button" className={styles.blackPill} onClick={() => void cut()} disabled={cutting} aria-busy={cutting} data-apps-cut-yes="">{cutting ? "해제하는 중" : "연결 해제"}</button>
         <button type="button" className={styles.textButton} onClick={() => setAsking(false)} disabled={cutting} data-apps-cut-no="">취소</button>
       </section>
     </div>}

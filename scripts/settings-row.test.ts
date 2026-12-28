@@ -109,9 +109,9 @@ assert.match(prefs, /`\$\{homepageHref\(plan\.id\)\}#hk-leads`/, "문의 알림 
 
 // 6) 휴대폰 아래 막대 — 예전 틀은 옛 2칸 막대(MobileTabBar)를 그리지 않는다(지금 막대는 대화 틀의 5칸 TalkTabBar 하나)
 assert.doesNotMatch(uncomment(chrome), /<MobileTabBar\b|TABBAR_PATHS/, "예전 설정 틀이 옛 2칸 아래 막대를 그린다");
-// 6-1) 내 설정 › 문의 · 문제 알리기 / 로그아웃 · 회원 탈퇴 — 다른 내 설정 하위 화면과 같은 틀(SubScreen: ← 원 + 가운데 제목 한 번, 떠 있는 옛 아래 단추 없음, 화면 전체 스크롤)
+// 6-1) 내 설정 › 문의 · 문제 신고 / 로그아웃 · 회원 탈퇴 — 다른 내 설정 하위 화면과 같은 틀(SubScreen: ← 원 + 가운데 제목 한 번, 떠 있는 옛 아래 단추 없음, 화면 전체 스크롤)
 //   2026-12-07 손님 375px 누르기: 옛 틀(AppFrame)이라 떠 있는 아래 단추 둘 · 제목 두 번 · ‹ 단추였고, 탈퇴 칸의 [탈퇴하기]/[취소]가 아래 띠에 가려 스크롤되지 않았다
-//   바탕: 문의 · 문제 알리기는 2차 시안(사장님 2026-12-16)에서 흰 바탕 — 값은 lib/look/sub-v2-help.json support.tone(규칙 시험 scripts/rule-sub-v2-help.test.ts).
+//   바탕: 문의 · 문제 신고는 2차 시안(사장님 2026-12-16)에서 흰 바탕 — 값은 lib/look/sub-v2-help.json support.tone(규칙 시험 scripts/rule-sub-v2-help.test.ts).
 //   로그아웃 · 회원 탈퇴도 흰 바탕(사장님 2026-12-17 남은 화면 맞추기) — 값은 lib/look/frame-v2.json sub.tone(규칙 시험 scripts/rule-frame-v2.test.ts)
 const supportTone: string = JSON.parse(read("lib/look/sub-v2-help.json")).support.tone;
 const securityTone: string = JSON.parse(read("lib/look/frame-v2.json")).sub.tone;
@@ -122,8 +122,8 @@ for (const [path, file, tone] of [["/account/support", "app/account/support/Supp
 }
 assert.doesNotMatch(uncomment(read("app/plan/settings/security/page.tsx")), /AppFrame/, "보안 화면 page 가 옛 틀을 덧씌운다");
 const menuRows = read("lib/prefs/settings-menu.ts");
-assert.match(menuRows, /\{ id: "support", label: "문의 · 문제 알리기", icon: "help", href: "\/account\/support" \}/);
-assert.match(read("app/account/support/SupportCenter.tsx"), /export const SUPPORT_TITLE = "문의 · 문제 알리기";/, "고객센터 제목 = 내 설정 줄 이름");
+assert.match(menuRows, /\{ id: "support", label: "문의 · 문제 신고", icon: "help", href: "\/account\/support" \}/);
+assert.match(read("app/account/support/SupportCenter.tsx"), /export const SUPPORT_TITLE = "문의 · 문제 신고";/, "고객센터 제목 = 내 설정 줄 이름");
 assert.match(menuRows, /\{ id: "security", label: "로그아웃 · 회원 탈퇴", icon: "lock", href: "\/plan\/settings\/security" \}/);
 assert.match(read("app/plan/settings/security/Security.tsx"), /export const SECURITY_TITLE = "로그아웃 · 회원 탈퇴";/, "보안 화면 제목 = 내 설정 줄 이름");
 // 자주 묻는 질문의 링크는 지금 있는 대화 화면으로 — 옛 주소(/plan/chat?new=1)로 보내지 않는다

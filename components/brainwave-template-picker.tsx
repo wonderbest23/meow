@@ -53,10 +53,10 @@ export function BrainwaveTemplatePicker({
   const pages = BRAINWAVE_PAGES.filter((p) => p.group === "landing" && BUSINESS_TEMPLATE_IDS.includes(p.id)
     && (BUSINESS_DESIGNED_PAGES.has(p.id) || p.id === current));
   return (
-    <dialog ref={dialog} className={styles.dialog} aria-label="디자인 바꾸기" onCancel={event => { event.preventDefault(); close(); }}>
+    <dialog ref={dialog} className={styles.dialog} aria-label="디자인 변경" onCancel={event => { event.preventDefault(); close(); }}>
       <div className={`bwtp-sheet ${styles.sheet}`}>
         <header>
-          <div><strong>디자인 바꾸기</strong><small>그림은 디자인 예시예요. 내 사업 내용에 맞춰 문구와 보이는 구역이 달라져요.</small></div>
+          <div><strong>디자인 변경</strong><small>그림은 디자인 예시예요. 내 사업 내용에 맞춰 문구와 보이는 구역이 달라져요.</small></div>
           <button type="button" onClick={close} aria-label="닫기"><X size={18} /></button>
         </header>
         <div className="bwtp-body">
@@ -80,7 +80,7 @@ export function BrainwaveTemplatePicker({
             ? "AI가 쓴 글과 직접 고친 글은 새 디자인의 같은 자리로 옮겨 담지만, 칸 수가 달라 일부는 빠지거나 바뀔 수 있어요. 직접 고친 사진·배치는 처음 상태로 돌아가요. 바꾼 뒤 되돌릴 수 있어요."
             : "직접 고친 글은 새 디자인의 같은 자리로 옮겨 담아요. 옮길 자리가 없는 글과 사진·배치는 처음 상태로 돌아가요. 바꾼 뒤 되돌릴 수 있어요."}</p>
           <button type="button" onClick={close}>취소</button>
-          <button type="button" className={styles.apply} disabled={selected === current} onClick={() => onPick(selected)}>이 디자인으로 바꾸기</button>
+          <button type="button" className={styles.apply} disabled={selected === current} onClick={() => onPick(selected)}>이 디자인으로 변경</button>
         </footer>
       </div>
     </dialog>

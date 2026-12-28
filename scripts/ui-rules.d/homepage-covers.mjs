@@ -1,6 +1,6 @@
 /*
  * 화면을 덮는 창의 규칙 — 홈페이지 화면에서 실제로 열어 잰다(휴대폰 375px).
- * 2026-12-24 운영 앱(iOS 웹뷰): 시안을 고른 뒤의 '홈페이지가 완성됐어요!' 창과 [홈페이지 고치기] 창이 떠 있는 동안 작업실 맨 위 줄(← 대화로 · 페이지 바꾸기 · 공개하기)이
+ * 2026-12-24 운영 앱(iOS 웹뷰): 시안을 고른 뒤의 '홈페이지가 완성됐어요!' 창과 [홈페이지 수정] 창이 떠 있는 동안 작업실 맨 위 줄(← 대화로 · 페이지 바꾸기 · 공개하기)이
  * 창 위에 그대로 보였고, 고치기 창의 도구 줄(사진 · 순서 · 되돌리기 · 다시 · 저장됨 · 닫기)은 그 줄 밑에 깔려 안 보였다 — 손님 눈에 나갈 길이 [공개하기]뿐이었다.
  * 까닭: 두 창이 작업실 칸(스크롤 상자 · 따로 쌓이는 층) 안에 그려진 position:fixed 였다. iOS 웹킷은 스크롤 상자 안의 fixed 를 그 상자 크기로 자른다(크롬은 자르지 않아 안 보이던 문제).
  * '완성됐어요' 창은 단추가 [공개하기] · [고치기] 둘뿐이라 어느 쪽도 안 하고 나갈 길이 없었다.
@@ -105,16 +105,16 @@ export default async function homepageCovers({ page, BASE, width, mobile, check,
     if (await page.evaluate(() => /공개됨|공개 중/.test(document.querySelector("header[class*=mHead]")?.innerText ?? ""))) bad("완성", "닫기가 공개까지 했어요");
   }
   // 창이 남아 있으면 [고치기]로 넘어가 다음 창을 잰다
-  await page.evaluate(() => [...document.querySelectorAll("[data-pick-stage=done] button")].find((el) => /^고치기/.test(el.innerText.trim()))?.click());
+  await page.evaluate(() => [...document.querySelectorAll("[data-pick-stage=done] button")].find((el) => /^수정/.test(el.innerText.trim()))?.click());
   await sleep(500);
 
   // 고치기 창
-  const opened = await page.evaluate(() => { const el = [...document.querySelectorAll("button, [role=button]")].find((one) => !one.closest("[inert]") && one.getBoundingClientRect().width > 0 && /홈페이지 고치기/.test(one.innerText || one.getAttribute("aria-label") || "")); el?.click(); return !!el; });
-  if (!opened) { bad("고치기", "검사 못 함: [홈페이지 고치기] 단추가 없어요"); return; }
+  const opened = await page.evaluate(() => { const el = [...document.querySelectorAll("button, [role=button]")].find((one) => !one.closest("[inert]") && one.getBoundingClientRect().width > 0 && /홈페이지 수정/.test(one.innerText || one.getAttribute("aria-label") || "")); el?.click(); return !!el; });
+  if (!opened) { bad("고치기", "검사 못 함: [홈페이지 수정] 단추가 없어요"); return; }
   if (!(await page.waitForSelector(".bw-editor[role=dialog]", { timeout: 30000 }).catch(() => null))) { bad("고치기", "검사 못 함: 고치기 창이 열리지 않았어요"); return; }
   await sleep(1200);
   judge("고치기", await page.evaluate(measureCover, ".bw-editor[role=dialog]"));
-  await check(page, "홈페이지 고치기 창", width);
+  await check(page, "홈페이지 수정 창", width);
   await page.evaluate(() => [...document.querySelectorAll(".bw-editor-bar button")].find((el) => (el.getAttribute("title") || "") === "닫기")?.click());
   await sleep(800);
   if (await page.evaluate(() => !!document.querySelector(".bw-editor[role=dialog]"))) bad("고치기", "닫기를 눌러도 창이 남아 있어요");

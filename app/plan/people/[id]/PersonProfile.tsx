@@ -64,8 +64,8 @@ export default function PersonProfile({ id }: { id: string }) {
       {menu && <>
         <button type="button" className={styles.menuScrim} aria-label="메뉴 닫기" onClick={() => setMenu(false)} />
         <ul className={styles.menu} role="menu" data-person-menu="">
-          <li role="none"><button type="button" role="menuitem" onClick={() => { setMenu(false); setEdit("name"); }} data-person-rename="">이름 바꾸기</button></li>
-          <li role="none"><button type="button" role="menuitem" onClick={() => { if (person.blocked) change({ blocked: false }); else { setMenu(false); setEdit("block"); } }} data-person-block="">{person.blocked ? "차단 풀기" : "차단"}</button></li>
+          <li role="none"><button type="button" role="menuitem" onClick={() => { setMenu(false); setEdit("name"); }} data-person-rename="">이름 변경</button></li>
+          <li role="none"><button type="button" role="menuitem" onClick={() => { if (person.blocked) change({ blocked: false }); else { setMenu(false); setEdit("block"); } }} data-person-block="">{person.blocked ? "차단 해제" : "차단"}</button></li>
           <li role="none"><button type="button" role="menuitem" data-danger="" onClick={remove} data-person-remove="">연락처 삭제</button></li>
         </ul>
       </>}
@@ -86,7 +86,7 @@ export default function PersonProfile({ id }: { id: string }) {
         <ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" />
       </Link>
       <button type="button" className={styles.row} onClick={() => setEdit("group")} data-person-row="group"><span className={styles.label}>연락처 그룹</span><span className={styles.value}>{group}</span><ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" /></button>
-      <button type="button" className={styles.row} onClick={() => setEdit("note")} data-person-row="note"><span className={styles.label}>이 분께는 이렇게</span><span className={`${styles.value} ${styles.noteValue}`}>{person.note ?? "없음"}</span><ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" /></button>
+      <button type="button" className={styles.row} onClick={() => setEdit("note")} data-person-row="note"><span className={styles.label}>메모</span><span className={`${styles.value} ${styles.noteValue}`}>{person.note ?? "없음"}</span><ChevronRight className={styles.chevron} strokeWidth={2} aria-hidden="true" /></button>
     </div>
     {edit && <PersonEdit person={person} what={edit} onSave={change} onClose={() => setEdit(null)} />}
   </main>;

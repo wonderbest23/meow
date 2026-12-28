@@ -123,7 +123,7 @@ const GUIDES: Record<JourneyGuideCode, GuideRow> = {
   "launch-done": {
     stage: "J5",
     tab: "operations",
-    message: context => `${journeyLabel("launch", context.operating)} 목록을 모두 정리하셨어요. 이제부터는 운영이에요. 손님 문의 확인, 홈페이지 고치기, 매주 문의·방문 수 보기를 여기서 해요.`,
+    message: context => `${journeyLabel("launch", context.operating)} 목록을 모두 정리하셨어요. 이제부터는 운영이에요. 손님 문의 확인, 홈페이지 수정, 매주 문의·방문 수 보기를 여기서 해요.`,
     prefill: "첫 한 달 동안 매주 확인할 일을 정리해 주세요",
     actions: planId => [
       { label: "주간 리포트 켜기", href: studioHref(planId, "homepage", {}, "hk-leads") },

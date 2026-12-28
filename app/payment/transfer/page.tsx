@@ -30,7 +30,7 @@ const statusCopy: Record<string, { title: string; body: string }> = {
   done: { title: "입금 확인이 완료됐어요", body: "내 사업 프로젝트가 생성되었어요. 지금 바로 결과물 제작을 시작할 수 있어요." },
   canceled: { title: "취소된 주문이에요", body: "입금했다면 고객센터에 알려 주세요." },
   refunded: { title: "환불이 완료됐어요", body: "실제 계좌 반영 시점은 은행 처리 시간에 따라 달라질 수 있어요." },
-  expired: { title: "입금 기한이 지났어요", body: "아래 단추로 새 주문을 만들어 주세요." },
+  expired: { title: "입금 기한이 지났어요", body: "아래 버튼으로 새 주문을 만들어 주세요." },
 };
 
 async function responsePayload<T>(response: Response): Promise<T> {

@@ -176,24 +176,24 @@ assert.deepEqual(lowestSite({ ...found, facts: [good[1], { ...good[1], value: "�
   const note = (where: string[], evidence: string) => facts([block("비슷한 곳 | 메세나네일 | 젤네일 50,000원 |", cite("https://a.example.com/", `${evidence} 메세나네일 젤네일 50,000원`))], where)[0]?.note;
   assert.equal(note(["합정역"], "합정점"), "");
   // 다른 동네라고 적혀 있으면 그 동네를 말한다(우리 동네 값처럼 보이지 않게). 아무 말도 없으면 모른다고 적는다
-  assert.equal(note(["서울역"], "서울 강동구"), "글에 적힌 곳: 강동구");
-  assert.equal(note(["합정역"], "부평구 부평동"), "글에 적힌 곳: 부평동");
+  assert.equal(note(["서울역"], "서울 강동구"), "표기 지역: 강동구");
+  assert.equal(note(["합정역"], "부평구 부평동"), "표기 지역: 부평동");
   assert.equal(note(["합정역"], "예쁜"), "이 동네인지 확인 필요");
   // 동네 이름은 행정구역 표에 있고 그 구나 시가 함께 적힌 것만 — '냉동 택배' · '우동' · '대구 매운탕'은 동네가 아니고, 구 이름만으로 갈리지 않으면 시도까지 말한다
   for (const word of ["냉동 택배", "해동 후", "반려동 동반", "직화구이", "맛있구", "대구 매운탕", "부산 우동", "서울 맛집", "중구", "강남구 성동구 지점"]) assert.equal(note(["합정역"], word), "이 동네인지 확인 필요", word);
-  assert.equal(note(["합정역"], "부산 중구"), "글에 적힌 곳: 부산 중구");
-  assert.equal(note(["합정역"], "해운대구 우동"), "글에 적힌 곳: 해운대구");
-  assert.equal(note(["합정역"], "부천시 원미구 중동"), "글에 적힌 곳: 원미구");
+  assert.equal(note(["합정역"], "부산 중구"), "표기 지역: 부산 중구");
+  assert.equal(note(["합정역"], "해운대구 우동"), "표기 지역: 해운대구");
+  assert.equal(note(["합정역"], "부천시 원미구 중동"), "표기 지역: 원미구");
   // 구 이름이 없어도 조사 메모와 근거가 같은 동네를 말하고, 그 이름이 전국에 하나뿐이면 말한다. '연남동 감성'처럼 근거에만 있는 말은 믿지 않는다
   const memo = (text: string, evidence: string) => facts([block(`비슷한 곳 | 메세나네일 | 젤네일 50,000원 | ${text}`, cite("https://a.example.com/", `${evidence} 메세나네일 젤네일 50,000원`))], ["합정역"])[0]?.note;
-  assert.equal(memo("망원동, 후기 많음", "망원동 네일샵"), "글에 적힌 곳: 망원동");
+  assert.equal(memo("망원동, 후기 많음", "망원동 네일샵"), "표기 지역: 망원동");
   for (const [text, evidence] of [["", "연남동 감성 네일"], ["연남동", "부천점 네일"], ["중동", "중동 네일"], ["신당동", "신당동 네일"]]) assert.equal(memo(text, evidence), "이 동네인지 확인 필요", `${text} / ${evidence}`);
   // 우리 구 안의 동은 우리 동네다. 대표가 동이나 역만 말했으면 구 이름은 적힌 대로만 옮긴다 — 어느 쪽도 '다른 동네'라고 하지 않는다(10차 독립 대조)
   const near = (area: string[], text: string, evidence: string) => facts([block(`비슷한 곳 | 가나네일 | 젤네일 50,000원 | ${text}`, cite("https://a.example.com/", `가나네일 ${evidence} 젤네일 50,000원`))], area)[0]?.note;
   assert.equal(near(["마포구"], "망원동, 후기 많음", "망원동 월드컵로"), "망원동, 후기 많음");
   assert.equal(near(["마포구"], "후기 많음", "서울 마포 망원동 월드컵로"), "후기 많음");
   assert.equal(near(["성동구"], "후기 많음", "서울 성동구 성수동1가"), "후기 많음");
-  for (const [area, evidence, place] of [["망원동", "서울 마포구 월드컵로", "마포구"], ["합정역", "서울 마포구 양화로", "마포구"], ["성수동", "서울 성동구 왕십리로", "성동구"], ["마포구", "서울 은평구 응암동", "응암동"]]) assert.equal(near([area], "후기 많음", evidence), `글에 적힌 곳: ${place}`, `${area} / ${evidence}`);
+  for (const [area, evidence, place] of [["망원동", "서울 마포구 월드컵로", "마포구"], ["합정역", "서울 마포구 양화로", "마포구"], ["성수동", "서울 성동구 왕십리로", "성동구"], ["마포구", "서울 은평구 응암동", "응암동"]]) assert.equal(near([area], "후기 많음", evidence), `표기 지역: ${place}`, `${area} / ${evidence}`);
   assert.equal(facts([block("자리 | 망원동 1층 10평 | 보증금 1,000만 원, 월세 80만 원 | 역 5분", cite("https://a.example.com/", "서울 망원동 1층 상가 10평 보증금 1,000만 원 월세 80만 원"))], ["마포구"])[0]?.area, "망원동", "구만 말한 대표에게 그 구 안의 자리를 버리지 않는다");
   // 더 긴 땅 이름의 끝부분은 우리 동네가 아니다. 붙여 쓴 주소는 읽는다
   for (const [area, evidence, ours] of [["동구", "서울 강동구 둔촌동", false], ["동구", "고양시 일산동구 설문동", false], ["동구", "대전 동구 천동", true], ["망원동", "서울마포구망원동 12", true]] as const) assert.equal(near([area], "후기 많음", evidence) === "후기 많음", ours, `${area} / ${evidence}`);
@@ -312,13 +312,13 @@ assert.deepEqual(lowestSite({ ...found, facts: [good[1], { ...good[1], value: "�
     block("자리 | 성수동 1층 상가 10평 | 보증금 3,000만 원, 월세 200만 원 |\n", cite("https://s.example.com/", "성수동 1층 상가 10평 보증금 3,000만 원 월세 200만 원")),
   ];
   const found = (kitchen: boolean) => verifiedFacts(rows as never, { now, area: ["마포구"], kitchen });
-  assert.deepEqual(found(true).map(fact => [fact.name, fact.note, fact.area]), [["성수 공유주방 1인실", "글에 적힌 곳: 성수동", "성수동"]]);
+  assert.deepEqual(found(true).map(fact => [fact.name, fact.note, fact.area]), [["성수 공유주방 1인실", "표기 지역: 성수동", "성수동"]]);
   assert.deepEqual(found(false), []);
   // 이름이 공유주방인 곳만, 같은 시도 안에서만, 동네를 확인한 곳만
   const kitchen = (name: string, evidence: string) => verifiedFacts([block(`자리 | ${name} | 보증금 500만 원, 월세 120만 원 |\n`, cite("https://k.example.com/", `${evidence} 보증금 500만 원 월세 120만 원`))] as never, { now, area: ["마포구"], kitchen: true }).length;
   assert.equal(kitchen("성수 공유주방", "성동구 성수동 공유주방"), 1);
   // 이름에 동네가 들어 있어도 그 자리의 동네다 — 비워 두면 결론이 우리 동네 값이라고 말한다
-  assert.deepEqual(verifiedFacts([block("자리 | 성동구 성수동 공유주방 1인실 | 보증금 500만 원, 월세 120만 원 |\n", cite("https://k.example.com/", "성동구 성수동 공유주방 1인실 보증금 500만 원 월세 120만 원"))] as never, { now, area: ["마포구"], kitchen: true }).map(fact => [fact.note, fact.area]), [["글에 적힌 곳: 성수동", "성수동"]]);
+  assert.deepEqual(verifiedFacts([block("자리 | 성동구 성수동 공유주방 1인실 | 보증금 500만 원, 월세 120만 원 |\n", cite("https://k.example.com/", "성동구 성수동 공유주방 1인실 보증금 500만 원 월세 120만 원"))] as never, { now, area: ["마포구"], kitchen: true }).map(fact => [fact.note, fact.area]), [["표기 지역: 성수동", "성수동"]]);
   assert.equal(verifiedFacts([block("자리 | 해운대 공유주방 | 보증금 500만 원, 월세 120만 원 |\n", cite("https://k.example.com/", "부산 해운대구 공유주방 보증금 500만 원 월세 120만 원"))] as never, { now, area: ["합정역"], kitchen: true }).length, 0, "우리 시도를 모르면 다른 동네 주방을 들이지 않는다");
   for (const [name, evidence] of [["성수동 1층 상가", "성동구 성수동 1층 상가 근처에 공유주방 많음"], ["해운대 공유주방", "부산 해운대구 공유주방"], ["하나 공유주방", "공유주방 냉동 창고 포함"]]) assert.equal(kitchen(name, evidence), 0, name);
   const ask = factsRequest({ business: "반찬 정기배송", offer: "반찬", price: "59000", customer: "", area: "마포구", premises: false, online: false, kitchen: true });

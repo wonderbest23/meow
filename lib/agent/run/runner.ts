@@ -1072,7 +1072,7 @@ export class AgentRun {
         this.actions++;
         this.history.push({ by: "agent", action: { kind: "click", x: at.x, y: at.y, note: `'${resend.label}'을(를) 눌렀어요` }, outcome: "ok" });
         this.record("agent", `'${resend.label}'을(를) 눌렀어요`);
-      } else this.record("system", "화면에 다시 받는 단추가 없어서 누르지 않았어요");
+      } else this.record("system", "화면에 다시 받는 버튼이 없어서 누르지 않았어요");
     } catch { this.record("system", "화면이 바뀌어서 누르지 않았어요"); }
     if (!this.running()) return;
     // 다시 보냈다 — 새 카드로 처음부터 기다린다

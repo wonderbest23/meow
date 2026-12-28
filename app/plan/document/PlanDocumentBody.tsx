@@ -417,7 +417,7 @@ export function PlanDocumentBody() {
     restoreKeys={edits.restoreKeys} onRestore={edits.restore} onRetrySave={edits.retry} onDiscardDraft={edits.discard}
     exporting={exporting} loggedOut={loggedOut} paid={!isSample && access?.paid === true} restOutline={restOutline} accessPending={!isSample && access === null}
     accessError={accessError} onRetryAccess={() => void retryAccess()}
-    deckStatus={isSample ? "" : deck.message} deckLabel={isSample ? "PPT 샘플 내려받기" : deck.label}
+    deckStatus={isSample ? "" : deck.message} deckLabel={isSample ? "PPT 샘플 다운로드" : deck.label}
     error={deckError || deck.error} onDownload={async (format, view) => {
       const file = sampleFile(format);
       if (file) {

@@ -76,8 +76,8 @@ for (const expected of ["충전일부터 1년", "도메인 등록(구매)은 이
 // 약관 4항에 AI 수정 토큰 가격이 있다(새로 팔지 않는 상품이라 이미 충전한 토큰의 기준으로) — 사업자 정보의 판매 목록에는 없다
 assert.ok(terms.includes("AI 수정 토큰: 지금은 새로 판매하지 않습니다. 이미 충전한 토큰은 20만 토큰 9,900원(부가세 포함) 기준"), "terms state the token price");
 // 사업계획서 고치기(2026-11-30 대표 승인 · 2026-12-27 무료가 된 뒤에도 AI 로 다시 쓰지 않는다) — 표대로, 코드로 확인한 사실만
-for (const text of ["7. 사업계획서 고치기", "작성을 시작한 뒤에는 인공지능으로 본문을 다시 쓰거나, 바꾼 답으로 새로 작성하지 않습니다.", "고친 글은 Word·PDF 내려받기에 그대로 들어갑니다.", "고친 문장이 그대로 옮겨지지 않을 수 있습니다.", "따로 산 추가 횟수 중 쓰지 않은 횟수는 그만큼 환불을 요청할 수 있습니다."]) assert.ok(terms.includes(text), text);
-assert.ok(!terms.includes("7. 다시 생성 횟수") && !terms.includes("Word·PDF·PPT 내려받기에 그대로"), "PPT 에 고친 문장이 그대로 들어간다고 약속하지 않는다");
+for (const text of ["7. 사업계획서 수정", "작성을 시작한 뒤에는 인공지능으로 본문을 다시 쓰거나, 바꾼 답으로 새로 작성하지 않습니다.", "고친 글은 Word·PDF 다운로드에 그대로 들어갑니다.", "고친 문장이 그대로 옮겨지지 않을 수 있습니다.", "따로 산 추가 횟수 중 쓰지 않은 횟수는 그만큼 환불을 요청할 수 있습니다."]) assert.ok(terms.includes(text), text);
+assert.ok(!terms.includes("7. 다시 생성 횟수") && !terms.includes("Word·PDF·PPT 다운로드에 그대로"), "PPT 에 고친 문장이 그대로 들어간다고 약속하지 않는다");
 {
   const refundText = JSON.stringify(createLegalDocument("refund", complete));
   assert.ok(refundText.includes("6. 예전에 산 다시 생성 추가 횟수") && refundText.includes("다시 생성 추가 횟수는 2026년 11월 30일에 판매를 마쳤습니다."));

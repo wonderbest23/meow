@@ -91,7 +91,7 @@ async function main() {
     const food = base.find((row) => row.id === "food.report")!;
     food.facts = ["permit.food.없는항목"];
     const hire = base.find((row) => row.id === "hire.employee")!;
-    (hire.documents as Array<Record<string, unknown>>)[0].where = { name: "직접 써요" };
+    (hire.documents as Array<Record<string, unknown>>)[0].where = { name: "직접 작성" };
     const { rows, issues } = checkRequirements(base, TODAY, FACTS);
     for (const id of ["mail-order", "lease.commercial", "food.report", "hire.employee"]) {
       assert.ok(issues.some((issue) => issue.id === id), `${id} 문제를 찾는다`);

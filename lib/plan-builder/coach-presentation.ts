@@ -3,10 +3,17 @@ import type { CoachField, CoachState } from "./coach";
 export const COACH_FIELD_LABELS: Record<CoachField["key"], string> = {
   business: "사업 소개", customer: "주요 고객", offer: "제공할 상품", price: "판매 가격",
   budget: "준비 예산", cost: "매달 나가는 비용", unitCost: "한 건당 비용", volume: "월 판매 목표",
-  sales: "현재 매출", channel: "고객을 만나는 곳", capacity: "운영 범위", problem: "해결할 문제",
+  sales: "현재 매출", channel: "판매 채널", capacity: "운영 범위", problem: "해결할 문제",
   experience: "경험", goal: "목표", setupCost: "처음 드는 비용", hoursPerWeek: "일주일에 쓸 수 있는 시간",
   minutesPerSale: "한 건에 필요한 시간", livingCost: "내 생활비", operatingDays: "주당 영업일",
 };
+
+/** 화면에 보이는 칸 이름 — 위 표의 이름은 AI 에게 주는 글과 저장된 대화가 함께 읽어서 그대로 두고, 그릴 때만 앱에서 쓰는 말로 바꾼다 */
+const SHOWN: Record<string, string> = {
+  "매달 나가는 비용": "월 고정비", "한 건당 비용": "건당 비용", "처음 드는 비용": "초기 비용",
+  "일주일에 쓸 수 있는 시간": "주당 가능 시간", "한 건에 필요한 시간": "건당 소요 시간", "내 생활비": "생활비",
+};
+export const shownFieldLabel = (label: string): string => SHOWN[label] ?? label;
 
 // Presentation only: retain every character and never infer business facts.
 export function briefTextParts(text: string): { text: string; highlight: boolean }[] {

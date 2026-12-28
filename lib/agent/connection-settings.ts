@@ -43,13 +43,13 @@ export type ConnectionKind = Extract<ActionKind, "look" | "fill" | "save" | "sen
 export const CONNECTION_KINDS: ReadonlyArray<{ id: ConnectionKind; label: string; glyph: "search" | "checklist" | "box" | "reply" | "hand" | "card" | "shield" | "bell-off" }> = [
   { id: "look", label: "찾아보기 · 읽기", glyph: "search" },
   { id: "fill", label: "칸 채우기", glyph: "checklist" },
-  { id: "save", label: "저장 · 고치기", glyph: "box" },
+  { id: "save", label: "저장 · 수정", glyph: "box" },
   { id: "send", label: "보내기 · 올리기", glyph: "reply" },
   { id: "book", label: "예약", glyph: "hand" },
   { id: "pay", label: "결제", glyph: "card" },
   { id: "transfer", label: "송금 · 이체", glyph: "card" },
   { id: "submit_final", label: "최종 제출", glyph: "shield" },
-  { id: "delete", label: "지우기 · 해지", glyph: "bell-off" },
+  { id: "delete", label: "삭제 · 해지", glyph: "bell-off" },
 ];
 const KIND_IDS = new Set<string>(CONNECTION_KINDS.map((item) => item.id));
 export const isConnectionKind = (value: unknown): value is ConnectionKind => typeof value === "string" && KIND_IDS.has(value);
@@ -57,13 +57,13 @@ export const isConnectionKind = (value: unknown): value is ConnectionKind => typ
 export type ConnectionGroup = "read" | "write";
 export const CONNECTION_GROUPS: ReadonlyArray<{ id: ConnectionGroup; label: string; line: string; glyph: "search" | "checklist"; kinds: readonly ConnectionKind[] }> = [
   { id: "read", label: "읽기", line: "찾아보고 읽기만 하는 일", glyph: "search", kinds: ["look"] },
-  { id: "write", label: "쓰기 · 지우기", line: "칸 채우기 · 저장 · 보내기 · 예약 · 결제 · 지우기처럼 무언가를 바꾸는 일", glyph: "checklist", kinds: ["fill", "save", "send", "book", "pay", "transfer", "submit_final", "delete"] },
+  { id: "write", label: "쓰기 · 삭제", line: "칸 채우기 · 저장 · 보내기 · 예약 · 결제 · 삭제처럼 무언가를 바꾸는 일", glyph: "checklist", kinds: ["fill", "save", "send", "book", "pay", "transfer", "submit_final", "delete"] },
 ];
 /**
  * 쓰기 묶음을 '바로 하기'로 두어도 늘 먼저 묻는 것 — 어느 단계에서도 묻는 행동(ACTION_KINDS.auto 가 null).
  * 누가 누르나는 되돌리기 어려운 상태 변경 표(run/guard.ts)와 같게: 최종 제출 · 지우기는 먼저 묻고, 결제 · 송금은 손님이 직접(hand)
  */
-export const ALWAYS_ASK_NOTE = "정하지 않은 일은 '어디까지 알아서 할까요'에서 고른 단계대로 해요. 최종 제출 · 지우기는 '바로 하기'여도 늘 먼저 묻고, 결제 · 송금은 직접 누르시게 넘겨요.";
+export const ALWAYS_ASK_NOTE = "정하지 않은 일은 '어디까지 알아서 할까요'에서 고른 단계대로 해요. 최종 제출 · 삭제는 '바로 하기'여도 늘 먼저 묻고, 결제 · 송금은 직접 누르시게 넘겨요.";
 const GROUP_IDS = new Set<string>(CONNECTION_GROUPS.map((item) => item.id));
 export const isConnectionGroup = (value: unknown): value is ConnectionGroup => typeof value === "string" && GROUP_IDS.has(value);
 export const groupOf = (kind: ConnectionKind): ConnectionGroup => CONNECTION_GROUPS.find((item) => item.kinds.includes(kind))!.id;
@@ -106,7 +106,7 @@ export function cleanPermission(connectionId: unknown, raw: unknown): { connecti
   const connection = findConnection(connectionId);
   if (!connection) return "모르는 연결이에요.";
   const body = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
-  if (!isConnectionGroup(body.kind)) return "읽기 · 쓰기와 지우기 가운데 하나를 골라 주세요.";
+  if (!isConnectionGroup(body.kind)) return "읽기 · 쓰기와 삭제 가운데 하나를 골라 주세요.";
   const mode = body.mode;
   if (mode !== "auto" && mode !== "ask" && mode !== "off") return "바로 하기 · 먼저 묻기 · 하지 않기 가운데 하나를 골라 주세요.";
   return { connection, group: body.kind, mode };
@@ -181,7 +181,7 @@ export const AI_FORBIDDEN_SETTING_ACTIONS = [
 
 export type SettingsTarget = "connection" | "sharing" | "vault" | "people_level" | "protection";
 export const SETTINGS_TARGETS: Readonly<Record<SettingsTarget, { title: string; line: string; href: string }>> = {
-  connection: { title: "연결 권한", line: "연결마다 읽기 · 쓰기와 지우기를 바로 하기 · 먼저 묻기 · 하지 않기 가운데 직접 골라 주세요.", href: "/plan/my/connection-settings" },
+  connection: { title: "연결 권한", line: "연결마다 읽기 · 쓰기와 삭제를 바로 하기 · 먼저 묻기 · 하지 않기 가운데 직접 골라 주세요.", href: "/plan/my/connection-settings" },
   sharing: { title: "연결한 앱 공유", line: "연결한 앱으로 알게 된 내용을 누구에게 말할지는 직접 골라 주세요.", href: "/plan/my/connection-settings" },
   vault: { title: "맡긴 로그인 · 금고", line: "맡긴 로그인은 직접 보고 지울 수 있어요.", href: APPS_HREF },
   people_level: { title: "말해도 되는 범위", line: "사람마다 어디까지 말할지는 직접 골라 주세요.", href: "/plan/people" },

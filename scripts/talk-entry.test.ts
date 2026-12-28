@@ -189,7 +189,7 @@ const ON = { TALK_ENABLED: "1", OPEN_ALL_TO_SIGNED_IN: "0" }, OPEN = { TALK_ENAB
     const chrome = uncomment(read("app/plan/BusinessAppChrome.tsx"));
     const narrow = chrome.slice(chrome.indexOf("{narrowRail && <aside"), chrome.indexOf("</aside>", chrome.indexOf("{narrowRail && <aside")));
     const tools = [...narrow.matchAll(/aria-label=(\{TALK_ENTRY_LABEL\}|"[^"]+")/g)].map((hit) => hit[1]);
-    assert.deepEqual(tools.slice(0, 4), ['"작업 메뉴"', '"메뉴 펴기"', "{TALK_ENTRY_LABEL}", '"새 대화"'], "접은 왼쪽 줄: 펴기 단추 다음 첫 칸이 '대화'");
+    assert.deepEqual(tools.slice(0, 4), ['"작업 메뉴"', '"메뉴 펼치기"', "{TALK_ENTRY_LABEL}", '"새 대화"'], "접은 왼쪽 줄: 펴기 단추 다음 첫 칸이 '대화'");
     assert.match(narrow, /\{talk\?\.open && <Link className=\{chrome\.railTool\} href=\{TALK_HOME\}/, "접은 줄도 옆 칸과 같은 railTool · open 일 때만");
     const profile = uncomment(read("app/plan/ProfileMenu.tsx"));
     const rows = profile.slice(profile.indexOf('<nav aria-label="프로필 메뉴 목록">'));

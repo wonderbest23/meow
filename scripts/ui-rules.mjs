@@ -659,7 +659,7 @@ const MEASURED_EXPLORE = [
   // 지금 보는 것 · 맞추기(2026-12-25 — 분류 줄 대신 둘뿐, ExploreBar) — 알약 · 색 바탕 없음. 고른 분류는 창 안에서 고른다
   ["지금 보는 것", "[data-explore-part-open]", { height: EDITORIAL.explore.bar.tap, borderTopWidth: "0px", backgroundColor: C.clear, color: C.ink, fontWeight: "700", fontSize: EDITORIAL.explore.bar.text }],
   ["지금 보는 것의 네모", "[data-explore-part-open]", { pseudo: "::before", height: EDITORIAL.explore.bar.box, borderTopLeftRadius: R, borderTopWidth: "1px", borderTopColor: C.hair, backgroundColor: C.clear }],
-  ["맞추기", "[data-startup-match-open]", { height: EDITORIAL.explore.bar.tap, borderTopWidth: "0px", backgroundColor: C.clear, color: C.ink, fontSize: EDITORIAL.explore.bar.text }],
+  ["필터", "[data-startup-match-open]", { height: EDITORIAL.explore.bar.tap, borderTopWidth: "0px", backgroundColor: C.clear, color: C.ink, fontSize: EDITORIAL.explore.bar.text }],
   // 일감은 카드가 아니라 가는 줄 — 제목 17 · 설명 한 줄 14 · 오른쪽 ›
   ["일감 줄", "[data-explore-task]", { backgroundColor: C.clear, borderTopLeftRadius: "0px", borderTopWidth: "0px", borderLeftWidth: "0px", borderBottomWidth: "1px", borderBottomColor: C.hair, paddingTop: NE.rowPad, paddingBottom: NE.rowPad }],
   ["일감 제목", "[data-explore-task][data-state=ready] [data-explore-title]", { fontSize: NE.title, fontWeight: "700", color: C.ink }],
@@ -669,7 +669,7 @@ const MEASURED_EXPLORE = [
 const GAPS_EXPLORE = [
   ["좌우 16(제목)", "@view", "left", "[data-explore-screen] h1", "left", 16],
   ["좌우 16(지금 보는 것)", "@view", "left", "[data-explore-part-open]", "left", 16],
-  ["좌우 16(맞추기)", "[data-startup-match-open]", "right", "@view", "right", 16],
+  ["좌우 16(필터)", "[data-startup-match-open]", "right", "@view", "right", 16],
   ["좌우 16(줄)", "@view", "left", "[data-explore-task]", "left", 16],
   // 제목 아래 보기 전환(우리 모양 explore.viewSwitch)
   ["제목 → 보기 전환", "[data-explore-screen] h1", "bottom", "[data-explore-view]", "top", 12],
@@ -1589,7 +1589,7 @@ try {
         if (!(await page.$("[data-showcase-card]"))) violations.push(`${width}px · 사업 구경 · 검사 못 함: 주소 #showcase 로 들어와도 카드가 뜨지 않았어요`);
         else {
           // 고르기 상자(select) — 1440px 는 틀 안 화면이라 화면 안에서 고른다(React 가 알아채게 값을 넣고 change 를 보낸다)
-          const pickShowcase = async (id, value) => { if (!(await tune(page, `[data-showcase-filter=${id}]`, value))) violations.push(`${width}px · 사업 구경 · [맞추기]에서 ${id} 를 못 골랐어요`); };
+          const pickShowcase = async (id, value) => { if (!(await tune(page, `[data-showcase-filter=${id}]`, value))) violations.push(`${width}px · 사업 구경 · [필터]에서 ${id} 를 못 골랐어요`); };
           const cardInfo = () => page.evaluate(() => [...document.querySelectorAll("[data-showcase-card]")].map(card => ({ id: card.getAttribute("data-showcase-card"), href: card.getAttribute("href"), stage: card.getAttribute("data-stage"), text: card.innerText })));
           if (!(await page.evaluate(() => /예시로 만든 사업이에요/.test(document.querySelector("[data-showcase-section]")?.innerText ?? "")))) violations.push(`${width}px · 사업 구경 · 목록에 '예시로 만든 사업이에요'가 없어요`);
           for (const card of await cardInfo()) {
@@ -1617,7 +1617,7 @@ try {
           if (funds.some((card, i) => i && card.left < funds[i - 1].left)) violations.push(`${width}px · 사업 구경(펀딩) · 마감 임박순이 아니에요`);
           await check(page, "사업 구경(펀딩)", width);
           if (!(await pickPart(page, "[data-showcase-purpose=idea]"))) violations.push(`${width}px · 사업 구경 · 예시 사업으로 못 돌아와요`);
-          if (!(await openTune(page)) || !(await page.$("[data-showcase-filter=category] select"))) violations.push(`${width}px · 사업 구경 · 예시 사업으로 돌아와도 [맞추기]에 업종 고르기가 없어요`);
+          if (!(await openTune(page)) || !(await page.$("[data-showcase-filter=category] select"))) violations.push(`${width}px · 사업 구경 · 예시 사업으로 돌아와도 [필터]에 업종 고르기가 없어요`);
           await page.evaluate(() => document.querySelector("[data-explore-tune-done]")?.click()); await sleep(300);
         }
         // 상세 — 죽은 단추 없음

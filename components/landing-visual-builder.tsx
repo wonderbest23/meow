@@ -123,9 +123,9 @@ function MotionPanel() {
 }
 
 const KOREAN_PLUGINS = [
-  { ...blocksPlugin(), label: "블록 넣기" },
+  { ...blocksPlugin(), label: "블록 추가" },
   { ...outlinePlugin(), label: "페이지 구성" },
-  { ...fieldsPlugin(), label: "고치기" },
+  { ...fieldsPlugin(), label: "수정" },
   { name: "motion", label: "등장 효과", icon: <Sparkles />, render: () => <MotionPanel /> },
 ];
 
@@ -140,7 +140,7 @@ function BuilderHint() {
     <p className="landing-builder-hint">
       <MousePointerClick />
       <span>
-        왼쪽 <b>블록 넣기</b>에서 원하는 칸을 끌어다 놓으세요. 칸을 누르면 오른쪽에서 글과 사진을 고쳐요.
+        왼쪽 <b>블록 추가</b>에서 원하는 칸을 끌어다 놓으세요. 칸을 누르면 오른쪽에서 글과 사진을 고쳐요.
       </span>
     </p>
   );
@@ -235,7 +235,7 @@ export function LandingVisualBuilder({
     return <BrainwaveEditor data={current} onClose={onClose} onSave={onSave} projectId={projectId ?? null} business={{ name: businessName, summary: businessSummary ?? "" }} published={published} liveUrl={liveUrl} onPublish={onPublish} appendix={appendix} {...kit} />;
   }
   const switchToKit = async () => {
-    if (!await askConfirm({ title: "템플릿 편집기로 바꿀까요?", message: "지금 블록으로 꾸민 내용은 사라지고 사업 정보로 새 초안을 만들어요.", confirmLabel: "바꾸기" })) return;
+    if (!await askConfirm({ title: "템플릿 편집기로 바꿀까요?", message: "지금 블록으로 꾸민 내용은 사라지고 사업 정보로 새 초안을 만들어요.", confirmLabel: "변경" })) return;
     const businessContent = data.businessContent ?? { businessName: businessName || "내 사업", offer: businessSummary ?? "", description: businessSummary ?? "", customer: "", price: "문의 후 안내", cta: "문의하기", image: "" };
     setSwitched({ businessContent, brainwave: createBusinessTemplate(businessContent, BRAINWAVE_DEFAULT_FOR_TEMPLATE.service), root: { props: { title: businessName } }, content: [] });
   };
@@ -243,7 +243,7 @@ export function LandingVisualBuilder({
     <div className="landing-visual-builder" role="dialog" aria-modal="true" aria-label="홈페이지 자유 편집" inert={persistence.saving} aria-busy={persistence.saving}>
       <BuilderHint />
       <button type="button" className="builder-switch-kit" onClick={switchToKit}>
-        <Sparkles size={15} /> 홈페이지 템플릿으로 바꾸기
+        <Sparkles size={15} /> 홈페이지 템플릿으로 변경
       </button>
       <Puck
         config={landingBlockConfig}

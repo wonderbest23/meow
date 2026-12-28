@@ -82,7 +82,7 @@ const fieldLabels: Record<string, string> = {
   priceWon: "판매가",
   includes: "포함 내용",
   excludes: "제외 내용",
-  deliveryDays: "납품까지 걸리는 날",
+  deliveryDays: "납품 소요일",
   revisionCount: "포함된 수정 횟수",
   unitEconomics: "한 건 판매 시 손익",
   sellingPriceWon: "고객 판매가",
@@ -511,7 +511,7 @@ export function assembleDeliveryPackage(project: ProjectRecord): {
       versionLabel: "확인 필요",
       approvedArtifactId: null,
       generatedAt: null,
-      markdown: `${definition.title} 결과물이 아직 승인되지 않았습니다. 해당 단계를 완료한 뒤 다시 내려받으세요.`,
+      markdown: `${definition.title} 결과물이 아직 승인되지 않았습니다. 해당 단계를 완료한 뒤 다시 다운로드하세요.`,
       complete: false,
     };
   });

@@ -3,7 +3,7 @@
  *   장면: /dev/talk-cards 의 신청 카드(카드 종류 표 data/talk/card-text.json kinds.apply — 사무실 · 세무사)에서 [신청서 열기]. 휴대폰 폭 375 · 320.
  *   ① 접힌 처음 상태의 시트에는 스크롤이 없다(내용 높이 ≤ 보이는 높이) — 375×812 에서. 320 은 글 줄이 늘어 높이는 보지 않는다
  *   ② 접힌 상태에서 보이는 입력칸 = 칸 표(lib/apply/fields.ts)의 필수 칸 그대로(이름 · 휴대폰)
- *   ③ [더 적어 두기] · [바꾸기]는 누르면 펼치고(aria-expanded) 다시 누르면 접는다. 요약 상자의 칸 + 필수 칸 + 나머지 칸 = 그 갈래의 칸 표 전부(빠진 칸 · 두 번 나온 칸 없음)
+ *   ③ [추가 입력] · [변경]는 누르면 펼치고(aria-expanded) 다시 누르면 접는다. 요약 상자의 칸 + 필수 칸 + 나머지 칸 = 그 갈래의 칸 표 전부(빠진 칸 · 두 번 나온 칸 없음)
  *   ④ [모두 동의] 한 번에 동의가 모두 체크 · [보기]를 펴서 동의 하나를 풀면 그것만 풀리고 [모두 동의]도 풀린다(동의마다 따로) · [모두 동의]를 풀면 모두 풀린다
  *   ⑤ [보기]를 누르면 [모두 동의] 줄 아래에 동의마다의 체크 줄과 자세한 글이 보이고, 다시 누르면 접힌다(동의 체크는 그대로)
  *   ⑥ 빈 채 [신청하기] → 잘못 표시는 문장이 아니라 꼬리표다(2026-12-22 사장님: "꼭 넣어주세요가 아니라 필수 … 두 번이나 뜨는 게 난잡 … 동의 아래에는 왜 또 경고가 뜨는 거야") —
@@ -120,7 +120,7 @@ function read() {
     focusHidden: focusBox && bar ? focusBox.bottom > bar.top + 0.5 || focusBox.top < box.top - 0.5 : null,
     over: document.scrollingElement.scrollWidth - innerWidth, sheetOver: sheet.scrollWidth - sheet.clientWidth, wide,
     // 누르는 것마다의 크기 — 동의는 줄 전체가 체크다
-    touch: [["모두 동의", "label:has([data-apply-consent-all])"], ["동의 줄", "label:has([data-apply-consent])"], ["보기", "[data-apply-consent-view]"], ["더 적어 두기", "[data-apply-more]"], ["바꾸기", "[data-apply-change]"], ["뒤로", "[data-apply-back]"], ["확인", "[data-apply-confirm]"]]
+    touch: [["모두 동의", "label:has([data-apply-consent-all])"], ["동의 줄", "label:has([data-apply-consent])"], ["보기", "[data-apply-consent-view]"], ["추가 입력", "[data-apply-more]"], ["변경", "[data-apply-change]"], ["뒤로", "[data-apply-back]"], ["확인", "[data-apply-confirm]"]]
       .flatMap(([what, selector]) => [...sheet.querySelectorAll(selector)].filter(seen).map((el) => { const r = el.getBoundingClientRect(); return { what, w: r.width, h: r.height }; })),
   };
 }
@@ -215,12 +215,12 @@ export default async function applySheetSimple({ page, BASE, width, mobile, chec
           await press(page, `${SHEET} [data-apply-more]`, sleep);
           const now = await state();
           more = now?.more ?? [];
-          if (now?.moreOpen !== "true" || !more.length) bad("[더 적어 두기]를 눌러도 나머지 칸이 보이지 않아요");
+          if (now?.moreOpen !== "true" || !more.length) bad("[추가 입력]를 눌러도 나머지 칸이 보이지 않아요");
         }
         if (first.changeOpen !== null) {
           await press(page, `${SHEET} [data-apply-change]`, sleep);
           const now = await state();
-          if (now?.changeOpen !== "true" || !now.known.length) bad("[바꾸기]를 눌러도 채운 칸이 입력칸으로 펼쳐지지 않아요");
+          if (now?.changeOpen !== "true" || !now.known.length) bad("[변경]를 눌러도 채운 칸이 입력칸으로 펼쳐지지 않아요");
         }
         const whole = await state();
         if (!whole) { bad("펼치는 동안 시트가 닫혔어요"); continue; }
@@ -400,7 +400,7 @@ export default async function applySheetSimple({ page, BASE, width, mobile, chec
         if (target) {
           if (!now) bad("서버가 칸을 잘못이라고 답했는데 시트가 닫혔어요");
           else {
-            if (now.moreOpen !== "true" || !now.invalid.includes(target.id)) bad(`서버가 접힌 칸(${target.id})을 잘못이라고 답했는데 [더 적어 두기]가 펼쳐지지 않았어요`);
+            if (now.moreOpen !== "true" || !now.invalid.includes(target.id)) bad(`서버가 접힌 칸(${target.id})을 잘못이라고 답했는데 [추가 입력]가 펼쳐지지 않았어요`);
             if (now.focus !== target.id) bad(`서버가 잘못이라고 답한 칸(${target.id})에 커서가 없어요(지금: ${now.focus ?? "칸 밖"})`);
             if (!now.tags.some((tag) => tag.of === target.id)) bad(`서버가 잘못이라고 답한 칸(${target.id})의 이름 옆에 꼬리표가 없어요`);
             if (now.under) bad("서버가 칸을 잘못이라고 답했을 때 칸 아래에 잘못 글이 떠요");

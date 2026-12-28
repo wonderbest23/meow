@@ -98,7 +98,7 @@ export const THINKING_TOOL_WORDS: Readonly<Record<string, string>> = {
   edit_episode: "기억 고치는 중",
   delete_episode: "기억 지우는 중",
   wait_for: "기다릴 일 걸어 두는 중",
-  stop_wait: "기다리던 일 그만두는 중",
+  stop_wait: "대기 작업 취소 중",
   wait_reply: "받은 답 세는 중",
 };
 

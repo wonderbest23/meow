@@ -188,8 +188,8 @@ export function ProjectRefinementStudio({
     <div className="refinement-studio-overlay" role="dialog" aria-modal="true" aria-labelledby="refinement-studio-title">
       <section className="refinement-studio">
         <header className="refinement-studio-header">
-          <div><small>전체 결과 한 번에 수정</small><h2 id="refinement-studio-title">사업 내용 편집실</h2><p>4단계만 확인하면 모든 결과물이 같은 내용으로 다시 만들어집니다.</p></div>
-          <button onClick={() => setOpen(false)} aria-label="편집실 닫기">닫기</button>
+          <div><small>전체 결과 한 번에 수정</small><h2 id="refinement-studio-title">사업 내용 편집</h2><p>4단계만 확인하면 모든 결과물이 같은 내용으로 다시 만들어집니다.</p></div>
+          <button onClick={() => setOpen(false)} aria-label="편집 닫기">닫기</button>
         </header>
         <nav className="refinement-progress" aria-label="수정 진행 단계">
           {steps.map((label, index) => <button key={label} className={`${index === step ? "active" : ""} ${index < step ? "done" : ""}`} onClick={() => index <= step && setStep(index)} aria-current={index === step ? "step" : undefined}><i>{index < step ? <Check /> : index + 1}</i><span>{label}</span></button>)}

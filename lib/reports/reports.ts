@@ -57,7 +57,7 @@ export const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,79}$/i;
 export async function submitReport(identity: AgentIdentity | null, body: unknown, deps: ReportDeps, visitorKey: string): Promise<ReportResult<{ ok: true; blocked: boolean }>> {
   const input = (body ?? {}) as { target?: unknown; ref?: unknown; reason?: unknown; memo?: unknown };
   if (!isReportTarget(input.target)) return fail(400, "REPORT_TARGET", "신고할 내용을 찾지 못했어요.");
-  if (!isReportReason(input.reason)) return fail(400, "REPORT_REASON", "까닭을 하나 골라 주세요.");
+  if (!isReportReason(input.reason)) return fail(400, "REPORT_REASON", "사유를 하나 선택해 주세요.");
   const memo = reportMemo(input.memo);
   if (memo === null) return fail(400, "REPORT_MEMO", "500자까지 적어 주세요.");
   const target = input.target, reason = input.reason, at = (deps.now ?? (() => new Date()))();
@@ -111,9 +111,9 @@ export async function submitReport(identity: AgentIdentity | null, body: unknown
   if (!saved) deps.log(`[reports] ${JSON.stringify({ id: row.id, at: row.createdAt, target, targetLabel, reason, memo: memo.slice(0, 200) })}`);
   await deps.notify(`신고 — ${reportReasonLabel(reason)} · ${TARGET_LABEL[target]}`, [
     `${TARGET_LABEL[target]}: ${targetLabel}`,
-    `까닭: ${reportReasonLabel(reason)}`,
+    `사유: ${reportReasonLabel(reason)}`,
     ...(memo ? [`메모: ${memo}`] : []),
-    `신고한 사람: ${reporter ? "로그인 계정" : "로그인 전 방문자"}${blocked ? " — 그 사람을 막았어요" : ""}`,
+    `신고자: ${reporter ? "로그인 계정" : "로그인 전 방문자"}${blocked ? " — 그 사람을 막았어요" : ""}`,
     ...(target === "homepage" ? [`홈페이지: https://oneulstart.com/launch/${targetRef}`] : []),
     ...(target === "business" ? [`사업: https://oneulstart.com/plan/explore/open/${targetRef}`] : []),
     ...(held ? ["서로 다른 계정 셋이 신고해 이 글을 내렸어요."] : []),
@@ -121,7 +121,7 @@ export async function submitReport(identity: AgentIdentity | null, body: unknown
   ]).catch(() => undefined);
   return { status: 200, body: { ok: true, blocked } };
 }
-export const TARGET_LABEL: Record<ReportTarget, string> = { friend: "친구 · 친구 요청", invite: "친구 초대 링크를 보낸 사람", homepage: "공개 홈페이지", business: "사람들 사업", suggestion: "고칠 점" };
+export const TARGET_LABEL: Record<ReportTarget, string> = { friend: "친구 · 친구 요청", invite: "친구 초대 링크를 보낸 사람", homepage: "공개 홈페이지", business: "사람들 사업", suggestion: "개선 제안" };
 
 /* ── 저장소 ── */
 export function memoryReportStore(): ReportStore {

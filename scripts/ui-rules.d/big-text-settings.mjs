@@ -9,7 +9,7 @@
  */
 const SCREENS = [
   { path: "/plan/my/autonomy", name: "얼마나 맡기실래요" },
-  { path: "/account/support", name: "문의 · 문제 알리기" },
+  { path: "/account/support", name: "문의 · 문제 신고" },
   { path: "/plan/info?doc=business", name: "약관(앱 안)" },
   { path: "/terms", name: "이용약관(바깥)" },
   { path: "/business-info", name: "사업자 정보(바깥)" },

@@ -104,9 +104,9 @@ function useFaqs(door: StartDoor): Faq[] {
   const formats = PPT_GENERATION_VERIFIED ? "PDF·Word·PPT" : "PDF·Word";
   return [
     { q: "아이디어가 없거나 이미 사업 중이어도 되나요?", a: "네. 관심 있는 일, 해 본 일, 지금 사업에서 바꾸고 싶은 점을 이야기해 주세요. 사업자등록 없이도 사업안을 기획할 수 있어요.", links: [door.kind === "web" ? { href: door.href, label: "지금 시작하기" } : { href: door.href, label: "앱에서 시작하기", external: true }] },
-    { q: "어디까지 무료이고, 언제 결제하나요?", a: <>대화와 사업 방향 정리, 사업계획서 작성과 {formats} 내려받기, 홈페이지를 만들고 고치고 공개하는 것이 모두 무료예요(로그인 필요). 사업계획서는 한 사람당 하루 {PLAN_FREE_DAILY_LIMIT}편까지 만들 수 있어요. 결제는 이미 가진 도메인을 홈페이지에 연결할 때만 해요.{!PPT_GENERATION_VERIFIED && " PPT 자동 생성은 아직 준비 중이에요."} 취소·환불 기준은 화면 맨 아래에서 볼 수 있어요.</>, links: [{ href: PUBLIC_SAMPLE.href.plan, label: "예시 사업계획서" }] },
+    { q: "어디까지 무료이고, 언제 결제하나요?", a: <>대화와 사업 방향 정리, 사업계획서 작성과 {formats} 다운로드, 홈페이지를 만들고 고치고 공개하는 것이 모두 무료예요(로그인 필요). 사업계획서는 한 사람당 하루 {PLAN_FREE_DAILY_LIMIT}편까지 만들 수 있어요. 결제는 이미 가진 도메인을 홈페이지에 연결할 때만 해요.{!PPT_GENERATION_VERIFIED && " PPT 자동 생성은 아직 준비 중이에요."} 취소·환불 기준은 화면 맨 아래에서 볼 수 있어요.</>, links: [{ href: PUBLIC_SAMPLE.href.plan, label: "예시 사업계획서" }] },
     { q: "완성한 내용을 그대로 제출해도 되나요?", a: "내용과 수치를 직접 확인한 뒤 사용해 주세요. 시장 조사나 전문가 검토를 대신하지 않으며, 지원사업 제출 적합성이나 사업 성공을 보장하지 않아요.", links: [{ href: "/ai-notice", label: "인공지능 이용 안내" }, { href: PUBLIC_SAMPLE.href.pdf, label: "완성 예시 PDF", external: true }] },
-    { q: "홈페이지·사업자등록도 자동인가요?", a: <>사업계획서에 정리한 내용으로 홈페이지 초안을 자동 생성해요. 만들기·고치기·공개는 무료이고, AI로 다시 채우기는 하루 {HOMEPAGE_AI_FILL_DAILY_LIMIT}번까지예요. 사업자등록·세무·계약이 자동으로 완료되는 서비스는 아니에요.</>, links: [{ href: PUBLIC_SAMPLE.href.homepage, label: "예시 홈페이지" }, { href: PUBLIC_SAMPLE.href.operations, label: "예시 유지보수" }] },
+    { q: "홈페이지·사업자등록도 자동인가요?", a: <>사업계획서에 정리한 내용으로 홈페이지 초안을 자동 생성해요. 만들기·수정·공개는 무료이고, AI로 다시 채우기는 하루 {HOMEPAGE_AI_FILL_DAILY_LIMIT}번까지예요. 사업자등록·세무·계약이 자동으로 완료되는 서비스는 아니에요.</>, links: [{ href: PUBLIC_SAMPLE.href.homepage, label: "예시 홈페이지" }, { href: PUBLIC_SAMPLE.href.operations, label: "예시 유지보수" }] },
     { q: "홈페이지 주소(도메인) 비용은 따로 있나요?", a: <>홈페이지는 추가 비용 없이 무료 주소로 공개돼요. 이미 가진 도메인을 연결하면 1년 {withIeyo(won(DOMAIN_PRODUCT_AMOUNT))}. 도메인이 없으면 가비아 · 카페24 같은 등록 업체에서 직접 산 뒤 연결해요.</>, links: [] },
   ];
 }
@@ -314,7 +314,7 @@ export function IntroSite({ title, device = "desktop", play = null, webOpen = fa
               </a>
               <a className={styles.tile} href={PUBLIC_SAMPLE.href.plan}>
                 <span className={styles.tileVisual}><img {...PUBLIC_SAMPLE.image.planCard} alt="" loading="lazy" decoding="async" /></span>
-                <span className={styles.tileFoot}><span className={styles.tileText}><span className={styles.tileLabel}>사업계획서</span><span className={styles.tileTitle}>무료<br />{PPT_GENERATION_VERIFIED ? "PDF·Word·PPT" : "PDF·Word"} 내려받기</span></span><span className={styles.tileArrow} aria-hidden="true"><ArrowUpRight size={24} strokeWidth={2} /></span></span>
+                <span className={styles.tileFoot}><span className={styles.tileText}><span className={styles.tileLabel}>사업계획서</span><span className={styles.tileTitle}>무료<br />{PPT_GENERATION_VERIFIED ? "PDF·Word·PPT" : "PDF·Word"} 다운로드</span></span><span className={styles.tileArrow} aria-hidden="true"><ArrowUpRight size={24} strokeWidth={2} /></span></span>
               </a>
               <a className={styles.tile} href={PUBLIC_SAMPLE.href.homepage}>
                 <span className={styles.tileVisual}><img {...PUBLIC_SAMPLE.image.homepage} alt="" loading="lazy" decoding="async" /></span>

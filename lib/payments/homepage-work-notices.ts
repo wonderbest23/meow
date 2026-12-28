@@ -13,9 +13,9 @@ export async function mailHomepageReady(order: HomepageWorkOrder, transport?: ty
   try {
     const sent = await sendLandingLeadEmail(withSupportReplyTo({
       from: config.from, to: order.email,
-      subject: fixed ? "[오늘창업] 부탁하신 곳을 고쳤어요" : "[오늘창업] 홈페이지를 다 만들었어요",
+      subject: fixed ? "[오늘창업] 홈페이지 수정이 완료됐어요" : "[오늘창업] 홈페이지 제작이 완료됐어요",
       text: [
-        fixed ? "부탁하신 곳을 고쳤어요. 확인하고 공개해 주세요." : "맡기신 홈페이지를 다 만들었어요. 확인하고 공개해 주세요.",
+        fixed ? "요청하신 수정이 완료됐어요. 확인하고 공개해 주세요." : "신청하신 홈페이지 제작이 완료됐어요. 확인하고 공개해 주세요.",
         homepageManageUrl(order.planId),
         "",
         SUPPORT_FOOTER,
@@ -26,12 +26,12 @@ export async function mailHomepageReady(order: HomepageWorkOrder, transport?: ty
 }
 
 const OPERATOR_NOTICES = {
-  fix: { title: "홈페이지 고쳐 주세요 — 손님 요청", page: "makes" },
-  address: { title: "홈페이지 제작 — 손님이 주소를 정했습니다", page: "domains" },
+  fix: { title: "홈페이지 수정 요청이 들어왔습니다", page: "makes" },
+  address: { title: "홈페이지 제작 — 손님이 도메인을 신청했습니다", page: "domains" },
   published: { title: "홈페이지 제작 — 손님이 공개했습니다", page: "makes" },
 } as const;
 /** 운영자에게 — 할 일이 생겼을 때만. 손님 이름 · 번호 · 적은 글은 싣지 않는다(처리함에서 본다) */
 export function tellOperator(kind: keyof typeof OPERATOR_NOTICES, orderId: string, domain?: string) {
   const { title, page } = OPERATOR_NOTICES[kind];
-  return notifyOperator(title, [...(domain ? [`주소: ${domain}`] : []), `주문번호: ${orderId}`, "", `처리하기: https://oneulstart.com/admin/${page}`]);
+  return notifyOperator(title, [...(domain ? [`도메인: ${domain}`] : []), `주문번호: ${orderId}`, "", `처리하기: https://oneulstart.com/admin/${page}`]);
 }

@@ -85,7 +85,7 @@ export const WEB_APP_ONLY_BLOCKED: ReadonlyArray<{ path: string; why: string }> 
 
 /** 열어 두는 길 — 막히면 앱 · 결제 · 법정 안내가 깨진다. 막는 표보다 먼저 본다(더 긴 주소가 이긴다) */
 export const WEB_APP_ONLY_OPEN: ReadonlyArray<{ path: string; why: string }> = [
-  { path: "/", why: "첫 화면 = 앱 내려받기" },
+  { path: "/", why: "첫 화면 = 앱 다운로드" },
   { path: DOWNLOAD_PATH, why: "QR · 기기별 가게로 보내기" },
   { path: "/api", why: "API(앱도 같은 주소를 부른다)" },
   { path: "/admin", why: "관리자" },
@@ -102,7 +102,7 @@ export const WEB_APP_ONLY_OPEN: ReadonlyArray<{ path: string; why: string }> = [
   { path: "/plan/my/privacy", why: "개인정보 안내" },
   { path: "/plan/info", why: "약관 · 정책" },
   { path: "/plan/document", why: "이미 산 계획서 보기" },
-  { path: "/plan/files", why: "이미 산 파일 내려받기" },
+  { path: "/plan/files", why: "이미 산 파일 다운로드" },
   { path: "/account/support", why: "고객센터" },
   { path: "/terms", why: "이용약관" },
   { path: "/privacy", why: "개인정보처리방침" },

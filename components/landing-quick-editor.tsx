@@ -131,7 +131,7 @@ export function LandingQuickEditor({
           <section className="landing-advanced-edit-callout">
             <span><PanelsTopLeft /></span>
             {draft.pageData?.brainwave
-              ? <div><small>페이지 위에서 바로 고치기</small><strong>글을 누르면 그 자리에서 고치고, 사진을 누르면 바꿔요</strong><p>다른 디자인으로 바꿀 수도 있어요.</p></div>
+              ? <div><small>페이지 위에서 바로 수정</small><strong>글을 누르면 그 자리에서 고치고, 사진을 누르면 바꿔요</strong><p>다른 디자인으로 바꿀 수도 있어요.</p></div>
               : <div><small>더 자유롭게 만들기</small><strong>구역을 직접 넣고 순서를 바꿔 보세요</strong><p>첫 화면, 장점, 사진, 이용 과정, 상품과 신청 안내를 끌어다 놓고 선택한 글과 이미지만 바꿀 수 있어요.</p></div>}
             <button type="button" onClick={() => (onOpenEditor ? onOpenEditor() : setBuilderOpen(true))}>자유 편집 열기 <PanelsTopLeft /></button>
           </section>
@@ -152,7 +152,7 @@ export function LandingQuickEditor({
           </div>
           <section className="landing-advanced-edit-callout">
             <span><PanelsTopLeft /></span>
-            <div><small>페이지 위에서 바로 고치기</small><strong>글을 누르면 그 자리에서 고치고, 사진을 누르면 바꿔요</strong></div>
+            <div><small>페이지 위에서 바로 수정</small><strong>글을 누르면 그 자리에서 고치고, 사진을 누르면 바꿔요</strong></div>
             <button type="button" onClick={() => (onOpenEditor ? onOpenEditor() : setBuilderOpen(true))}>자유 편집 열기 <PanelsTopLeft /></button>
           </section>
         </div>
@@ -194,7 +194,7 @@ export function LandingQuickEditor({
             {draft.leadCaptureEnabled && <label><span>개인정보 문의</span><input value={draft.privacyContact} onChange={(event) => update({ privacyContact: event.target.value })} placeholder="이메일 또는 전화번호" /></label>}
             {draft.pageMode === "transaction" && <label className="wide"><span>교환·환불 조건</span><textarea value={draft.refundPolicy} onChange={(event) => update({ refundPolicy: event.target.value })} placeholder="취소 가능 시점, 환불 금액과 처리 기간" /></label>}
             {draft.pageMode === "transaction" && <label className="wide"><span>이용약관 주소</span><input type="url" value={draft.termsUrl} onChange={(event) => update({ termsUrl: event.target.value })} placeholder="https://로 시작하는 약관 주소" /></label>}
-            <label className="wide"><span>무료 주소 끝부분</span><div className="slug-input"><em>/launch/</em><input value={draft.slug} onChange={(event) => update({ slug: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") })} /></div></label>
+            <label className="wide"><span>무료 주소</span><div className="slug-input"><em>/launch/</em><input value={draft.slug} onChange={(event) => update({ slug: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") })} /></div></label>
           </div>
           <LandingDomainConnector
             projectId={projectId}

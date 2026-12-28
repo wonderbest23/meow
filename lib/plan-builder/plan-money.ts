@@ -405,7 +405,7 @@ export function glanceBlock(flow: CashflowScenarios, rebuild: MoneyRebuild, way:
   return [
     "## 숫자로 보면",
     "",
-    `| 볼 것 | ${side.head} |`,
+    `| 항목 | ${side.head} |`,
     `| --- | ${side.line} |`,
     ...lines.map(([label, cellOf]) => `| ${label} | ${side.cells(flow, cellOf)} |`),
     "",

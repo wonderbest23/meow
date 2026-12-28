@@ -2,9 +2,9 @@
  * 첫 화면에서 고를 것이 적다 — 일반 규칙: 찾아보기의 모든 칸은 들어갔을 때 보이는 첫 화면(375×812)에 '고르는 것'이 lib/look/editorial.json explore.choices 개까지다.
  * 까닭(2026-12-25 사장님, 사업 구경 캡처와 함께): "이거 너무복잡해보이지않니? 쉬운것도아니고 선택을 너무많이해야하는것같은데" — 그때 사업 구경 · 창업 정보 모두 11개였다.
  * 고르는 것 = 탭 · 눌림 단추 · 창을 여는 단추 · 고르기 상자 · 적는 칸(보이는 것만). 목록 줄 자체(일감 · 사업 · 공고)와 틀의 ☰ · 아래 탭은 빼고 센다.
- * 함께 본다: ① 첫 내용이 화면 위쪽 절반 안에서 시작한다 ② 어느 칸에서도 '지금 보는 것'과 '맞추기' 둘이 같은 자리에 있다 ③ 창 안의 줄은 이름과 한 줄 설명, 누르는 자리 44 이상
- *           ④ 고른 것이 있으면 '맞추기' 자리에 고른 말이 보인다(왜 줄었는지) · [지우기]로 처음으로 돌아온다 ⑤ 목록 끝에 다른 칸이 보인다(창을 안 열어도 있다는 것을 안다)
- *           ⑥ 내 조건을 넣었으면 고르기가 있는 칸이든 없는 칸이든 [맞추기]에 그 말이 보이고, 창 안 '내 조건' 줄도 같은 말이다(2026-12-25 대조: 지원사업 칸만 비어 보였다)
+ * 함께 본다: ① 첫 내용이 화면 위쪽 절반 안에서 시작한다 ② 어느 칸에서도 '지금 보는 것'과 '필터' 둘이 같은 자리에 있다 ③ 창 안의 줄은 이름과 한 줄 설명, 누르는 자리 44 이상
+ *           ④ 고른 것이 있으면 '필터' 자리에 고른 말이 보인다(왜 줄었는지) · [지우기]로 처음으로 돌아온다 ⑤ 목록 끝에 다른 칸이 보인다(창을 안 열어도 있다는 것을 안다)
+ *           ⑥ 내 조건을 넣었으면 고르기가 있는 칸이든 없는 칸이든 [필터]에 그 말이 보이고, 창 안 '내 조건' 줄도 같은 말이다(2026-12-25 대조: 지원사업 칸만 비어 보였다)
  *           ⑦ 표시(aria)를 안 단 단추를 늘어놓아도 센다 — 탭과 첫 내용 사이에서 누를 수 있는 것은 모두 고를 것이다
  *           ⑧ 창을 닫으면 초점이 연 단추로 돌아온다 ⑨ 작은 휴대폰(375×667)에서도 '예시 · 사진은 AI' 안내가 첫 화면에 보인다
  * 소스 쪽 규칙: scripts/explore-easy.test.ts
@@ -66,9 +66,9 @@ export default async function exploreFewChoices({ page, BASE, width, mobile, vio
   // 앞에서 마지막으로 본 칸을 기억하므로 예시 사업으로 먼저 돌아간다
   if (!(await pickPart(page, "[data-showcase-purpose=idea]")) || !(await page.waitForSelector("[data-showcase-card]", { timeout: 20000 }).catch(() => null))) { bad("검사 못 함: 사업 구경이 안 떴어요"); return; }
   const said = () => page.evaluate(() => document.querySelector("[data-startup-match-open]")?.textContent.trim() ?? ""), before = await said();
-  if (!(await tune(page, "[data-showcase-filter=category]", "pet"))) bad("[맞추기]에 업종 고르기가 없어요");
+  if (!(await tune(page, "[data-showcase-filter=category]", "pet"))) bad("[필터]에 업종 고르기가 없어요");
   if (!(await said()).includes("반려동물")) bad(`고른 말이 안 보여요(지금 '${await said()}')`);
-  if (!(await openTune(page))) bad("[맞추기]가 다시 안 열려요");
+  if (!(await openTune(page))) bad("[필터]가 다시 안 열려요");
   await page.evaluate(() => { document.querySelector("[data-explore-tune-clear]")?.click(); }); await sleep(200);
   await page.evaluate(() => { document.querySelector("[data-explore-tune-done]")?.click(); }); await sleep(300);
   if ((await said()) !== before) bad(`[지우기]를 눌러도 고른 것이 남아요('${await said()}')`);
@@ -93,7 +93,7 @@ export default async function exploreFewChoices({ page, BASE, width, mobile, vio
     for (const part of inner ? parts : parts.slice(0, 1)) {
       if (!(await pickPartNamed(page, part))) { bad(`내 조건 · ${name} › ${part} · 창에서 못 골랐어요`); continue; }
       const button = await page.evaluate(() => { const el = document.querySelector("[data-startup-match-open]"); return { text: el?.textContent.trim() ?? "", on: el?.hasAttribute("data-on") ?? false }; });
-      if (!button.on || !button.text.includes("서울")) bad(`내 조건 · ${name} › ${part} · [맞추기]에 넣은 조건이 안 보여요('${button.text}')`);
+      if (!button.on || !button.text.includes("서울")) bad(`내 조건 · ${name} › ${part} · [필터]에 넣은 조건이 안 보여요('${button.text}')`);
       if (await openTune(page).catch(() => false)) { const own = await page.evaluate(() => document.querySelector("dialog[data-explore-tune] [data-explore-own] small")?.textContent ?? ""); if (!own.includes("서울")) bad(`내 조건 · ${name} › ${part} · 창의 '내 조건' 줄이 '${own}'`); }
       await page.keyboard.press("Escape"); await sleep(250);
     }

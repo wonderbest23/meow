@@ -247,7 +247,7 @@ function BusinessCoach() {
       {!authenticated ? <AppButton variant="primary" className={styles.primary} href={loginHref}>로그인하고 계획서 만들기<ChevronRight size={18} aria-hidden="true" /></AppButton> : <AppButton variant="primary" className={styles.primary} disabled={blocked} onClick={() => void submit("", "prepare")}>{plan?.hasDocuments ? "수정 내용을 계획서에 반영하기" : "이 내용으로 계획서 만들기"}</AppButton>}
       {(plan?.hasDocuments || !!plan?.completed.length) && <AppButton variant="text" className={styles.textButton} disabled={opening} onClick={() => void openDocument()}>기존 계획서 보기</AppButton>}
     </>}
-    {!!plan?.manualReview?.length && <details><summary>직접 고친 항목 {plan.manualReview.length}개는 유지했어요</summary><p>새 사업안과 함께 확인해 주세요. {plan.manualReview.join(", ")}</p></details>}
+    {!!plan?.manualReview?.length && <details><summary>직접 수정한 항목 {plan.manualReview.length}개는 유지했어요</summary><p>새 사업안과 함께 확인해 주세요. {plan.manualReview.join(", ")}</p></details>}
     {(runStatus === "complete" && completed < targetKeys.length || ["errored", "terminated", "unknown"].includes(runStatus ?? "")) && <p className={styles.note}>완료한 내용은 남아 있어요. 다시 반영하면 남은 항목을 이어서 제작합니다.</p>}
   </>;
 

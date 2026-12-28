@@ -178,7 +178,7 @@ export function NextServices({ plan, homepagePublished, hasHomepage = true }: { 
 
   return <section className={styles.root} id={NEXT_SERVICES_ANCHOR} aria-labelledby="next-services-title">
     {/* '다음 단계'는 여정 단계(개업 준비 등)와 헷갈렸다 — 맡길 수 있는 일 목록이다(여정 점검 2026-10-22). 제목 하나만(군더더기 점검 r37) */}
-    <h2 id="next-services-title">맡길 수 있는 일</h2>
+    <h2 id="next-services-title">이용 가능한 서비스</h2>
     {done ? <p className={styles.done} role="status"><CheckCircle2 size={18} aria-hidden /> {done}</p> : null}
     {state?.error ? <div className={styles.loadError} role="alert"><p className={styles.error}>{state.error}</p><AppButton variant="secondary" type="button" onClick={() => { setState(null); setReload((value) => value + 1); }}>다시 시도</AppButton></div> : null}
 
@@ -214,7 +214,7 @@ export function NextServices({ plan, homepagePublished, hasHomepage = true }: { 
             <span className={styles.tagline}>{item.summary}</span>
             <span className={styles.meta}><Clock3 size={13} aria-hidden /> {item.duration}</span>
             <span className={styles.buy}>
-              {pending ? <b className={styles.requested}>신청함 · {SERVICE_REQUEST_STATUS_LABELS[pending.status]}</b> : <><b>{item.price?.trim() ? item.price : "가격 상담"}</b><i>자세히 <ChevronRight size={15} aria-hidden /></i></>}
+              {pending ? <b className={styles.requested}>신청 완료 · {SERVICE_REQUEST_STATUS_LABELS[pending.status]}</b> : <><b>{item.price?.trim() ? item.price : "가격 상담"}</b><i>자세히 <ChevronRight size={15} aria-hidden /></i></>}
             </span>
           </button>
         </li>;
@@ -237,19 +237,19 @@ export function NextServices({ plan, homepagePublished, hasHomepage = true }: { 
           </div>
           {badge ? <p className={styles.reason}><StatusBadge tone={SERVICE_BADGE_TONE[badge.tone]} done={badge.tone === "done"} className={styles.ribbon}>{badge.label}</StatusBadge> {badge.reason}</p> : null}
           <div className={styles.priceRow}><span>{servicePriceLabel(detail)}</span><span><Clock3 size={14} aria-hidden /> {detail.duration}</span></div>
-          <h4>이렇게 해 드려요</h4>
+          <h4>진행 방법</h4>
           <ul className={styles.checks}>{detail.includes.map((line) => <li key={line}><Check size={16} aria-hidden /> {line}</li>)}</ul>
           <ol className={styles.steps}>{detail.steps.map((line, index) => <li key={line}><b>{index + 1}</b><span>{line}</span></li>)}</ol>
-          <p className={styles.prepare}><strong>준비하면 빨라요</strong> {detail.prepare.join(" · ")}</p>
+          <p className={styles.prepare}><strong>준비 사항</strong> {detail.prepare.join(" · ")}</p>
           {pending ? <p className={styles.requestedBox}>이미 신청했어요 · {SERVICE_REQUEST_STATUS_LABELS[pending.status]}</p>
             : sample ? <><p className={styles.prepare} style={{ marginBottom: 12 }}>예시 사업이라 신청할 수 없어요. 내 사업을 만든 뒤 신청해 주세요.</p><AppButton variant="primary" className={styles.cta} href={newChatHref()}>대화로 내 사업 시작하기</AppButton></>
             : state?.login ? <AppButton variant="primary" className={styles.cta} href={`/account?next=${encodeURIComponent(loginNext)}`}>로그인하고 신청하기</AppButton>
             : <form className={styles.form} onSubmit={(event) => void submit(event, detail)}>
-              <FieldLabel><span>연락받을 휴대폰</span><TextField inputMode="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="010-1234-5678" /></FieldLabel>
+              <FieldLabel><span>휴대폰 번호</span><TextField inputMode="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="010-1234-5678" /></FieldLabel>
               <div className={styles.times} role="radiogroup" aria-label="연락 받기 좋은 시간">
                 {TIME_CHOICES.map((choice) => <button key={choice} type="button" role="radio" aria-checked={(preferredTime || "아무 때나") === choice} className={(preferredTime || "아무 때나") === choice ? styles.timeOn : ""} onClick={() => setPreferredTime(choice === "아무 때나" ? "" : choice)}>{choice}</button>)}
               </div>
-              <FieldLabel><span>남길 말 <small>(선택)</small></span><TextField value={memo} maxLength={500} onChange={(event) => setMemo(event.target.value)} placeholder="예: 다음 주 안에 하고 싶어요" /></FieldLabel>
+              <FieldLabel><span>메모 <small>(선택)</small></span><TextField value={memo} maxLength={500} onChange={(event) => setMemo(event.target.value)} placeholder="예: 다음 주 안에 하고 싶어요" /></FieldLabel>
               {formError ? <p className={styles.error} role="alert">{formError}</p> : null}
               <AppButton type="submit" variant="primary" className={styles.cta} disabled={sending || !state}>{sending ? <Spinner /> : null} 신청하기</AppButton>
               <small className={styles.note}>신청은 무료예요. 상담 후 진행 여부를 정하시면 돼요.</small>
@@ -283,7 +283,7 @@ export function NextServicesCard({ planId, className }: { planId: string; classN
     setHighlights(orderServices(SERVICE_CATALOG, badges).filter((item) => badges[item.id] && badges[item.id].tone !== "suggest").slice(0, 2).map((item) => item.title));
   }, [planId]);
   return <Link className={`${styles.card2} ${className ?? ""}`} href={`${careHref(planId)}#${NEXT_SERVICES_ANCHOR}`}>
-    <span>맡길 수 있는 일</span>
+    <span>이용 가능한 서비스</span>
     <strong>홍보 맡기기 <ChevronRight size={18} aria-hidden /></strong>
     <small>{highlights.length ? `이 사업에 먼저 필요해 보여요: ${highlights.join(", ")}` : "블로그·SNS·언론보도 같은 홍보를 상담 신청할 수 있어요"}</small>
   </Link>;

@@ -71,7 +71,7 @@ const ALL_SERVICES: readonly ServiceItem[] = [
    * 변호사 확인 전까지 '대신 신청/제출/대행' 표현을 쓰지 않는다(scripts/service-requests.test.ts 가 막는다).
    */
   { id: "business-registration", group: "admin", title: "사업자등록 도움", short: "사업자등록", icon: "badge", tone: "blue", duration: "보통 3~5일",
-    summary: "업종 코드·과세 유형 고르기와 홈택스 신청을 차근차근 도와드려요.", who: "아직 사업자등록증이 없는 분",
+    summary: "업종 코드·과세 유형 선택과 홈택스 신청을 차근차근 도와드려요.", who: "아직 사업자등록증이 없는 분",
     includes: ["내 사업에 맞는 업종 코드 찾기", "간이·일반 과세 중 무엇이 맞는지 설명", "홈택스 신청 화면 따라 하기 안내", "필요하면 세무사 연결"],
     steps: ["전화로 사업 내용 확인", "준비물·신청 방법 안내", "등록증이 나오면 번호로 바로 확인"], prepare: ["신분증", "사업장 주소(임대차계약서 또는 비상주 계약서)"] },
   { id: "mail-order-report", group: "admin", title: "통신판매업 신고 도움", short: "통신판매업 신고", icon: "cart", tone: "green", duration: "보통 3~7일",
@@ -89,7 +89,7 @@ const ALL_SERVICES: readonly ServiceItem[] = [
   { id: "blog-distribution", group: "marketing", title: "블로그 배포", short: "블로그 배포", icon: "pen", tone: "orange", duration: "보통 1~2주",
     summary: "내 사업을 소개하는 블로그 글을 써서 여러 곳에 올려 드려요.", who: "네이버에서 상호를 검색해도 잘 안 나오는 분",
     includes: ["사업 소개 글 작성", "여러 블로그에 나눠 올리기", "올라간 글 주소 정리해 드림"],
-    steps: ["사업 정보·사진 받기", "글 작성·확인", "배포 후 결과 전달"], prepare: ["상품·공간·작업 사진 5장 이상", "자랑하고 싶은 점"] },
+    steps: ["사업 정보·사진 받기", "글 작성·확인", "배포 후 결과 전달"], prepare: ["상품·공간·작업 사진 5장 이상", "가게 장점"] },
   { id: "press-release", group: "marketing", title: "언론보도", short: "언론보도", icon: "news", tone: "indigo", duration: "보통 1주",
     summary: "내 사업 소식을 기사로 만들어 인터넷 언론에 내 드려요.", who: "오픈·새 상품·새 서비스 소식을 널리 알리고 싶은 분",
     includes: ["보도자료(기사) 작성", "인터넷 언론사에 배포", "실린 기사 주소 전달"],

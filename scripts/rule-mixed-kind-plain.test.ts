@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 /*
  * 규칙: 종류가 섞인 가격 카드 뒤 길잡이에서 '다른 종류 줄은 왜 그대로 비교할 수 없는지'는 짧은 한 문장 — 다른 종류 이름을 늘어놓지 않는다(카드가 이미 종류 이름 줄로 보여 준다).
  * 2026-12-11 손님 대화 점검 26차 C(법인 설립): "주식회사 설립 값을 올린 곳은 맨 위 줄의 헬프미 한 곳(…)이에요. 함께 보이는 등기만 맡기는 값, 유한회사 설립 값과 주소까지 묶은 값은
- *   맡기는 일이 달라 그대로 견주기는 어려워요." — 둘째 문장이 다른 종류를 모두 늘어놓아 읽기 어려웠다. 글은 표 한 곳(data/providers/trusted-pick.json guide.singleOthers).
+ *   맡기는 일이 달라 그대로 비교하기는 어려워요." — 둘째 문장이 다른 종류를 모두 늘어놓아 읽기 어려웠다. 글은 표 한 곳(data/providers/trusted-pick.json guide.singleOthers).
  * 알약(믿을 수 있는 픽)은 달지 않는다 — 견줄 종류 줄이 하나뿐인 카드(single)는 값 · 후기로 고른 줄이 아니고(표 about: 이유는 값 · 후기 수라는 사실만),
  *   손님이 종류를 말하지 않으면 견줄 종류는 표의 기본 종류라 '물으신 …'이라 할 수 없다. 알약은 픽 문장과 함께만(scripts/rule-pick-always-guides.test.ts).
  * 칸(실제 AI 0): 종류 · 상품이 둘 이상인 모든 서비스 × 견줄 종류(물은 종류 하나씩 · 묻지 않음) × (견줄 줄 하나 · 둘)
@@ -48,7 +48,7 @@ async function main() {
         const others = kinds.filter((kind) => kind !== target);
         if (!card.compare.items.some((item) => item.kind && item.kind !== target.label)) continue;
         cells++;
-        const guide = sentences(tail).filter((sentence) => sentence === SHORT || /맡기는 일이 달라|견주기는 어려워요/.test(sentence));
+        const guide = sentences(tail).filter((sentence) => sentence === SHORT || /맡기는 일이 달라|비교하기는 어려워요/.test(sentence));
         assert.deepEqual(guide, [SHORT], `${label}: ${tail}`);
         for (const kind of others) {
           assert.ok(!tail.includes(kind.value ?? `${kind.label} 값`), `${label}: 다른 종류를 늘어놓았다 — ${tail}`);

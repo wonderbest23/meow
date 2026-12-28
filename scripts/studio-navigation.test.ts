@@ -485,7 +485,7 @@ console.log("studio navigation ok");
   assert.match(studio, /setHeaderCenter: wide \? setHeaderCenter : undefined,/);
   assert.match(studio, /const centerSlot = \(id: StudioTab\) => \{\n\s*const node = centerNodes\[id\];\n\s*if \(!node \|\| !isVisible\(id\)\) return null;/);
   // 휴대폰 미리보기 머리 — ‹ · 페이지 이름 알약 · 주 단추(계획서 내려받기 · 홈페이지 공개하기 · 시작 준비 다음 단계)
-  assert.match(studio, /plan: \{ label: "내려받기", command: "plan-download" \}/);
+  assert.match(studio, /plan: \{ label: "다운로드", command: "plan-download" \}/);
   assert.match(studio, /homepage: \{ label: "공개하기", command: "homepage-publish" \}/);
   assert.match(studio, /LAUNCH_PRIMARY[^\n]*\{ label: "다음 단계", command: "launch-next" \}/);
   assert.match(studio, /rightTab === "operations" && launchFront \? LAUNCH_PRIMARY : PRIMARY\[rightTab\]/, "시작 준비가 앞에 있는 동안 유지보수 칸의 주 단추는 다음 단계");

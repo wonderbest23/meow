@@ -9,7 +9,7 @@ import type { IdentityStep } from "./identity";
  * 규칙(scripts/agent-recipes.test.ts): 본인 인증 · 결제 · 서명은 늘 손님이(정부 사이트는 제출까지 — run/site-policy.ts), 개인 식별 정보는 금고에 넣지 않는다.
  */
 export type AgentMode = "remote" | "screen" | "official" | "guide";
-export type AgentStage = "준비" | "등록" | "돈" | "판매" | "홍보" | "세금" | "사람" | "지원";
+export type AgentStage = "준비" | "등록" | "금융" | "판매" | "홍보" | "세금" | "직원" | "지원";
 
 /** 손님 정보 금고 — 한 번 받아 모든 일에 다시 쓰는 사업 정보. 주민번호 · 연락처 같은 개인 식별 정보는 넣지 않는다 */
 export type AgentVault = {

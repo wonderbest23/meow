@@ -729,12 +729,12 @@ export function BrainwaveEditor({
     const entries: Array<{ label: string; danger?: boolean; act: () => void }> = [];
     if (textEl) {
       const id = textEl.dataset.bwText!;
-      entries.push({ label: "글 고치기", act: () => pickText(id, textEl) });
+      entries.push({ label: "글 수정", act: () => pickText(id, textEl) });
       entries.push({ label: "이 글 숨기기", danger: true, act: () => hide(id) });
     }
     if (imgEl) {
       const id = imgEl.dataset.bwImage!;
-      entries.push({ label: "사진 바꾸기", act: () => pickImage(id) });
+      entries.push({ label: "사진 변경", act: () => pickImage(id) });
       entries.push({ label: "이 사진 숨기기", danger: true, act: () => hide(id) });
     }
     if (btnEl && !textEl) {
@@ -742,7 +742,7 @@ export function BrainwaveEditor({
       entries.push({ label: "버튼 설정", act: () => pickButton(id) });
       entries.push({ label: "이 버튼 숨기기", danger: true, act: () => hide(id) });
     }
-    if (secId) entries.push({ label: "구역 통째로 숨기기", danger: true, act: () => hide(secId!) });
+    if (secId) entries.push({ label: "구역 전체 숨기기", danger: true, act: () => hide(secId!) });
     if (!entries.length) return;
     e.preventDefault();
     setCtx({ x: Math.min(e.clientX, window.innerWidth - 190), y: Math.min(e.clientY, window.innerHeight - entries.length * 40 - 16), entries });
@@ -962,15 +962,15 @@ export function BrainwaveEditor({
   });
 
   return (
-    <div ref={dialogRef} className={`landing-visual-builder bw-editor ${projectId && ai.open ? "with-ai" : ""}`} role="dialog" aria-modal="true" aria-label="홈페이지 고치기" aria-busy={persistence.saving}
+    <div ref={dialogRef} className={`landing-visual-builder bw-editor ${projectId && ai.open ? "with-ai" : ""}`} role="dialog" aria-modal="true" aria-label="홈페이지 수정" aria-busy={persistence.saving}
       onClickCapture={(event) => { if (persistence.saving) { event.preventDefault(); event.stopPropagation(); } }}
       onKeyDownCapture={(event) => { if (persistence.saving && event.key !== "Tab") { event.preventDefault(); event.stopPropagation(); } }}>
       <header className="bw-editor-bar">
         <div className="bw-editor-left">
-          <strong>홈페이지 고치기</strong>
+          <strong>홈페이지 수정</strong>
           {/* 템플릿 이름(예: '상담 서비스')을 단추에 쓰면 꽃집 사장님이 무슨 단추인지 몰랐다 — 하는 일로 */}
           <button type="button" className="bw-editor-pick" onClick={() => setPicking(true)} title={`지금 디자인: ${BRAINWAVE_PAGES.find((p) => p.id === page)?.ko ?? "기본"}`}>
-            <LayoutTemplate size={15} /> 디자인 바꾸기
+            <LayoutTemplate size={15} /> 디자인 변경
           </button>
           <div className="bw-editor-views" role="group" aria-label="보는 폭">
             <button type="button" className={view === "pc" ? "on" : ""} onClick={() => setView("pc")} title="컴퓨터 화면"><Monitor size={15} /> 컴퓨터</button>
@@ -982,15 +982,15 @@ export function BrainwaveEditor({
         </div>
         <div className="bw-editor-right">
           {/* 휴대폰에서도 아이콘만 남지 않게 — 짧은 이름(bw-bar-label)을 아이콘 아래에 둔다 */}
-          <button type="button" className={`bw-editor-hiddenbtn ${photoList ? "on" : ""}`} onClick={openPhotoList} title="이 페이지 사진 바꾸기">
-            <ImageIcon /> <span className="bw-bar-label">사진<span className="bw-bar-long"> 바꾸기</span></span>
+          <button type="button" className={`bw-editor-hiddenbtn ${photoList ? "on" : ""}`} onClick={openPhotoList} title="이 페이지 사진 변경">
+            <ImageIcon /> <span className="bw-bar-label">사진<span className="bw-bar-long"> 변경</span></span>
           </button>
-          <button type="button" className={`bw-editor-hiddenbtn ${secPanel ? "on" : ""}`} onClick={() => { finishText(); setMenu(null); setBtn(null); setHiddenOpen(false); setPhotoFor(null); setPhotoList(null); setSecPanel((v) => !v); }} title="구역 순서 바꾸기">
-            <Rows3 /> <span className="bw-bar-label">순서<span className="bw-bar-long"> 바꾸기</span></span>
+          <button type="button" className={`bw-editor-hiddenbtn ${secPanel ? "on" : ""}`} onClick={() => { finishText(); setMenu(null); setBtn(null); setHiddenOpen(false); setPhotoFor(null); setPhotoList(null); setSecPanel((v) => !v); }} title="구역 순서 변경">
+            <Rows3 /> <span className="bw-bar-label">순서<span className="bw-bar-long"> 변경</span></span>
           </button>
           {userHidden.length ? (
-            <button type="button" className={`bw-editor-hiddenbtn ${hiddenOpen ? "on" : ""}`} onClick={() => { finishText(); setMenu(null); setBtn(null); setSecPanel(false); setPhotoFor(null); setPhotoList(null); setHiddenOpen((v) => !v); }} title="숨긴 것 보기·되살리기">
-              <EyeOff /> <span className="bw-bar-label">숨긴 것 {userHidden.length}</span>
+            <button type="button" className={`bw-editor-hiddenbtn ${hiddenOpen ? "on" : ""}`} onClick={() => { finishText(); setMenu(null); setBtn(null); setSecPanel(false); setPhotoFor(null); setPhotoList(null); setHiddenOpen((v) => !v); }} title="숨긴 항목 보기·되돌리기">
+              <EyeOff /> <span className="bw-bar-label">숨긴 항목 {userHidden.length}</span>
             </button>
           ) : null}
           <button type="button" onClick={undo} disabled={!history.length} title="되돌리기"><Undo2 /><span className="bw-bar-label bw-bar-mobile">되돌리기</span></button>
@@ -1009,20 +1009,20 @@ export function BrainwaveEditor({
         </div> : null}
         {!error && persistence.errorCode === "LANDING_DRAFT_CONFLICT" ? <div className="bw-editor-error-actions">
           {onReloadLatest ? <button type="button" onClick={onReloadLatest}>최신 내용 불러오기</button> : null}
-          <button type="button" onClick={persistence.clearError}>계속 고치기</button>
+          <button type="button" onClick={persistence.clearError}>계속 수정하기</button>
         </div> : null}
       </div> : null}
       {recoveryError ? <p className="bw-editor-error" role="status">{recoveryError}</p> : null}
       {recovery ? <section className="bw-editor-recovery" aria-label="저장하지 않은 편집 복구">
         <p>{recovery.base === initial.current ? "이 탭에 저장하지 않은 수정 내용이 있어요" : "서버에 새 버전이 있어요. 이전 수정본을 보관한 뒤 필요한 내용을 옮겨 주세요"}</p>
-        {recovery.base === initial.current ? <button type="button" onClick={restoreRecovery}>수정 내용 복구</button> : <button type="button" onClick={downloadRecovery}>복구본 내려받기</button>}
+        {recovery.base === initial.current ? <button type="button" onClick={restoreRecovery}>수정 내용 복구</button> : <button type="button" onClick={downloadRecovery}>복구본 다운로드</button>}
         <button type="button" onClick={() => { if (recoveryKey) try { sessionStorage.removeItem(recoveryKey); } catch {} setRecovery(null); }}>복구본 삭제</button>
       </section> : null}
       {savePopup ? (
         <div className="bw-save-backdrop" onClick={() => savePopup.phase !== "publishing" && setSavePopup(null)}>
           <div className="bw-save-popup" role="dialog" aria-modal="true" aria-labelledby="bw-save-title" onClick={(event) => event.stopPropagation()}>
             <h2 id="bw-save-title">{savePopup.phase === "live" ? "공개했어요" : savePopup.phase === "publishing" ? "공개하는 중이에요" : savePopup.phase === "error" ? "공개하지 못했어요" : "저장했어요"}</h2>
-            {savePopup.phase === "saved" && <p>{published ? (liveUpToDate ? "손님 화면도 지금 모습 그대로예요." : "방금 고친 내용은 공개한 뒤 손님 화면에 보여요.") : "아직 공개 전이에요. 공개하면 손님이 볼 수 있는 주소가 생겨요."}</p>}
+            {savePopup.phase === "saved" && <p>{published ? (liveUpToDate ? "손님 화면도 지금 모습 그대로예요." : "방금 고친 내용은 공개한 뒤 손님 화면에 보여요.") : "아직 공개 전이에요. 공개하면 손님이 볼 수 있어요."}</p>}
             {savePopup.phase === "live" && <p>{savePopup.message ?? "새 탭에서 손님이 보는 화면을 열었어요. 주소를 복사해 손님에게 보내 보세요."}</p>}
             {savePopup.phase === "error" && <p role="alert">{savePopup.message}</p>}
             {savePopup.url && savePopup.phase !== "publishing" ? (
@@ -1034,11 +1034,11 @@ export function BrainwaveEditor({
                   <a href={savePopup.url} target="_blank" rel="noopener noreferrer">새 탭에서 보기</a>
                 </div>
                 {/* 처음 공개하면 주소가 저절로 정해진다 — 손님에게 보내기 전에 바꿀 수 있게 주소 칸으로 바로 데려간다 */}
-                {savePopup.phase === "live" && onEditAddress ? <button type="button" className="bw-save-address" onClick={() => { setSavePopup(null); invalidateAsync(); onEditAddress(); }}>주소 바꾸기</button> : null}
+                {savePopup.phase === "live" && onEditAddress ? <button type="button" className="bw-save-address" onClick={() => { setSavePopup(null); invalidateAsync(); onEditAddress(); }}>주소 변경</button> : null}
               </div>
             ) : null}
             <div className="bw-save-actions">
-              <button type="button" className="secondary" disabled={savePopup.phase === "publishing"} onClick={() => setSavePopup(null)}>{savePopup.phase === "live" ? "닫기" : "계속 고치기"}</button>
+              <button type="button" className="secondary" disabled={savePopup.phase === "publishing"} onClick={() => setSavePopup(null)}>{savePopup.phase === "live" ? "닫기" : "계속 수정하기"}</button>
               {onPublish && (savePopup.phase === "error" || (savePopup.phase === "saved" && !(published && liveUpToDate))) ? <button type="button" className="primary" onClick={() => void publishFromPopup()}>{published ? "새 버전 공개하기" : "공개하고 주소 받기"}</button> : null}
               {savePopup.phase === "publishing" ? <button type="button" className="primary" disabled><LoaderCircle className="spin" /> 공개하는 중</button> : null}
             </div>
@@ -1064,7 +1064,7 @@ export function BrainwaveEditor({
           <button type="button" className="danger" onClick={() => hide(sel.id)}><EyeOff size={13} /> 이 {sel.kind} 숨기기</button>
           {sel.secId && canMoveSec(sel.secId).up ? <button type="button" title="이 구역을 위로" onClick={() => moveSection(sel.secId!, -1)}><ArrowUp size={13} /></button> : null}
           {sel.secId && canMoveSec(sel.secId).down ? <button type="button" title="이 구역을 아래로" onClick={() => moveSection(sel.secId!, 1)}><ArrowDown size={13} /></button> : null}
-          {sel.secId ? <button type="button" className="danger" title="이 글·사진이 든 구역 전체를 숨겨요" onClick={() => hide(sel.secId!)}>구역 통째로 숨기기</button> : null}
+          {sel.secId ? <button type="button" className="danger" title="이 글·사진이 든 구역 전체를 숨겨요" onClick={() => hide(sel.secId!)}>구역 전체 숨기기</button> : null}
         </div>
       ) : null}
       {/* 텍스트 판 — 글자를 고르면 오른쪽에 떠서 내용·크기를 세세하게 고친다(Wix 식 도킹 패널) */}
@@ -1179,28 +1179,28 @@ export function BrainwaveEditor({
       ) : null}
       {/* 숨긴 자리 목록 — 복원은 여기서 */}
       {hiddenOpen && userHidden.length ? (
-        <aside className="bw-inspector bw-hidden-panel" role="dialog" aria-label="숨긴 것">
+        <aside className="bw-inspector bw-hidden-panel" role="dialog" aria-label="숨긴 항목">
           <header>
-            <strong><EyeOff size={15} /> 숨긴 것 {userHidden.length}개</strong>
+            <strong><EyeOff size={15} /> 숨긴 항목 {userHidden.length}개</strong>
             <button type="button" onClick={() => setHiddenOpen(false)} title="닫기"><X size={16} /></button>
           </header>
-          <p className="bw-menu-hint">숨긴 것은 지워진 게 아니라 손님에게 안 보일 뿐이에요. 언제든 되살릴 수 있어요.</p>
+          <p className="bw-menu-hint">숨긴 항목은 지워진 게 아니라 손님에게 안 보일 뿐이에요. 언제든 되살릴 수 있어요.</p>
           <ul className="bw-hidden-list">
             {userHidden.map((id) => (
               <li key={id}>
                 <span>{hiddenLabel(id)}</span>
-                <button type="button" onClick={() => restore(id)}><RotateCcw size={13} /> 되살리기</button>
+                <button type="button" onClick={() => restore(id)}><RotateCcw size={13} /> 되돌리기</button>
               </li>
             ))}
           </ul>
-          <button type="button" className="bw-ins-done" onClick={() => { commit(reviveEditorHidden(over, userHidden)); setHiddenOpen(false); }}>모두 되살리기</button>
+          <button type="button" className="bw-ins-done" onClick={() => { commit(reviveEditorHidden(over, userHidden)); setHiddenOpen(false); }}>모두 되돌리기</button>
         </aside>
       ) : null}
       {/* 섹션 순서 판 — 드래그(또는 ↑↓)로 순서 바꾸기. 맨 위·바닥글은 고정 */}
       {secPanel ? (
         <aside className="bw-inspector bw-sec-panel" role="dialog" aria-label="구역 순서">
           <header>
-            <strong><Rows3 size={15} /> 구역 순서 바꾸기</strong>
+            <strong><Rows3 size={15} /> 구역 순서 변경</strong>
             <button type="button" onClick={() => setSecPanel(false)} title="닫기" aria-label="닫기"><X size={16} /></button>
           </header>
           {/* 움직일 수 있는 구역이 하나뿐이면 화살표가 모두 꺼져 할 일이 없다 — 그렇다고 알려 준다 */}
@@ -1249,7 +1249,7 @@ export function BrainwaveEditor({
                 {userHidden.map((id) => (
                   <li key={id}>
                     <span>{hiddenLabel(id)}</span>
-                    <button type="button" onClick={() => restore(id)}><RotateCcw size={13} /> 되살리기</button>
+                    <button type="button" onClick={() => restore(id)}><RotateCcw size={13} /> 되돌리기</button>
                   </li>
                 ))}
               </ul>
@@ -1270,14 +1270,14 @@ export function BrainwaveEditor({
               disabled={ai.busy}
             />
             <button type="button" onClick={() => void runAi()} disabled={ai.busy || !!uploading || !!pendingPatch || ai.instruction.trim().length < 2 || (ai.balance ? ai.balance.remaining < 2000 : false)}>
-              {ai.busy ? <><LoaderCircle className="spin" /> 고치는 중</> : "AI 로 고치기"}
+              {ai.busy ? <><LoaderCircle className="spin" /> 고치는 중</> : "AI로 수정"}
             </button>
           </div>
           <div className="bw-ai-meta">
             {ai.balance ? (
               <span>
                 남은 토큰 <b>{ai.balance.remaining.toLocaleString("ko-KR")}</b>
-                {ai.balance.remaining < 2000 ? " — 충전이 필요해요" : ` (페이지 전체 고치기 약 ${Math.max(0, Math.floor(ai.balance.remaining / 8000))}회)`}
+                {ai.balance.remaining < 2000 ? " — 충전이 필요해요" : ` (페이지 전체 수정 약 ${Math.max(0, Math.floor(ai.balance.remaining / 8000))}회)`}
                 {/* 충전일부터 1년 유효 — 먼저 사라지는 충전분의 만료일 */}
                 {ai.balance.remaining > 0 && ai.balance.expiresAt ? ` · ${new Date(ai.balance.expiresAt).toLocaleDateString("ko-KR")}까지 사용` : ""}
               </span>
@@ -1314,13 +1314,13 @@ export function BrainwaveEditor({
       {photoList && !previewMode ? (
         <aside className="bw-inspector bw-photo-panel" role="dialog" aria-label="이 페이지 사진">
           <header>
-            <strong><ImageIcon size={15} /> 바꿀 사진 고르기</strong>
+            <strong><ImageIcon size={15} /> 바꿀 사진 선택</strong>
             <button type="button" onClick={() => setPhotoList(null)} title="닫기"><X size={16} /></button>
           </header>
           <p className="bw-menu-hint">바꿀 사진을 누르면 내 사진을 올리거나 추천 사진으로 바꿀 수 있어요.</p>
           {photoList.length ? <div className="bw-photo-grid">
             {photoList.map((item) => (
-              <button key={item.id} type="button" onClick={() => choosePhoto(item.id)} title="이 사진 바꾸기">
+              <button key={item.id} type="button" onClick={() => choosePhoto(item.id)} title="이 사진 변경">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {item.src ? <img src={item.src.replace(/w=\d+/, "w=360")} alt="" loading="lazy" /> : <span className="bw-photo-empty">빈 사진 자리</span>}
               </button>
@@ -1410,7 +1410,7 @@ export function BrainwaveEditor({
       <LandingImageCrop file={imageCrop?.file ?? null} onApply={file => void uploadCroppedImage(file)} onCancel={() => setImageCrop(null)} />
       <p className="bw-editor-hint">
         {previewMode ? <><Eye /> 손님에게 보이는 모습이에요. 맨 아래 문의 양식은 모양만 보여요.</> : <><Pencil /> 글이나 사진을 누르면 고칠 수 있어요. 떠 있는 줄에서 숨기기도 할 수 있어요.</>}
-        {changed ? <b> 고친 곳 {changed}개</b> : null}
+        {changed ? <b> 수정 {changed}개</b> : null}
         {/* 저장 안내 — 예전엔 화면 오른쪽 아래에 떠서 이 안내 줄을 덮었다. 같은 줄 오른쪽에 둔다.
             공개 중이어도 방금 공개해 손님 화면이 저장본과 같으면 '공개한 뒤'라고 하지 않는다 */}
         {/* 버튼·메뉴 판이 열려 있으면 감춘다 — 휴대폰에서 판의 [적용] 위에 겹쳤다(감사 r36) */}

@@ -64,7 +64,7 @@ export function failureAlertMessages(rows: FailureRow[], now: number): Array<{ s
     const codes = [...new Set(urgentNow.map(row => codeLabel(row.failure_code)))];
     messages.push({ subject: `급함: ${codes.join(" · ")} — 손님 AI 작업이 막혔어요`, lines: [
       `최근 5분 동안 ${urgentNow.length}건이 ${codes.join(" · ")}(으)로 실패했어요. 지금 들어오는 손님은 사업 방향 정리 · 계획서 작성을 못 해요.`,
-      "확인할 곳: AI 제공업체 결제(크레딧) · API 열쇠, Cloudflare 비밀값 ANTHROPIC_API_KEY.",
+      "확인 위치: AI 제공업체 결제(크레딧) · API 열쇠, Cloudflare 비밀값 ANTHROPIC_API_KEY.",
       "AI 사용 현황: https://oneulstart.com/admin/ai-cost",
     ] });
   }

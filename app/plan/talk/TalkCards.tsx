@@ -284,5 +284,5 @@ function ValuesCard({ card, live, onOpen }: { card: Extract<TalkCard, { kind: "t
 function LiveTaskRows({ card }: { card: Extract<TalkCard, { kind: "task" }> }) {
   const rows = useTaskRows(card.planId, card.recipeId, card.rows);
   if (!rows.length) return null;
-  return <dl className={styles.rows}>{rows.map((row) => <div key={row.label}><dt>{row.label}</dt><dd><span>{row.value}</span>{row.guess && <StatusBadge tone="neutral">짐작</StatusBadge>}</dd></div>)}</dl>;
+  return <dl className={styles.rows}>{rows.map((row) => <div key={row.label}><dt>{row.label}</dt><dd><span>{row.value}</span>{row.guess && <StatusBadge tone="neutral">추정</StatusBadge>}</dd></div>)}</dl>;
 }

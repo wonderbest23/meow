@@ -28,7 +28,7 @@ export const REPLY_UI = {
   tag: "AI 초안",
   writing: "AI가 답 초안을 쓰고 있어요",
   check: "보내기 전에 확인해 주세요",
-  unknownTitle: "확인할 것",
+  unknownTitle: "확인 필요",
   editHint: "보내기 전에 고쳐도 돼요.",
   sendSms: "문자로 보내기",
   sendMail: "메일로 보내기",

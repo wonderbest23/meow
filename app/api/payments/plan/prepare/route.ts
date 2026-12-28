@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   const rawPhone = typeof body.noticePhone === "string" ? body.noticePhone.slice(0, 30) : "";
   const noticePhone = rawPhone.trim() ? normalizeAlertPhone(rawPhone) : null;
   if (rawPhone.trim() && !noticePhone) {
-    return NextResponse.json({ error: "phone_invalid", message: "휴대폰 번호를 010으로 시작하는 11자리로 적어 주세요. 비워 둬도 결제할 수 있어요." }, { status: 400 });
+    return NextResponse.json({ error: "phone_invalid", message: "휴대폰 번호를 010으로 시작하는 11자리로 입력해 주세요. 비워 둬도 결제할 수 있어요." }, { status: 400 });
   }
   // 결제 전 필수 확인(약관·개인정보·AI 안내·환불 기준·제공 시점·청약철회 제한)은 계좌이체 주문과 같게 서버에서도 확인한다.
   if (!CARD_TERMS_KEYS.every((key) => body.terms?.[key] === true)) {

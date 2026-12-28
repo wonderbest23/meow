@@ -394,7 +394,7 @@ async function main() {
     assert.equal(ko["homepage.pick.done.sub"], "공개하면 손님들이 볼 수 있어요");
     assert.doesNotMatch(ko["homepage.pick.done.sub"], /볼 수 있게 됐|들어올 수 있어요|공개됐/, "아직 공개 전 — 지금 볼 수 있다고 하지 않는다");
     assert.equal(ko["homepage.pick.done.publish"], "공개하기");
-    assert.equal(ko["homepage.pick.done.edit"], "고치기");
+    assert.equal(ko["homepage.pick.done.edit"], "수정");
     for (const option of homepageDraftOptionsFrom({ page: "0-2226", theme: "warm" }).concat(homepageDraftOptionsFrom({ page: "0-2385", theme: "fresh" }), homepageDraftOptionsFrom({ page: "0-421", theme: "modern" }), homepageDraftOptionsFrom({ page: "0-1102", theme: undefined }))) {
       const keys = homepagePickNameKeys(option as HomepageDraftOption);
       assert.ok(ko[keys.mood] && ko[keys.design], `${key(option)}: 이름 열쇠`);

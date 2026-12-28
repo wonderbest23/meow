@@ -41,7 +41,7 @@ export function AgentChoiceCard({ view, chosen, onChoose, onDone }: { view: Choi
         <button type="button" disabled={Boolean(picked)} data-chosen={picked === option.id ? "" : undefined} data-agent-choice-option={option.id} onClick={() => void choose(option.id)}>
           <span className={styles.no} aria-hidden="true">{index + 1}</span>
           <span className={styles.label}>{option.label}</span>
-          {picked === option.id && <Check className={styles.check} size={20} aria-label="고름" />}
+          {picked === option.id && <Check className={styles.check} size={20} aria-label="선택됨" />}
         </button>
         {why.at(option.id) && <p className={styles.why} role="alert">{why.at(option.id)}</p>}
       </li>)}

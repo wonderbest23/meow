@@ -285,7 +285,7 @@ async function main() {
     const lower = rankRows([row("모름 업체", "100,000원", "a.kr"), row("포함 업체", "110,000원(부가세 포함)", "b.kr")]);
     assert.equal(lower.pick, null, "모르는 줄이 더 낮음 — 픽 없음");
     assert.deepEqual(lower.rows.map((item) => item.name), ["포함 업체", "모름 업체"]);
-    assert.equal(pickSentence(lower), "부가세 기준이 적힌 곳 중 가장 낮은 값은 포함 업체(110,000원, 부가세 포함)예요. 모름 업체(100,000원)는 더 낮지만 부가세가 들어간 값인지 적혀 있지 않아 뒤에 두었어요. 함께 견줘 보세요.");
+    assert.equal(pickSentence(lower), "부가세 기준이 적힌 곳 중 가장 낮은 값은 포함 업체(110,000원, 부가세 포함)예요. 모름 업체(100,000원)는 더 낮지만 부가세가 들어간 값인지 적혀 있지 않아 뒤에 두었어요. 함께 비교해 보세요.");
     assert.equal(rankRows([row("가", "100,000원", "a.kr"), row("나", "101,000원", "b.kr")]).pick?.text, "가장 저렴해요", "둘 다 모름");
     // 실제 줄 — 헬프미(공과금 별도 = 모름) vs 코워크시티 법인설립지원센터(부가세 별도 ×1.1 = 330,000): 37% 차이라 헬프미가 픽
     const corp = PRICED_SERVICES.find((service) => service.id === "corp-registration")!;

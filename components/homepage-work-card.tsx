@@ -126,15 +126,17 @@ const Card = ({ title, note, said, children }: { title: string; note?: ReactNode
 /** 관리에서 고친 뒤 아직 공개하지 않은 것이 있는지 */
 const careFixed = (view: HomepageWorkView | null, publishedAt: string | null) => Boolean(view?.care?.fixes.every(item => item.doneAt) && view.care.fixes.some(item => !publishedAt || Date.parse(item.doneAt!) > Date.parse(publishedAt)));
 
-export type HomepageWorkAsk = "publish" | "answer" | null;
+export type HomepageWorkAsk = "publish" | "wait" | "answer" | null;
 /**
  * 맨 위 칸이 지금 맡은 일 — 같은 일을 하는 단추를 한 화면에 둘 두지 않으려고 머리줄이 묻는다.
- *   publish  공개는 이 칸이 맡는다(만드는 중이라 아직 못 하거나, 여기 공개 단추가 있다) → 머리줄 [공개하기]를 뺀다
+ *   publish  여기 공개 단추가 있다 → 머리줄 [공개하기]를 뺀다
+ *   wait     만드는 중이라 서버가 공개를 받지 않는다 → 공개 단추가 어디에도 없다. 맡기기만 하고 시작 전이면 아직 손님 것이라 그대로 공개할 수 있다
  *   answer   이 칸이 답을 받는다(주소 정하기) → 머리줄 [공개하기]를 채우지 않는다
  */
 export function homepageWorkAsks(view: HomepageWorkView | null, publishedAt: string | null): HomepageWorkAsk {
   const make = view?.make;
-  if (make && ["paid", "making", "ready"].includes(make.state)) return "publish";
+  if (make?.state === "making") return "wait";
+  if (make?.state === "ready") return "publish";
   if (make?.addressOpen) return "answer";
   return careFixed(view, publishedAt) ? "publish" : null;
 }

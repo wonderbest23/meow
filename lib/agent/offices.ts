@@ -167,7 +167,7 @@ export const OFFICES: Office[] = [
     product: "1인실 · 지정석. 계약한 호실 주소로 사업자등록과 우편물 수령.",
     priceText: null, minTerm: "한 달 단위 계약, 사업자등록은 6개월 이상 계약 때(지점마다 다름) · 보증금은 확인 필요", bizAddress: "conditional", blockedText: null, blocked: [],
     contract: "unknown", applyUrl: "https://www.fastfive.co.kr/individual-office", documents: null,
-    note: "비상주 주소만 파는 상품은 사이트 메뉴에 없어요. 화면의 주된 단추는 '빠른 상담 받기'예요.",
+    note: "비상주 주소만 파는 상품은 사이트 메뉴에 없어요. 화면의 주된 버튼은 '빠른 상담 받기'예요.",
     sources: ["https://www.fastfive.co.kr/individual-office"], checkedAt: D, verified: true, autoBrowser: "headed-only" },
   { id: "sparkplus", name: "스파크플러스 1인 비즈니스 데스크", country: "KR", kind: "kr-shared", offers: ["seat"], region: "서울 성수 · 동대문 · 강동 · 방배 · 강남, 경기 분당 등",
     product: "지정 좌석과 전용 우편함. 6개월 이상 계약하면 주소지로 쓸 수 있어요.",
@@ -246,7 +246,7 @@ export const OFFICES: Office[] = [
     product: "전자영주권으로 세우는 에스토니아 회사의 등록 · 회계 · 세금 신고 · 법적 주소.",
     priceText: "Starter €59 /month · Standard €99 /month · Pro €139 /month. VAT 별도, 최소 6개월.", price: { amount: 59, currency: "EUR", per: "month" },
     minTerm: "최소 6개월(Starter 는 첫 12개월 또는 매출 €4,000 까지)", bizAddress: "yes", blockedText: null, blocked: [],
-    contract: "unknown", applyUrl: "https://www.xolo.io/zz-en/leap", documents: null, identity: "에스토니아 전자영주권이 먼저 있어야 해요. 그 밖의 서류는 확인 필요.", duration: "며칠 안에 시작할 수 있다고 안내",
+    contract: "unknown", applyUrl: "https://www.xolo.io/zz-en/leap", documents: null, identity: "에스토니아 전자영주권이 먼저 있어야 해요. 그 외 서류는 확인 필요.", duration: "며칠 안에 시작할 수 있다고 안내",
     note: "지원하는 업종 · 나라 제한은 확인하지 못했어요.",
     sources: ["https://www.xolo.io/zz-en/pricing", "https://www.xolo.io/zz-en/leap"], checkedAt: D, verified: true, autoBrowser: "opens" },
   // ── 해외: 글로벌 공유 오피스의 가상 오피스 ──

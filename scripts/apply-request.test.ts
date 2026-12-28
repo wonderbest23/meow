@@ -59,7 +59,7 @@ const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, 
  */
 // 2026-12-22 — 접힌 동의 줄에 적는 동의마다의 짧은 이름(apply.consent.short.*)을 더했다(사장님: 한 번에 모두 동의 · 동의가 너무 많은 자리를 차지한다). 동의 줄 · 자세한 글은 그대로
 // 2026-12-28 — 글 끝의 '(필수)'를 떼어 글 앞의 표시(consent.required)로 옮겼다(사장님: 동의 디자인은 이걸 참고해 — 요즘IT 1174). 그래서 지문에 그 표시도 넣는다. 무엇에 동의하는지는 그대로
-const CONSENT_TEXT_LOCK: Record<string, string> = { "2026-12-09": "ab87b2586ac6e497bd91fdf4db6cc0b5b8494216416cc1ca7b3a7138df42ec52", "2026-12-22": "d7579c0bb880f948e3e9d51e818403adebd2ee7e412e67759ac04a8004a3ee66", "2026-12-28": "258354ae3a2f979b5032e778167accce67277f76136468ba280a9f863660e78a" };
+const CONSENT_TEXT_LOCK: Record<string, string> = { "2026-12-09": "ab87b2586ac6e497bd91fdf4db6cc0b5b8494216416cc1ca7b3a7138df42ec52", "2026-12-22": "d7579c0bb880f948e3e9d51e818403adebd2ee7e412e67759ac04a8004a3ee66", "2026-12-28": "345856c31b34be690f4594e519b601457be79dd643773cf534f3837bbe8961f5" };
 const consentTextPrint = () => createHash("sha256").update(Object.entries(CATALOGS).flatMap(([locale, catalog]) => Object.entries(catalog as Record<string, string>).filter(([key]) => /^apply\.(consent|to)\.|^consent\.required$/.test(key)).map(([key, value]) => `${locale}\t${key}\t${value}`)).sort().join("\n")).digest("hex");
 
 function world(options: { daily?: number; clock?: { now: Date } } = {}) {
@@ -240,8 +240,8 @@ async function main() {
       for (const [key, value] of Object.entries(catalog as Record<string, string>)) if (key.startsWith("apply.")) assert.doesNotMatch(value, /\b(fee|fees|commission|referral|discount|partner(ed)?|recommend(ed)?|best|top ?1|no\.? ?1)\b|手数料|紹介料|割引|提携|おすすめ|佣金|手续费|折扣|合作伙伴|推荐|hoa hồng|phí giới thiệu|giảm giá|đối tác|đề xuất/i, `${locale} ${key}: ${value}`);
     }
     for (const text of [APPLY_TOOL.description]) assert.doesNotMatch(text, /\bfee|commission|discount|partner|recommend/i);
-    // 세무사 갈래 안내 — 손님이 고르기 전에는 연락처를 세무사에게 넘기지 않는다 · 연결 요금 없음
-    assert.ok(koTexts.some((text) => text.includes("손님이 고르기 전에는 연락처를 세무사에게 넘기지 않아요")), "세무사 안내 한 줄");
+    // 세무사 갈래 안내 — 세무사를 선택하기 전에는 연락처를 세무사에게 넘기지 않는다 · 연결 요금 없음
+    assert.ok(koTexts.some((text) => text.includes("세무사를 선택하기 전에는 연락처를 세무사에게 넘기지 않아요")), "세무사 안내 한 줄");
     assert.ok(read("app/plan/talk/TalkApply.tsx").includes("apply.tax.guard"), "시트가 그 줄을 보인다");
   });
 

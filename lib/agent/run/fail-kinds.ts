@@ -200,7 +200,7 @@ const ROWS: Readonly<Record<FailKind, FailRow>> = {
   },
   // 안전 검사가 같은 일의 걸음을 상한만큼 막았다 — {subject} 자리에는 마지막으로 막은 까닭(guard.ts 의 한국어 한 줄). 예전 '안전 규칙에 막혀서 멈췄어요: …'
   safety_blocked: {
-    why: "안전 규칙이 걸음을 여러 번 막았어요",
+    why: "안전 규칙이 동작을 여러 번 막았어요",
     brain: "",
     reason: "안전 규칙에 여러 번 막혀서 멈췄어요({subject}).",
     ways: [OTHER_WAY, DIY], safety: true, retry: false, ends: true,
@@ -212,9 +212,9 @@ const ROWS: Readonly<Record<FailKind, FailRow>> = {
     ways: [FROM_START, DIY], safety: true, retry: false, ends: true,
   },
   too_many_steps: {
-    why: "걸음 수 상한에 닿았어요",
+    why: "단계 수 한도에 도달했어요",
     brain: "",
-    reason: "걸음이 너무 많아져서 멈췄어요.",
+    reason: "단계가 너무 많아져서 멈췄어요.",
     ways: [NARROWER, DIY], safety: false, retry: false, ends: true,
   },
   too_long: {
@@ -292,7 +292,7 @@ const ROWS: Readonly<Record<FailKind, FailRow>> = {
   ai_stuck: {
     why: "AI 가 같은 자리에서 맴돌았어요",
     brain: "",
-    reason: "AI 가 다음 걸음을 정하지 못해서 멈췄어요.",
+    reason: "AI 가 다음 단계를 정하지 못해서 멈췄어요.",
     ways: [OTHER_WAY, DIY], safety: false, retry: false, ends: true,
   },
 };

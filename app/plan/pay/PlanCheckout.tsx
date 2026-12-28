@@ -61,19 +61,19 @@ export default function PlanCheckout({ receiptByEmail = false, homepageWork = fa
   const closedProduct = !isDomain && !isDomainPurchase && !isMake && !isCare;
   const product = isDomainPurchase ? "domain-purchase" : isMake ? "homepage-make" : isCare ? "homepage-care" : "domain";
   /** 표 한 장 — 무엇이 들어 있고 언제 시작하는지(제공 시점). 카드 결제는 승인 즉시 열린다 */
-  const START: [string, string] = ["시작", "결제가 승인되면 바로"];
+  const START: [string, string] = ["이용 시작", "결제 즉시"];
   const COPY: Record<typeof product, { title: string; price: number; unit: string; rows: Array<[string, string]> }> = {
-    domain: { title: "내 도메인 연결", price: DOMAIN_PRODUCT_AMOUNT, unit: "1년", rows: [START, ["들어 있는 것", "호스팅 · 보안 인증서"], ["준비할 것", "이미 산 도메인"], ["연결", "홈페이지를 공개한 뒤"]] },
-    "domain-purchase": { title: "도메인 구매 · 연결", price: DOMAIN_PURCHASE_PRODUCT_AMOUNT, unit: "1년", rows: [["주소", purchaseDomain ?? ""], START, ["들어 있는 것", "첫해 등록 · 호스팅"], ["등록", /\.com$/.test(purchaseDomain ?? "") ? "보통 몇 분" : "영업일 1~2일"]] },
-    "homepage-make": { title: HOMEPAGE_MAKE_PRODUCT_NAME, price: HOMEPAGE_MAKE_PRODUCT_AMOUNT, unit: "한 번만", rows: [START, ["내 주소 1년", "공개한 뒤 내 이름으로 등록"], ["검색 등록", "네이버 · 구글"], ["고치기", `${HOMEPAGE_MAKE_FIX_COUNT}번`]] },
-    "homepage-care": { title: HOMEPAGE_CARE_PRODUCT_NAME, price: HOMEPAGE_CARE_PRODUCT_AMOUNT, unit: `${HOMEPAGE_CARE_DAYS}일`, rows: [[START[0], "바로 · 관리 중이면 이어서"], ["고치기", `${HOMEPAGE_CARE_FIX_COUNT}번`], ["자동 결제", "없음"]] },
+    domain: { title: "내 도메인 연결", price: DOMAIN_PRODUCT_AMOUNT, unit: "1년", rows: [START, ["제공 항목", "호스팅 · 보안 인증서"], ["준비 사항", "보유한 도메인"], ["도메인 연결", "홈페이지 공개 후"]] },
+    "domain-purchase": { title: "도메인 구매 · 연결", price: DOMAIN_PURCHASE_PRODUCT_AMOUNT, unit: "1년", rows: [["도메인", purchaseDomain ?? ""], START, ["제공 항목", "첫해 등록 · 호스팅"], ["도메인 등록", /\.com$/.test(purchaseDomain ?? "") ? "보통 몇 분" : "영업일 1~2일"]] },
+    "homepage-make": { title: HOMEPAGE_MAKE_PRODUCT_NAME, price: HOMEPAGE_MAKE_PRODUCT_AMOUNT, unit: "1회 결제", rows: [START, ["도메인", "1년 · 공개 후 등록"], ["검색 등록", "네이버 · 구글"], ["수정 횟수", `${HOMEPAGE_MAKE_FIX_COUNT}회`]] },
+    "homepage-care": { title: HOMEPAGE_CARE_PRODUCT_NAME, price: HOMEPAGE_CARE_PRODUCT_AMOUNT, unit: `${HOMEPAGE_CARE_DAYS}일`, rows: [[START[0], "결제 즉시 · 이용 중이면 연장"], ["수정 횟수", `${HOMEPAGE_CARE_FIX_COUNT}회`], ["자동 결제", "없음"]] },
   };
   /** 취소 · 환불 — 결제 전에 읽어야 하는 한도만 짧게. 전문은 그 줄의 ›(환불 기준) */
   const REFUND: Record<typeof product, string> = {
     domain: "연결을 완료하기 전이나 연결 완료 후 7일 이내에는 전액 환불하고, 그 뒤에는 남은 개월 수만큼 월할로 환불해요(수수료 없음).",
     "domain-purchase": `등록 전에는 전액, 등록 뒤에는 첫해 등록비 ${DOMAIN_PURCHASE_REGISTRATION_AMOUNT.toLocaleString("ko-KR")}원을 빼고 환불해요. 연결하고 7일이 지나면 남은 개월 수만큼만 환불해요.`,
-    "homepage-make": `공개 전에는 전액, 공개한 뒤에는 제작비를 빼고 주소 몫 ${HOMEPAGE_MAKE_ADDRESS_AMOUNT.toLocaleString("ko-KR")}원까지, 주소를 등록한 뒤에는 ${DOMAIN_PRODUCT_AMOUNT.toLocaleString("ko-KR")}원까지만 환불해요.`,
-    "homepage-care": `쓰지 않은 고치기만큼 환불해요. ${HOMEPAGE_CARE_DAYS}일이 지나면 환불하지 않아요.`,
+    "homepage-make": `공개 전에는 전액, 공개한 뒤에는 제작비를 빼고 도메인 비용 ${HOMEPAGE_MAKE_ADDRESS_AMOUNT.toLocaleString("ko-KR")}원까지, 도메인을 등록한 뒤에는 ${DOMAIN_PRODUCT_AMOUNT.toLocaleString("ko-KR")}원까지만 환불해요.`,
+    "homepage-care": `사용하지 않은 수정 횟수만큼 환불해요. ${HOMEPAGE_CARE_DAYS}일이 지나면 환불하지 않아요.`,
   };
   const copy = COPY[product];
   /* 머리줄 ← 와 같은 곳 — 도메인이면 그 사업의 홈페이지, 판매를 마친 상품이면 그 사업의 계획서 */
@@ -151,7 +151,7 @@ export default function PlanCheckout({ receiptByEmail = false, homepageWork = fa
 
   async function startPayment() {
     if (started.current || !agreed) return;
-    if (phoneInvalid || phoneMissing) { setPhase("error"); setMessage(isMake ? "연락받을 휴대폰을 010으로 시작하는 11자리로 적어 주세요." : "휴대폰 번호를 010으로 시작하는 11자리로 적어 주세요. 비워 둬도 결제할 수 있어요."); return; }
+    if (phoneInvalid || phoneMissing) { setPhase("error"); setMessage(isMake ? "휴대폰 번호를 010으로 시작하는 11자리로 입력해 주세요." : "휴대폰 번호를 010으로 시작하는 11자리로 입력해 주세요. 비워 둬도 결제할 수 있어요."); return; }
     if (registrantCheck && !registrantCheck.ok) { setPhase("error"); setMessage(registrantCheck.message); return; }
     started.current = true;
     setPhase("preparing");
@@ -254,8 +254,8 @@ export default function PlanCheckout({ receiptByEmail = false, homepageWork = fa
       <div className={styles.page}>
         <div className={styles.card}>
           <div className={styles.icon} aria-hidden="true"><AlertCircle size={30} strokeWidth={1.8} /></div>
-          <h1 className={styles.title}>살 주소를 먼저 골라 주세요</h1>
-          <p className={styles.desc}>홈페이지 화면 아래 ‘내 도메인 연결’에서 원하는 주소(.com·.kr·.co.kr)가 비어 있는지 확인한 뒤 결제할 수 있어요.</p>
+          <h1 className={styles.title}>도메인을 먼저 선택해 주세요</h1>
+          <p className={styles.desc}>홈페이지 화면 아래 ‘내 도메인 연결’에서 원하는 도메인(.com·.kr·.co.kr)을 검색한 뒤 결제할 수 있어요.</p>
           <AppButton href={laterHref} variant="primary" className={`${styles.primary} ${styles.nav}`}>홈페이지로 돌아가기<ChevronRight size={18} aria-hidden="true" /></AppButton>
         </div>
       </div>
@@ -286,17 +286,17 @@ export default function PlanCheckout({ receiptByEmail = false, homepageWork = fa
           <AppButton href={laterHref} variant="primary" className={`${styles.primary} ${styles.nav}`}>돌아가기<ChevronRight size={18} aria-hidden="true" /></AppButton>
         </> : <>
           <dl className={styles.rows}>{copy.rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
-          <section className={styles.fields} aria-label="적을 것">
+          <section className={styles.fields} aria-label="신청 정보">
             <div className={styles.phone}>
               <FieldLabel>
-                {isMake ? <span>연락받을 휴대폰</span> : <span>결제 안내 받을 휴대폰 <small>(선택)</small></span>}
+                {isMake ? <span>휴대폰 번호</span> : <span>휴대폰 번호 <small>(선택)</small></span>}
                 <TextField type="tel" inputMode="numeric" autoComplete="tel" placeholder="01012345678" maxLength={13} value={noticePhone} onChange={event => setNoticePhone(event.target.value)} aria-invalid={phoneInvalid} aria-describedby="notice-phone-help" />
               </FieldLabel>
-              {phoneInvalid ? <FieldError id="notice-phone-help">010으로 시작하는 11자리로 적어 주세요.</FieldError> : <FieldHelp id="notice-phone-help">{`${isMake ? "다 만들면 알려 드려요" : "결제 완료 문자 1회"}${receiptByEmail ? " · 영수증은 이메일로도 가요" : ""}`}</FieldHelp>}
+              {phoneInvalid ? <FieldError id="notice-phone-help">010으로 시작하는 11자리로 입력해 주세요.</FieldError> : <FieldHelp id="notice-phone-help">{`${isMake ? "제작이 완료되면 알려 드려요" : "결제 완료 문자 1회"}${receiptByEmail ? " · 영수증은 이메일로도 가요" : ""}`}</FieldHelp>}
             </div>
             {isMake ? <FieldLabel>
-              <span>바라는 점 <small>(선택)</small></span>
-              <TextArea rows={3} maxLength={HOMEPAGE_WISH_MAX} placeholder="예: 메뉴 사진을 크게, 전화 단추를 맨 위에" value={wish} onChange={event => setWish(event.target.value)} />
+              <span>요청사항 <small>(선택)</small></span>
+              <TextArea rows={3} maxLength={HOMEPAGE_WISH_MAX} placeholder="예: 메뉴 사진을 크게, 전화 버튼을 맨 위에" value={wish} onChange={event => setWish(event.target.value)} />
             </FieldLabel> : null}
             {isDomainPurchase ? <DomainRegistrantFields value={registrant} onChange={setRegistrant} /> : null}
           </section>

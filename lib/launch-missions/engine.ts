@@ -538,7 +538,7 @@ export function buildLaunchMissions(context: LaunchMissionContext): LaunchMissio
       stopGate: false,
       dependencies: ["landing-ready"],
       actions: [
-        "자동 생성된 10장 자료를 내려받습니다.",
+        "자동 생성된 10장 자료를 다운로드합니다.",
         "시장 숫자, 고객 인터뷰, 가격과 일정의 근거를 원문과 대조합니다.",
         "미확인 숫자는 가정 또는 확인 필요로 바꿉니다.",
         "고객용, 제휴용, 지원사업용 중 발표 목적을 표지에 적습니다.",

@@ -101,14 +101,14 @@ export default function DomainOrdersAdminPage() {
   /* 홈페이지 제작에 든 주소를 못 구했을 때 — 주소 칸을 비워 손님이 다른 주소를 고르게 한다(제작비는 그대로) */
   async function another(order: Order) {
     if (busy) return;
-    if (!await askConfirm({ title: "다른 주소를 받을까요?", message: `${order.domain} 을(를) 비우면 손님 홈페이지 화면에 주소 정하기가 다시 열려요. 손님에게 문자로 알려 주세요.\n\n고객 ${order.customerEmail ?? "-"}`, confirmLabel: "비우기", cancelLabel: "닫기" })) return;
+    if (!await askConfirm({ title: "다른 도메인을 요청할까요?", message: `${order.domain} 을(를) 취소하면 손님 홈페이지 화면에 도메인 신청이 다시 열려요. 손님에게 문자로 알려 주세요.\n\n고객 ${order.customerEmail ?? "-"}`, confirmLabel: "요청하기", cancelLabel: "닫기" })) return;
     setBusy(true); setError("");
     try {
       const response = await fetch("/api/admin/payments/domain-orders", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId: order.orderId, action: "another" }) });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error?.message ?? "비우지 못했어요");
+      if (!response.ok) throw new Error(data.error?.message ?? "요청하지 못했어요");
       setOrders(data.orders);
-    } catch (e) { setError(e instanceof Error ? e.message : "비우지 못했어요"); }
+    } catch (e) { setError(e instanceof Error ? e.message : "요청하지 못했어요"); }
     finally { setBusy(false); }
   }
 
@@ -146,7 +146,7 @@ export default function DomainOrdersAdminPage() {
             {/* 자동 등록이 도는 중(확인·등록 중)이면 손 단추를 숨긴다 — 같이 누르면 두 길이 겹친다. 단추는 좁은 칸에서 글자가 접히지 않게 */}
             <td data-label="처리">{order.status === "requested" && !(order.auto && (order.auto.state === "checking" || order.auto.state === "in_progress")) && <div className={styles.actions}>
               <button style={BUTTON} disabled={busy} onClick={() => void registered(order)}><CheckCircle2 size={16} /> 등록 완료</button>
-              {order.homepageMake ? <button style={BUTTON} disabled={busy} onClick={() => void another(order)}>다른 주소 받기</button>
+              {order.homepageMake ? <button style={BUTTON} disabled={busy} onClick={() => void another(order)}>다른 도메인 요청</button>
                 : <button style={BUTTON} className={styles.danger} disabled={busy} onClick={() => void refund(order)}>전액 환불</button>}
             </div>}</td>
           </tr>)}</tbody>

@@ -624,7 +624,7 @@ export function HomepageScreen() {
    */
   const reloadLatest = useCallback(async () => {
     if (!projectId || requestRef.current) return;
-    if (!await askConfirm({ title: "최신 내용을 불러올까요?", message: "이 화면에서 고치고 저장하지 못한 내용은 사라져요.", confirmLabel: "최신 내용 불러오기", cancelLabel: "계속 고치기" })) return;
+    if (!await askConfirm({ title: "최신 내용을 불러올까요?", message: "이 화면에서 고치고 저장하지 못한 내용은 사라져요.", confirmLabel: "최신 내용 불러오기", cancelLabel: "계속 수정하기" })) return;
     const epoch = planOwnerEpoch();
     try {
       const res = await fetchWithTimeout(`/api/projects/${encodeURIComponent(projectId)}/landing`, { cache: "no-store" });
@@ -656,7 +656,7 @@ export function HomepageScreen() {
     if (liveSlug && liveSlug !== draft.slug && !await askConfirm({
       title: "주소를 바꿀까요?",
       message: `주소를 바꾸면 예전 주소로는 열리지 않아요. 이미 손님에게 보낸 링크도 바뀌어요. (예전 /launch/${liveSlug} → 새 /launch/${draft.slug})`,
-      confirmLabel: "바꾸고 공개",
+      confirmLabel: "변경 후 공개",
       danger: true,
     })) return { ok: false, message: "", cancelled: true };
     /*
@@ -729,6 +729,11 @@ export function HomepageScreen() {
     }
   }, [projectId, draft, editable, tr]);
 
+  /* 맨 위 칸(홈페이지 제작)이 공개를 맡고 있으면 머리줄 [공개하기]를 빼고, 답을 받는 중이면 채우지 않는다 — 같은 일을 하는 단추 · 채운 단추는 한 화면에 하나(lib/look/tidy.json) */
+  const [workAsking, setWorkAsking] = useState<HomepageWorkAsk>(null);
+  /* 공개 단추를 맨 위 칸이 갖고 있거나(다 만든 뒤) 만드는 중이라 지금은 공개할 수 없다 */
+  const publishHeld = workAsking === "publish" || workAsking === "wait";
+
   /*
    * 공개 멈추기 — 손님 주소로 더는 열리지 않게. 초안·주소는 남아 '다시 공개'하면 같은 주소로 열린다.
    * 예전엔 한 번 공개하면 내릴 방법이 없었다.
@@ -737,7 +742,7 @@ export function HomepageScreen() {
     if (!projectId || !editable || requestRef.current || siteRef.current?.status !== "published") return;
     if (!await askConfirm({
       title: "공개를 멈출까요?",
-      message: "손님이 주소로 들어와도 홈페이지가 열리지 않아요. 고친 내용과 주소는 그대로 남고, 언제든 다시 공개할 수 있어요.",
+      message: `손님이 주소로 들어와도 홈페이지가 열리지 않아요. 고친 내용과 주소는 그대로 남고, ${workAsking === "wait" ? "제작이 끝난 뒤" : "언제든"} 다시 공개할 수 있어요.`,
       confirmLabel: "공개 멈추기",
       danger: true,
     })) return;
@@ -754,14 +759,14 @@ export function HomepageScreen() {
       if (!current()) return;
       if (!res.ok || !data.site) { if (res.status === 401) setSaveTrouble("login"); setMessage(res.status === 401 ? LANDING_LOGIN_MESSAGE : apiMessage(data, "공개를 멈추지 못했어요. 잠시 후 다시 시도해 주세요."), true); return; }
       siteRef.current = data.site; setSite(data.site);
-      setMessage("공개를 멈췄어요. 손님 주소로는 열리지 않아요. ‘다시 공개’를 누르면 같은 주소로 다시 열려요.");
+      setMessage("공개를 멈췄어요. 손님 주소로는 열리지 않아요.");
     } catch (error) {
       if (current()) setMessage(userErrorMessage(error, "연결을 확인하고 다시 시도해 주세요."), true);
     } finally {
       if (requestRef.current === controller) requestRef.current = null;
       if (current()) setAction("idle");
     }
-  }, [projectId, editable]);
+  }, [projectId, editable, workAsking]);
 
   const updateDraft = (next: LandingDraft) => {
     if (requestRef.current) { setMessage(aiFilling ? "AI가 내용을 채우는 중이에요. 끝난 뒤에 고쳐 주세요." : "저장·공개하는 중이에요. 끝난 뒤에 고쳐 주세요."); return; }
@@ -848,7 +853,7 @@ export function HomepageScreen() {
     if (title === opened || !nameWorthy(title, draft) || askedNames.current.has(title)) return;
     askedNames.current.add(title);
     setNameAsk(title);
-    void askConfirm({ title: "사업 이름도 바꿀까요?", message: `큰 제목을 ${withRo(`'${title}'`)} 고쳤어요. 사업 이름도 ${withRo(`'${title}'`)} 바꿀까요? 홈페이지 맨 위 이름, 개인정보 처리 주체, 손님 문의·문자 안내에 이 이름이 들어가요.`, cancelLabel: "그대로 두기", confirmLabel: "사업 이름 바꾸기" })
+    void askConfirm({ title: "사업 이름도 바꿀까요?", message: `큰 제목을 ${withRo(`'${title}'`)} 고쳤어요. 사업 이름도 ${withRo(`'${title}'`)} 바꿀까요? 홈페이지 맨 위 이름, 개인정보 처리 주체, 손님 문의·문자 안내에 이 이름이 들어가요.`, cancelLabel: "그대로 두기", confirmLabel: "사업 이름 변경" })
       .then(ok => { if (ok) renameFromTitle(title); else setNameAsk(null); });
   }, [builderOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   /* 편집기가 저장할 때마다 — 큰 제목이 처음 연 때와 달라졌으면 '묻지 못한 이름'으로 적어 둔다(닫기 전에 화면을 떠나도 남는다) */
@@ -972,17 +977,15 @@ export function HomepageScreen() {
   const publishedMenu = (className: string) => liveUpToDate && site?.status === "published" && publishedPath
     ? <PublishedMenu className={className} publicPath={publishedPath} disabled={busy} onUnpublish={() => void unpublishRef.current()} onCopied={() => setMessage("주소를 복사했어요.")}><Check size={15} aria-hidden /><span>공개됨</span></PublishedMenu>
     : null;
-  /* 맨 위 칸(홈페이지 제작)이 공개를 맡고 있으면 머리줄 [공개하기]를 빼고, 답을 받는 중이면 채우지 않는다 — 같은 일을 하는 단추 · 채운 단추는 한 화면에 하나(lib/look/tidy.json) */
-  const [workAsking, setWorkAsking] = useState<HomepageWorkAsk>(null);
   /* 휴대폰 머리도 같은 규칙 — 다만 공개할 수 있는데 공개 단추가 화면에 하나도 없으면 안 된다(주소를 정하기 전에 공개를 멈추면 다시 열 길이 없었다 — 2026-12-28 대조) */
-  useStudioPrimary({ hide: workAsking === "publish", quiet: workAsking === "answer", label: !editable || sample ? undefined : site?.status === "unpublished" ? "다시 공개" : hasUnpublishedEdits(site, draft ?? undefined) ? "새 버전 공개" : undefined });
+  useStudioPrimary({ hide: publishHeld, quiet: workAsking === "answer", label: !editable || sample ? undefined : site?.status === "unpublished" ? "다시 공개" : hasUnpublishedEdits(site, draft ?? undefined) ? "새 버전 공개" : undefined });
   /* 킷 홈페이지는 칸 안의 손님 주소 줄이 열기 · 복사 · 공개 멈추기를 맡는다 — 좁은 화면에 '공개됨' 메뉴를 또 두지 않는다 */
   const kitAddress = Boolean(editable && draft?.pageData?.brainwave);
   const publishTone = workAsking ? "secondary" as const : "primary" as const;
   const headerActions = kitEditing ? <div className={styles.headerActions}>
     <AppButton variant="secondary" size="small" type="button" aria-label="저장" disabled={busy} onClick={() => void save()}>{action === "saving" ? <Spinner /> : <Save size={15} />}<span>저장</span></AppButton>
     {/* 고친 게 없으면 손님 화면과 같다 — '새 버전 공개'를 늘 파랗게 켜 두면 눌러야 하는 줄 안다 */}
-    {kitAddress && liveUpToDate ? null : publishedMenu(styles.headerPrimary) ?? (workAsking === "publish" ? null : <AppButton type="button" variant={publishTone} size="small" className={styles.headerPrimary} disabled={busy} onClick={() => void publish()}>{action === "publishing" ? <Spinner /> : <Rocket size={15} />}<span>{site?.status === "published" ? "새 버전 공개" : site?.status === "unpublished" ? "다시 공개" : "공개하기"}</span></AppButton>)}
+    {kitAddress && liveUpToDate ? null : publishedMenu(styles.headerPrimary) ?? (publishHeld ? null : <AppButton type="button" variant={publishTone} size="small" className={styles.headerPrimary} disabled={busy} onClick={() => void publish()}>{action === "publishing" ? <Spinner /> : <Rocket size={15} />}<span>{site?.status === "published" ? "새 버전 공개" : site?.status === "unpublished" ? "다시 공개" : "공개하기"}</span></AppButton>)}
   </div> : undefined;
   /*
    * 작업실 안 — 저장·공개를 칸 위 도구 줄이 아니라 작업실 머리줄 오른쪽으로 올린다(시안: '홈페이지 공개하기'가 오른쪽 위 파란 단추).
@@ -1045,7 +1048,7 @@ export function HomepageScreen() {
       return <div className={paneHeader.group}>
         {/* lovable 구조 2단계 — 저장은 미리보기 판 아래 떠 있는 도구 알약으로(위 막대 자리가 좁다). 예전 머리줄이면 여기 그대로 */}
         {!nav?.toolbarTools && <AppButton type="button" variant="secondary" size="small" className={paneHeader.btn} aria-label={saveLabel} disabled={busy || !unsaved} data-done={!unsaved && action !== "saving" || undefined} onClick={() => void saveRef.current()}>{action === "saving" ? <Spinner /> : unsaved ? <Save size={15} /> : <Check size={15} />}<span className={paneHeader.label}>{saveLabel}</span></AppButton>}
-        {publishedMenu(paneHeader.btn) ?? (workAsking === "publish" ? null : <AppButton type="button" variant={publishTone} size="small" className={workAsking ? paneHeader.btn : `${paneHeader.btn} ${paneHeader.primary}`} disabled={busy} onClick={() => void publishRef.current()}>{action === "publishing" ? <Spinner /> : <Globe size={15} aria-hidden />}<span>{label}</span></AppButton>)}
+        {publishedMenu(paneHeader.btn) ?? (publishHeld ? null : <AppButton type="button" variant={publishTone} size="small" className={workAsking ? paneHeader.btn : `${paneHeader.btn} ${paneHeader.primary}`} disabled={busy} onClick={() => void publishRef.current()}>{action === "publishing" ? <Spinner /> : <Globe size={15} aria-hidden />}<span>{label}</span></AppButton>)}
       </div>;
     }
     if (!kitEditing) return null;
@@ -1054,9 +1057,9 @@ export function HomepageScreen() {
       {previewSwitch}
       <AppButton type="button" variant="secondary" size="small" className={paneHeader.btn} aria-label={saveLabel} disabled={busy || !unsaved} data-done={!unsaved && action !== "saving" || undefined} onClick={() => void saveRef.current()}>{action === "saving" ? <Spinner /> : unsaved ? <Save size={15} /> : <Check size={15} />}<span className={paneHeader.label}>{saveLabel}</span></AppButton>
       {/* 처음 공개는 '홈페이지 공개하기' — 무엇을 공개하는지 머리줄에서도 읽히게(좁은 화면은 '공개하기'만) */}
-      {publishedMenu(paneHeader.btn) ?? (workAsking === "publish" ? null : <AppButton type="button" variant={publishTone} size="small" className={workAsking ? paneHeader.btn : `${paneHeader.btn} ${paneHeader.primary}`} disabled={busy} onClick={() => void publishRef.current()}>{action === "publishing" ? <Spinner /> : <Rocket size={15} />}<span>{label === "공개하기" && <span className={paneHeader.longLabel}>홈페이지 </span>}{label}</span></AppButton>)}
+      {publishedMenu(paneHeader.btn) ?? (publishHeld ? null : <AppButton type="button" variant={publishTone} size="small" className={workAsking ? paneHeader.btn : `${paneHeader.btn} ${paneHeader.primary}`} disabled={busy} onClick={() => void publishRef.current()}>{action === "publishing" ? <Spinner /> : <Rocket size={15} />}<span>{label === "공개하기" && <span className={paneHeader.longLabel}>홈페이지 </span>}{label}</span></AppButton>)}
     </div>;
-  }, [studioHeader, studioPro, editable, kitEditing, liveUpToDate, siteStatus, publishedPath, previewView, busy, action, unsaved, saveLabel, workAsking]); // eslint-disable-line react-hooks/exhaustive-deps -- previewSwitch 는 previewView 로, publishedMenu 는 liveUpToDate·publishedPath·busy 로만 바뀐다
+  }, [studioHeader, studioPro, editable, kitEditing, liveUpToDate, siteStatus, publishedPath, previewView, busy, action, unsaved, saveLabel, workAsking, publishHeld]); // eslint-disable-line react-hooks/exhaustive-deps -- previewSwitch 는 previewView 로, publishedMenu 는 liveUpToDate·publishedPath·busy 로만 바뀐다
   useStudioHeaderActions(studioActions);
   /*
    * 휴대폰 아래 막대의 파란 '공개하기'(lovable 구조 2단계) — 위 머리줄 [공개하기]와 같다: 결제 전·예시면 결제 안내, 고친 게 없으면 알림, 아니면 공개.
@@ -1121,7 +1124,7 @@ export function HomepageScreen() {
    */
   const floatTools = studioPro && !!nav?.toolbarTools;
   const floatingTools = floatTools ? <div className={styles.floatTools} role="toolbar" aria-label="홈페이지 도구">
-    {editable && <button type="button" className={styles.floatTool} disabled={busy} onClick={() => setBuilderOpen(true)} title="글과 사진 직접 고치기"><Pencil size={15} aria-hidden /><span>직접 고치기</span></button>}
+    {editable && <button type="button" className={styles.floatTool} disabled={busy} onClick={() => setBuilderOpen(true)} title="글과 사진 직접 수정"><Pencil size={15} aria-hidden /><span>직접 수정</span></button>}
     {editable && <button type="button" className={styles.floatTool} aria-label={saveLabel} title={saveLabel} disabled={busy || !unsaved} data-done={!unsaved && action !== "saving" || undefined} onClick={() => void saveRef.current()}>{action === "saving" ? <Spinner /> : unsaved ? <Save size={15} aria-hidden /> : <Check size={15} aria-hidden />}<span>{saveLabel}</span></button>}
     <button type="button" className={styles.floatTool} data-icon-only="" onClick={scrollPreviewTop} aria-label="첫 화면 맨 위부터 보기" title="첫 화면 맨 위부터 보기"><ArrowUpToLine size={15} aria-hidden /></button>
     {editable && !inApp && <button type="button" className={styles.floatTool} data-icon-only="" onClick={openDomain} aria-label={site?.customDomain ? `내 주소 ${site.customDomain}` : "내 주소 연결"} title={site?.customDomain ? site.customDomain : "내 주소 연결"}><Link2 size={15} aria-hidden /></button>}
@@ -1138,10 +1141,10 @@ export function HomepageScreen() {
       예시 사업은 왼쪽 대화 칸의 '대화로 내 사업 시작하기'로 내 사업을 시작한다. 주소·상태는 그대로
     */}
     {/* 결제 전에는 고치는 단추가 아예 없어 왜 못 고치는지 몰랐다(손님 여정 2026-11-30 장면 41) — 자물쇠 '직접 고치기' 하나를 두고, 누르면 결제 안내가 까닭을 말한다 */}
-    {!editable && !sample && <button type="button" className={styles.stripBtn} title="로그인하면 글과 사진을 고칠 수 있어요" onClick={() => void payPromptRef.current("edit")}><Lock size={14} aria-hidden />직접 고치기</button>}
+    {!editable && !sample && <button type="button" className={styles.stripBtn} title="로그인하면 글과 사진을 고칠 수 있어요" onClick={() => void payPromptRef.current("edit")}><Lock size={14} aria-hidden />직접 수정</button>}
     {editable && !floatTools && <>
       {!inApp && <button type="button" className={`${styles.stripBtn} ${styles.stripSoft}`} onClick={openDomain}><Link2 size={14} aria-hidden />{site?.customDomain ? site.customDomain : "내 주소 연결"}</button>}
-      <button type="button" className={styles.stripBtn} disabled={busy} onClick={() => setBuilderOpen(true)}><Pencil size={14} aria-hidden />직접 고치기</button>
+      <button type="button" className={styles.stripBtn} disabled={busy} onClick={() => setBuilderOpen(true)}><Pencil size={14} aria-hidden />직접 수정</button>
     </>}
     {livePublished && publicPath && <a className={styles.stripIcon} href={publicPath} target="_blank" rel="noreferrer" aria-label="공개한 홈페이지 새 창으로 열기" title="새 창으로 보기"><ExternalLink size={15} aria-hidden /></a>}
   </div> : null;
@@ -1282,7 +1285,7 @@ export function HomepageScreen() {
       },
       async undo(proposalId) {
         const edit = edits.get(proposalId);
-        if (!edit || edit.status !== "applied" || !edit.snapshot || !edit.appliedValues) throw new Error("되돌릴 수 있는 바꾸기가 없어요.");
+        if (!edit || edit.status !== "applied" || !edit.snapshot || !edit.appliedValues) throw new Error("되돌릴 수 있는 변경이 없어요.");
         const { bw, projectId: target } = usable(true);
         if (target !== edit.projectId || bw.page !== edit.page) throw new Error("바꾼 뒤 홈페이지 디자인이 바뀌어 되돌릴 수 없어요. 홈페이지 화면의 편집기에서 직접 고쳐 주세요.");
         const result = undoAiEditPatch(bw.texts, edit.snapshot, edit.appliedValues);
@@ -1414,7 +1417,7 @@ export function HomepageScreen() {
             할 것이 뭔지 흐려진다.
           */}
           {/* 작업실 휴대폰 — 고칠 수 없는 상태면 까닭을 한 줄로 말하고, 누르면 로그인 안내(손님 여정 2026-11-30 장면 40·41) */}
-          {embedded && !sample && <p className={styles.lockNote}><Lock size={14} aria-hidden="true" /><span>글·사진 고치기와 공개는 로그인하면 열려요(무료)</span><button type="button" onClick={() => void payPromptRef.current("edit")}>로그인 안내</button></p>}
+          {embedded && !sample && <p className={styles.lockNote}><Lock size={14} aria-hidden="true" /><span>글·사진 수정과 공개는 로그인하면 열려요(무료)</span><button type="button" onClick={() => void payPromptRef.current("edit")}>로그인 안내</button></p>}
           <div className={styles.preview} aria-label="홈페이지 미리보기">
             <button type="button" className={styles.fsFloat} onClick={() => setFullscreen(true)} title="홈페이지만 화면 가득 보기">
               <Maximize2 size={14} /> 전체 화면
@@ -1448,7 +1451,7 @@ export function HomepageScreen() {
             onDirtyChange: setBuilderDirty,
           }}
           /* 맨 위 칸이 공개를 맡는 동안(제작을 맡긴 뒤)에는 편집기도 공개 단추를 두지 않는다 — 환불이 끝나는 공개는 그 칸에서만 */
-          onPublish={workAsking === "publish" ? undefined : async () => {
+          onPublish={publishHeld ? undefined : async () => {
             const result = await publish();
             if (!result.ok && result.cancelled) return { cancelled: true as const };
             return result.ok ? { url: `${window.location.origin}/launch/${result.site.publishedSlug ?? result.site.slug}` } : { error: result.message };
@@ -1487,7 +1490,7 @@ export function HomepageScreen() {
       {phase === "ready" && pendingName && !saveTrouble && (
         <div className={styles.aiFillNotice} role="status" data-name-ask>
           <span>큰 제목을 {withRo(`'${pendingName}'`)} 고쳤어요. 사업 이름도 바꿀까요?</span>
-          <AppButton variant="secondary" size="small" type="button" disabled={busy} onClick={() => renameFromTitle(pendingName)}>사업 이름 바꾸기</AppButton>
+          <AppButton variant="secondary" size="small" type="button" disabled={busy} onClick={() => renameFromTitle(pendingName)}>사업 이름 변경</AppButton>
           <AppButton variant="text" size="small" type="button" onClick={() => setNameAsk(null)}>그대로 두기</AppButton>
         </div>
       )}
@@ -1498,7 +1501,7 @@ export function HomepageScreen() {
           <span>{saveTrouble === "login" ? LANDING_LOGIN_MESSAGE : "다른 화면에서 먼저 저장된 내용이 있어요. 최신 내용을 불러오거나, 지금 고친 내용으로 계속 고칠 수 있어요."}</span>
           {saveTrouble === "login"
             ? <AppButton variant="primary" size="small" className={styles.troubleLink} href={blockedHref("login")}>다시 로그인하기</AppButton>
-            : <><AppButton variant="secondary" size="small" type="button" disabled={busy} onClick={() => void reloadLatest()}>최신 내용 불러오기</AppButton><AppButton variant="text" size="small" type="button" onClick={() => setSaveTrouble(null)}>계속 고치기</AppButton></>}
+            : <><AppButton variant="secondary" size="small" type="button" disabled={busy} onClick={() => void reloadLatest()}>최신 내용 불러오기</AppButton><AppButton variant="text" size="small" type="button" onClick={() => setSaveTrouble(null)}>계속 수정하기</AppButton></>}
         </div>
       )}
 
@@ -1599,7 +1602,7 @@ export function HomepageScreen() {
           previewView={studioHeader ? previewView : undefined}
           studio={studioPro}
           onAsking={setWorkAsking}
-          headShares={Boolean(nav?.toolbarTools) && workAsking !== "publish" && !hasUnpublishedEdits(site, draft ?? undefined)}
+          headShares={Boolean(nav?.toolbarTools) && !publishHeld && !hasUnpublishedEdits(site, draft ?? undefined)}
           pick={pick}
           aiFill={projectId && site && !sample ? {
             running: aiFilling,

@@ -12,10 +12,10 @@ export const WORK_MAP_TEXT = {
   entryButton: "일 지도",
   connectTitle: "드라이브 · 메일을 한 번 훑어요",
   connectRows: [
-    { label: "읽는 것", value: "최근 90일 파일 이름 · 종류 · 날짜, 메일 제목 · 주고받은 곳" },
-    { label: "AI가 읽는 것", value: "묶음마다 대표 자료 2개의 앞부분(주소 · 전화는 가린 뒤)" },
-    { label: "남는 것", value: "일 이름 · 횟수 · 주기만, 이 기기에" },
-    { label: "받지 않는 권한", value: "쓰기 · 보내기 · 지우기" },
+    { label: "수집 항목", value: "최근 90일 파일 이름 · 종류 · 날짜, 메일 제목 · 상대" },
+    { label: "AI 분석 항목", value: "묶음마다 대표 자료 2개의 앞부분(주소 · 전화는 가린 뒤)" },
+    { label: "저장 항목", value: "일 이름 · 횟수 · 주기만, 이 기기에" },
+    { label: "요청하지 않는 권한", value: "쓰기 · 보내기 · 삭제" },
   ],
   connectNote: "훑고 나면 구글 접근 권한을 바로 돌려줘요.",
   google: "구글 연결",
@@ -39,7 +39,7 @@ export const WORK_MAP_TEXT = {
   /** 빈 상태 = 제목 + 사실 줄(훑은 수) — 설명 줄('이 계정에는 되풀이 자료가 적어요. 아래를 더 연결하면 채워져요.')은 제목 · 아래 '더 채우려면'이 말한다(scripts/rule-card-text-plain.test.ts 16) */
   emptyTitle: "되풀이 일이 아직 적게 보여요",
   rescan: "다시 훑기",
-  clear: "지우기",
+  clear: "삭제",
   cleared: "이 기기에서 지웠어요.",
   failed: "훑지 못했어요. 잠시 뒤 다시 해 주세요.",
 } as const;

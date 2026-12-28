@@ -27,9 +27,9 @@ export default function AdminNav({ title, subtitle, unsaved = false }: { title: 
 
   const confirmLeave = async () => !unsaved || askConfirm({
     title: "저장하지 않고 나갈까요?",
-    message: "고친 내용이 아직 저장되지 않았어요. 나가면 고친 내용이 사라져요.",
+    message: "수정한 내용이 아직 저장되지 않았어요. 나가면 수정한 내용이 사라져요.",
     confirmLabel: "저장 안 하고 나가기",
-    cancelLabel: "계속 고치기",
+    cancelLabel: "계속 수정하기",
     danger: true,
   });
 

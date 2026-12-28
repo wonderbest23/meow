@@ -128,7 +128,7 @@ assert.equal(seoulToday(new Date("2026-11-30T16:00:00Z")), "2026-12-01", "서울
   assert.match(text, /^\[test\.registration\.how\] TEST 사업자등록은/);
   assert.match(text, /신청·문의: TEST 홈택스 또는 세무서/);
   assert.match(text, /출처: TEST 사업자등록 안내 https:\/\/www\.nts\.go\.kr\/test-registration/);
-  assert.match(text, /확인한 날: 2026-11-30$/);
+  assert.match(text, /확인일: 2026-11-30$/);
 }
 
 // 9) 순수 함수 — AI · 서버 · DB 를 부르지 않는다

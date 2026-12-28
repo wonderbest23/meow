@@ -6,9 +6,9 @@ import { PLAN_EDIT_MAX_LENGTH, planChapterComposeRequest, planChapterEditLabel, 
 
 /* 장 이름표 — "{장 이름} 고치기", 제목 안 겹친 빈칸은 하나로 */
 {
-  assert.equal(planChapterEditLabel("2장 고객과  시장"), "2장 고객과 시장 고치기");
+  assert.equal(planChapterEditLabel("2장 고객과  시장"), "2장 고객과 시장 수정");
   const request = planChapterComposeRequest("3장 목표", ["", "goals/corporate", "goals/next"]);
-  assert.deepEqual(request, { target: "plan-section", label: "3장 목표 고치기", sectionId: "goals/corporate" }, "첫 항목 열쇠가 sectionId");
+  assert.deepEqual(request, { target: "plan-section", label: "3장 목표 수정", sectionId: "goals/corporate" }, "첫 항목 열쇠가 sectionId");
   assert.equal("sectionId" in planChapterComposeRequest("1장 사업 개요", []), false, "항목이 없으면 sectionId 를 빼고 보낸다");
 }
 
@@ -19,6 +19,8 @@ import { PLAN_EDIT_MAX_LENGTH, planChapterComposeRequest, planChapterEditLabel, 
   assert.equal(classifyEditRequest(planSectionEditMessage(label, "주 고객을 1인 가구로 바꿔줘")), "in_scope");
   // 빈 말은 빈 말 그대로 — 장 이름만으로 AI 를 부르지 않는다(서버가 정해진 '바꿀 내용을 적어 주세요'로 끝낸다)
   assert.equal(planSectionEditMessage(label, "   "), "");
+  // 이름을 바꾸기 전(2026-12-28)에 저장된 '… 고치기'도 같은 장으로 읽는다
+  assert.equal(planSectionEditMessage("2장 고객과 시장 고치기", "주 고객을 1인 가구로 바꿔줘"), planSectionEditMessage(label, "주 고객을 1인 가구로 바꿔줘"));
   // '2장'의 숫자 때문에 말투 요청이 AI 로 넘어가면 안 된다 — 붙이지 않고 보내 그대로 '말투는 바꾸지 않아요'
   assert.equal(classifyEditRequest("말투를 부드럽게 바꿔줘"), "style");
   assert.equal(planSectionEditMessage(label, "말투를 부드럽게 바꿔줘"), "말투를 부드럽게 바꿔줘");
@@ -41,9 +43,9 @@ import { PLAN_EDIT_MAX_LENGTH, planChapterComposeRequest, planChapterEditLabel, 
   const workspace = readFileSync(new URL("../app/plan/document/DocumentWorkspace.tsx", import.meta.url), "utf8");
   assert.match(workspace, /planChapterComposeRequest\(/, "장 머리 단추가 같은 요청 모양을 쓴다");
   assert.match(workspace, /nav\?\.composeInChat/, "작업실 밖(composeInChat 없음)에서는 단추가 없다");
-  assert.match(workspace, />대화로 고치기</, "고치기 단추 이름은 '대화로 고치기' · '직접 고치기' 둘뿐");
-  assert.doesNotMatch(workspace, /문장에서 바로 고치기|채팅으로 수정하기|이 장을 대화로 고치기/);
-  assert.match(workspace, /직접 고치기/);
+  assert.match(workspace, />대화로 수정</, "고치기 단추 이름은 '대화로 고치기' · '직접 고치기' 둘뿐");
+  assert.doesNotMatch(workspace, /문장에서 바로 고치기|채팅으로 수정하기|이 장을 대화로 수정/);
+  assert.match(workspace, /직접 수정/);
   assert.doesNotMatch(workspace, /chapterChatEdit/, "휴대폰 도구 줄의 '대화로 고치기'는 뺐다 — 장 머리에만(2026-11-02)");
   assert.doesNotMatch(workspace, /registerEditHandler\(\s*["']plan-section/, "plan-section 처리기는 등록하지 않는다(대화 칸의 기존 채팅 수정을 쓴다)");
   const css = readFileSync(new URL("../app/plan/document/DocumentWorkspace.module.css", import.meta.url), "utf8");
@@ -60,7 +62,7 @@ import { PLAN_EDIT_MAX_LENGTH, planChapterComposeRequest, planChapterEditLabel, 
   assert.match(workspace, /className=\{styles\.pager\} aria-label="문서 장 이동"/, "글 아래 장 넘기기");
   assert.match(workspace, /\{!continuous && !studioPc && <nav className=\{styles\.paging\}/, "예전 이전 장·다음 장 줄은 새 화면에서 뺀다");
   assert.match(workspace, /const directInChapter = directEditable && !studioHeader;/, "작업실의 '직접 고치기'는 장 머리가 아니라 메뉴에 하나만(PC 얇은 줄 · 휴대폰 페이지 알약)");
-  assert.match(readFileSync(new URL("../app/plan/studio/Studio.tsx", import.meta.url), "utf8"), /key: "edit", label: "직접 고치기", icon: <PenLine \/>, disabled: !planTools/, "휴대폰 페이지 알약 메뉴에 '직접 고치기'");
+  assert.match(readFileSync(new URL("../app/plan/studio/Studio.tsx", import.meta.url), "utf8"), /key: "edit", label: "직접 수정", icon: <PenLine \/>, disabled: !planTools/, "휴대폰 페이지 알약 메뉴에 '직접 고치기'");
   assert.match(workspace, /previewFactChanges\(/, "대화 수정 제안을 본문에 미리 겹쳐 보인다");
   assert.match(workspace, /const previewOn = EDIT_CHAT && studioPc && factEditable && ready && !props\.writing;/, "미리보기 읽기는 새 화면에서만");
   assert.match(css, /\.pager \{ display:flex;/, "장 넘기기는 떠 있지 않고 글 아래 제자리 — 떠서 본문 글자를 가렸다(2026-11-30)");
@@ -95,7 +97,7 @@ import { PLAN_EDIT_MAX_LENGTH, planChapterComposeRequest, planChapterEditLabel, 
     assert.deepEqual(splitSectionEditMessage(message), { tag: label, body: "가격을 올려 줘" }, label);
   }
   assert.deepEqual(splitSectionEditMessage("[메모] 가격"), { tag: null, body: "[메모] 가격" });
-  const sent = planSectionEditMessage("2장 고객과 시장 고치기", "주 고객을 1인 가구로 바꿔줘");
+  const sent = planSectionEditMessage("2장 고객과 시장 수정", "주 고객을 1인 가구로 바꿔줘");
   assert.deepEqual(splitSectionEditMessage(sent), { tag: "2장 고객과 시장", body: "주 고객을 1인 가구로 바꿔줘" });
 }
 

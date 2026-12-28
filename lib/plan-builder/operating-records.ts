@@ -19,8 +19,8 @@ const note = (label: string, max: number) => z.string({ error: `${label}을 다�
 const periodShape = {
   start: z.string({ error: "시작일을 골라 주세요" }).date("시작일을 다시 골라 주세요"), end: z.string({ error: "종료일을 골라 주세요" }).date("종료일을 다시 골라 주세요"),
   metrics: z.object({ inquiries: count, orders: count, revenue: money, expenses: money }).strict(),
-  feedback: note("고객 반응", 3000), keep: note("유지할 점", 1500),
-  change: note("바꿀 점", 1500), nextAction: note("다음 개선 행동", 1500),
+  feedback: note("고객 반응", 3000), keep: note("유지 사항", 1500),
+  change: note("개선 사항", 1500), nextAction: note("다음 개선 행동", 1500),
   successCriterion: note("확인 기준", 1000),
 };
 /** 입력 확인 실패를 사람용 안내와 칸 이름으로 — 한국어가 아닌 원문(zod 기본 문구)은 내보내지 않는다 */
@@ -160,12 +160,12 @@ export function reportMarkdown(report: OperatingReport) {
     `보관 시각: ${report.createdAt}`, report.source === "ai-assisted" ? "사용자 입력, AI 가설, 사용자가 선택한 행동을 구분한 리포트입니다. 실적이나 원인 관계가 검증된 결과가 아닙니다." : "사용자 입력과 기간 비교를 보관한 기록입니다. AI 분석이나 실적 검증 결과가 아닙니다.",
     baseline && periodDays(period) !== periodDays(baseline) ? "주의: 기간 길이가 달라 단순 합계의 증감을 성과 개선으로 판단할 수 없습니다." : "",
     "## 기간 비교", ...comparePeriods(period, baseline).map(row => `- ${row.label}: ${metricValue(row.current, row.unit)} / 이전 ${metricValue(row.previous, row.unit)} / 차이 ${row.delta === null ? "비교 불가" : `${row.delta > 0 ? "+" : ""}${metricValue(row.delta, row.unit)}`}`),
-    "## 고객 반응", period.feedback || "미입력", "## 유지할 점", period.keep || "미입력", "## 바꿀 점", period.change || "미입력",
+    "## 고객 반응", period.feedback || "미입력", "## 유지 사항", period.keep || "미입력", "## 개선 사항", period.change || "미입력",
     report.source === "ai-assisted" ? "## 입력 당시 개선 행동" : "## 다음 개선 행동", period.nextAction, "## 입력 당시 확인 기준", period.successCriterion,
     ...(report.analysis?.result ? [
       "## AI 분석", report.analysis.consent.target.provider === "mock" ? "로컬 모의 AI 결과: 실제 AI의 품질 검증이 아닙니다." : `${report.analysis.consent.target.provider} / ${report.analysis.consent.target.model}`,
       `분석 기준: ${report.analysis.consent.version}`, report.analysis.result.summary,
-      "### 원인 가설", ...report.analysis.result.hypotheses.map(h => `${h.title}\n${h.explanation}\n불확실한 점: ${h.uncertainty}\n연결한 입력: ${h.evidenceIds.join(", ")}`),
+      "### 원인 가설", ...report.analysis.result.hypotheses.map(h => `${h.title}\n${h.explanation}\n확인 필요: ${h.uncertainty}\n연결한 입력: ${h.evidenceIds.join(", ")}`),
       "### 분석에 사용한 입력", ...report.analysis.input.evidence.map(e => `- ${e.id} / ${e.basis === "user" ? "사용자 입력" : "계산"} / ${e.label}: ${e.value}`),
       "### AI가 제안한 행동", ...report.analysis.result.actions.map((a, i) => `${i + 1}. ${a.title}\n${a.action}\n확인 기준: ${a.successCriterion}`),
       "### 한계", ...report.analysis.result.limitations,
@@ -183,5 +183,5 @@ export function recordSummary(periods: OperatingPeriod[]): string {
   if (!period) return "";
   const parts = comparePeriods(period, previousPeriod(periods, period)).filter(row => (row.key === "revenue" || row.key === "inquiries") && row.current !== null)
     .map(row => `${row.label} ${metricValue(row.current, row.unit)}${row.percent !== null ? `(이전 기간보다 ${row.percent > 0 ? "+" : ""}${row.percent.toFixed(1)}%)` : ""}`);
-  return [parts.join(", "), period.change ? `바꿀 점: ${period.change}` : ""].filter(Boolean).join(" · ");
+  return [parts.join(", "), period.change ? `개선 사항: ${period.change}` : ""].filter(Boolean).join(" · ");
 }

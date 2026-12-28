@@ -28,8 +28,8 @@ export interface EraseRow {
 }
 
 export const ERASE_ROWS: readonly EraseRow[] = [
-  { kind: "talk", id: "erase-talk", label: "대화 기록 지우기", title: "대화 기록을 모두 지울까요?", body: "모든 사업의 대화가 이 기기와 서버에서 지워져요. 되돌릴 수 없어요.", yes: "지우기", url: "/api/talk/history?all=1", done: "대화 기록을 지웠어요", local: "talk" },
-  { kind: "offers", id: "erase-offers", label: "지난 제안 지우기", title: "지난 제안을 지울까요?", body: "오늘 전에 받은 제안이 모두 지워져요. 되돌릴 수 없어요.", yes: "지우기", url: "/api/talk/offers", done: "지난 제안을 지웠어요", local: null },
+  { kind: "talk", id: "erase-talk", label: "대화 기록 삭제", title: "대화 기록을 모두 지울까요?", body: "모든 사업의 대화가 이 기기와 서버에서 지워져요. 되돌릴 수 없어요.", yes: "삭제", url: "/api/talk/history?all=1", done: "대화 기록을 지웠어요", local: "talk" },
+  { kind: "offers", id: "erase-offers", label: "지난 제안 삭제", title: "지난 제안을 지울까요?", body: "오늘 전에 받은 제안이 모두 지워져요. 되돌릴 수 없어요.", yes: "삭제", url: "/api/talk/offers", done: "지난 제안을 지웠어요", local: null },
 ];
 
 /** 줄을 보일지 — 운영자이거나 스위치가 켜져 있고, 그 기능이 켜져 있을 때만. 지난 제안은 제안 API 의 문(운영자만)과 같다 */

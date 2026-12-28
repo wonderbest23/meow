@@ -633,7 +633,7 @@ export function applyIntakeStructure(plan: ServerPlan, coach: CoachState, intake
   if (!entries.length) throw new IntakeError("structure_required", "바꿀 사업 구조 항목을 골라 주세요");
   const before = effectiveStructure(intake).values;
   intake.structure = { ...(intake.structure ?? {}), ...Object.fromEntries(entries) };
-  const axisLabel: Record<StructureAxis, string> = { payer: "고객·지불자", offering: "제공하는 것", delivery: "전달 방식", revenue: "수익 방식", sides: "시장 구조", license: "인허가" };
+  const axisLabel: Record<StructureAxis, string> = { payer: "고객·지불자", offering: "제공 상품", delivery: "전달 방식", revenue: "수익 방식", sides: "시장 구조", license: "인허가" };
   const changes = entries.map(([axis, value]) => `${axisLabel[axis]}: ${(STRUCTURE_LABELS[axis] as Record<string, string>)[before[axis] ?? "one"]} → ${(STRUCTURE_LABELS[axis] as Record<string, string>)[value]}`);
   coach.messages.push({ id: command.requestId, role: "user", text: `사업 구조 수정: ${changes.join(", ")}`, at });
   // 수익 방식이 바뀌면 구조 팩 구성도 바뀌므로 문서 원천의 상세 답을 다시 맞춘다.
@@ -751,7 +751,7 @@ function validatedAnswer(question: IntakeQuestion, value: IntakeValue | undefine
       const time = Date.parse(`${date}T00:00:00Z`);
       return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === date;
     });
-    if (!valid || dates[0] > dates[1]) throw new IntakeError("invalid_period", "기간은 위 단추(지난달 · 최근 3개월 등)에서 고르거나 2026-01-01 / 2026-03-31처럼 적어 주세요");
+    if (!valid || dates[0] > dates[1]) throw new IntakeError("invalid_period", "기간은 위 버튼(지난달 · 최근 3개월 등)에서 고르거나 2026-01-01 / 2026-03-31처럼 적어 주세요");
     return `${dates[0]} / ${dates[1]}`;
   }
   const allowed = (item: unknown) => question.options?.some(option => option.value === item)

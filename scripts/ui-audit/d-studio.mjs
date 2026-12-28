@@ -44,7 +44,7 @@ await run("chat-last", async () => {
 await run("chat-design", async () => {
   const p = await go(DESIGNED[0], `/plan/studio?planId=${DESIGNED[1]}`, 5000);
   await sweep(p, { screen: "chat-design", width: W, maxSteps: 12 });
-  const c = await clickText(p, /직접 적기/); await sleep(1500); console.log("name edit", c);
+  const c = await clickText(p, /직접 입력/); await sleep(1500); console.log("name edit", c);
   if (c) { await sweep(p, { screen: "chat-name", width: W, maxSteps: 4 }); const sel = "#studio-panel-chat input[type=text], #studio-panel-chat input:not([type]), main input[type=text]"; if (await p.$(sel)) await withKeyboard(p, sel, () => sweep(p, { screen: "chat-name-kb", width: W, maxSteps: 1, bottom: false })); }
   await p.close();
 });
@@ -86,13 +86,13 @@ await run("plan", async () => {
   await p.close();
   // 직접 고치기
   const q = await go(FULL, `/plan/studio?planId=${FULLPLAN}&tab=plan`, 5000); await tab(q, /계획서/); await sleep(2500);
-  const e = await q.evaluate(() => { const b = [...document.querySelectorAll("#studio-panel-plan button, #studio-panel-plan a")].find(b => /직접 고치기|직접 수정/.test((b.innerText || "") + (b.getAttribute("aria-label") || "")) && b.getBoundingClientRect().width > 0); b?.click(); return b ? (b.innerText || b.getAttribute("aria-label")).trim() : null; });
+  const e = await q.evaluate(() => { const b = [...document.querySelectorAll("#studio-panel-plan button, #studio-panel-plan a")].find(b => /직접 수정/.test((b.innerText || "") + (b.getAttribute("aria-label") || "")) && b.getBoundingClientRect().width > 0); b?.click(); return b ? (b.innerText || b.getAttribute("aria-label")).trim() : null; });
   await sleep(2500); console.log("direct edit", e);
   if (e) { await sweep(q, { screen: "plan-edit", width: W, maxSteps: 6 }); const sel = "#studio-panel-plan textarea, #studio-panel-plan [contenteditable=true]"; if (await q.$(sel)) await withKeyboard(q, sel, () => sweep(q, { screen: "plan-edit-kb", width: W, maxSteps: 1, bottom: false })); }
   await q.close();
   // 대화로 고치기
   const r = await go(FULL, `/plan/studio?planId=${FULLPLAN}&tab=plan`, 5000); await tab(r, /계획서/); await sleep(2500);
-  const c = await r.evaluate(() => { const b = [...document.querySelectorAll("#studio-panel-plan button")].find(b => /대화로 고치기/.test((b.innerText || "") + (b.getAttribute("aria-label") || "")) && b.getBoundingClientRect().width > 0); b?.click(); return !!b; });
+  const c = await r.evaluate(() => { const b = [...document.querySelectorAll("#studio-panel-plan button")].find(b => /대화로 수정/.test((b.innerText || "") + (b.getAttribute("aria-label") || "")) && b.getBoundingClientRect().width > 0); b?.click(); return !!b; });
   await sleep(2000); console.log("chatfix", c);
   if (c) { await sweep(r, { screen: "plan-chatfix", width: W, maxSteps: 3 }); await withKeyboard(r, "textarea", () => sweep(r, { screen: "plan-chatfix-kb", width: W, maxSteps: 1, bottom: false })); }
   await r.close();

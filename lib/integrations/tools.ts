@@ -195,7 +195,7 @@ export const REQUEST_SIGNATURE_TOOL: TalkTool = {
     const rows = [
       { name: "문서", value: doc.title },
       { name: "서명할 사람", value: name },
-      { name: "받을 곳", value: signer.via === "kakao" ? `카카오톡 ${showNumber(signer.contact)}` : `메일 ${signer.contact}` },
+      { name: "수신처", value: signer.via === "kakao" ? `카카오톡 ${showNumber(signer.contact)}` : `메일 ${signer.contact}` },
       { name: "기한", value: `${days}일` },
     ];
     await showSignedDocument(context, doc, callId);

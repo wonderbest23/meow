@@ -29,7 +29,7 @@ export const SIGN_PUBLIC_FAILURE = {
   bad_strokes: "서명을 조금 더 크게 그려 주세요.",
   doc_changed: "문서가 바뀌어 이 링크로는 서명할 수 없어요. 보낸 분께 새 링크를 받아 주세요.",
   already: "이미 끝난 요청이에요.",
-  bad_reason: "까닭을 하나 골라 주세요.",
+  bad_reason: "사유를 하나 선택해 주세요.",
   busy: "잠시 뒤 다시 해 주세요.",
 } as const;
 export type SignPublicFailure = keyof typeof SIGN_PUBLIC_FAILURE;
@@ -43,7 +43,7 @@ export const SIGN_STATE_RESULT = {
   canceled: "서명 요청을 취소했어요.",
 } as const;
 
-const DECLINE_LABEL: Record<DeclineReason, string> = { content: "내용이 달라요", not_me: "제가 서명할 문서가 아니에요", later: "나중에 할게요", other: "그 밖의 까닭" };
+const DECLINE_LABEL: Record<DeclineReason, string> = { content: "내용이 달라요", not_me: "잘못 받은 문서예요", later: "나중에 할게요", other: "기타" };
 export const declineLabel = (reason: DeclineReason | null) => (reason ? DECLINE_LABEL[reason] : "-");
 export const DEFAULT_SENDER = "오늘창업 사용자";
 export const signedTitle = (title: string) => `${title} (서명본)`;

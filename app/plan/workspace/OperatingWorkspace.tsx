@@ -60,7 +60,7 @@ function Comparison({ period, baseline }: { period: OperatingPeriod; baseline: O
 }
 function PeriodNotes({ period, archivedAnalysis = false }: { period: OperatingPeriod; archivedAnalysis?: boolean }) {
   return <dl className={styles.notes}>{([
-    ["고객 반응", period.feedback], ["유지할 점", period.keep], ["바꿀 점", period.change], [archivedAnalysis ? "입력 당시 개선 행동" : "다음 개선 행동", period.nextAction], [archivedAnalysis ? "입력 당시 확인 기준" : "확인 기준", period.successCriterion],
+    ["고객 반응", period.feedback], ["유지 사항", period.keep], ["개선 사항", period.change], [archivedAnalysis ? "입력 당시 개선 행동" : "다음 개선 행동", period.nextAction], [archivedAnalysis ? "입력 당시 확인 기준" : "확인 기준", period.successCriterion],
   ] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "미입력"}</dd></div>)}</dl>;
 }
 export default function OperatingWorkspace({ planId, onDirtyChange, chatRecord = null, initialMode = "periods" }: { planId: string; onDirtyChange: (dirty: boolean) => void; chatRecord?: ChatRecord | null; initialMode?: "periods" | "reports" }) {
@@ -274,11 +274,11 @@ export default function OperatingWorkspace({ planId, onDirtyChange, chatRecord =
         }} />{fieldError(m.key) ?? (limit && <small role="status" className={styles.fieldError}>{limit}</small>)}</FieldLabel>; })}</div>
         {homepage?.linked && <p className={styles.note} role="status">
           홈페이지로 들어온 문의 {homepage.inquiries.toLocaleString("ko-KR")}건(이 기간){draft.metrics.inquiries === String(homepage.inquiries) ? " — 문의 칸에 넣어 두었어요. 전화·방문 문의가 더 있으면 더해서 고쳐 주세요." : ""}
-          {draft.metrics.inquiries !== String(homepage.inquiries) && <> <AppButton type="button" variant="secondary" size="small" className={styles.inlineButton} onClick={() => { autoInquiries.current = String(homepage.inquiries); setDraft({ ...draft, metrics: { ...draft.metrics, inquiries: String(homepage.inquiries) } }); }}>{homepage.inquiries}건으로 넣기</AppButton></>}
+          {draft.metrics.inquiries !== String(homepage.inquiries) && <> <AppButton type="button" variant="secondary" size="small" className={styles.inlineButton} onClick={() => { autoInquiries.current = String(homepage.inquiries); setDraft({ ...draft, metrics: { ...draft.metrics, inquiries: String(homepage.inquiries) } }); }}>{homepage.inquiries}건으로 입력</AppButton></>}
           {!homepage.published && " 홈페이지를 공개하면 손님 문의가 여기에 저절로 쌓여요."}
         </p>}</fieldset>
       <fieldset disabled={busy}><legend>돌아보기와 다음 행동</legend>{([
-        ["feedback", "고객 반응", 3000], ["keep", "유지할 점", 1500], ["change", "바꿀 점", 1500], ["nextAction", "다음 개선 행동", 1500], ["successCriterion", "확인 기준", 1000],
+        ["feedback", "고객 반응", 3000], ["keep", "유지 사항", 1500], ["change", "개선 사항", 1500], ["nextAction", "다음 개선 행동", 1500], ["successCriterion", "확인 기준", 1000],
       ] as const).map(([key, label, max]) => <FieldLabel key={key}>{label}<TextArea {...fieldProps(key)} value={draft[key]} maxLength={max} rows={key === "feedback" ? 3 : 2} onChange={e => { touched(key); setDraft({ ...draft, [key]: e.target.value }); }} />{fieldError(key)}</FieldLabel>)}</fieldset>
       <div className={styles.actions}><AppButton type="submit" variant="primary" className={styles.primary} disabled={busy}><Save size={18} />{busy ? "저장 중" : "기록 저장"}</AppButton><AppButton variant="secondary" type="button" disabled={busy} onClick={closeEditor}>취소</AppButton></div>
     </form>}
@@ -303,7 +303,7 @@ export default function OperatingWorkspace({ planId, onDirtyChange, chatRecord =
         {!reportIsCurrent(state, report) && <p className={styles.warning}>보관 이후 원본이나 비교 기간이 바뀌었어요. 이 리포트는 보관 당시 내용을 유지해요.</p>}
         <Comparison period={report.period} baseline={report.baseline} /><PeriodNotes period={report.period} archivedAnalysis={report.source === "ai-assisted"} />
         {report.analysis && <OperatingAnalysisResult analysis={report.analysis} chosenAction={report.chosenAction} />}
-        <button type="button" className={styles.download} disabled={downloading} onClick={() => void downloadReport(report)}><Download size={18} />{downloading ? "준비 중…" : "리포트 내려받기"}</button>
+        <button type="button" className={styles.download} disabled={downloading} onClick={() => void downloadReport(report)}><Download size={18} />{downloading ? "준비 중…" : "리포트 다운로드"}</button>
       </article>
     </> : <EmptyState icon={Archive} heading="h3" title="보관한 리포트가 없어요" description="기간 기록에서 다음 개선 행동을 정한 뒤 보관하세요" />)}
   </div>;

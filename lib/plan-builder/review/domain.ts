@@ -48,9 +48,9 @@ export const REVIEW_CATEGORY_LABEL: Record<ReviewCategory, string> = {
 };
 
 export const SEVERITY_LABEL: Record<ReviewSeverity, string> = {
-  critical: "먼저 고쳐야 할 것",
-  warning: "보완하면 좋은 것",
-  improvement: "다듬을 것",
+  critical: "필수 수정",
+  warning: "보완 권장",
+  improvement: "표현 개선",
 };
 
 export interface ReviewIssue {

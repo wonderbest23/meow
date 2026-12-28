@@ -67,21 +67,21 @@ export function tapKind(target: LearnTarget): ActionKind {
 function stepFor(event: LearnEvent): LearnStep | null {
   const where = event.page, target = event.target;
   const clue = target?.label ?? "";
-  const name = clue ? quote(clue) : "이름 없는 곳";
+  const name = clue ? quote(clue) : "이름 없는 항목";
   switch (event.act) {
     case "tap": {
       if (!target || !clue) return { line: "이름을 읽지 못한 곳 누르기", kind: "look", where, clue: "", input: "none", by: "person" };
       const kind = tapKind(target);
       return { line: `${name} 누르기`, kind, where, clue, input: "none", by: PERSON_KINDS.has(kind) ? "person" : tapBy(target, where) };
     }
-    case "pick": return { line: `${name} ${event.value === LEARN_PICKED ? "고르기" : "고르지 않기"}`, kind: "fill", where, clue, input: "none", by: target ? "ai" : "person" };
+    case "pick": return { line: `${name} ${event.value === LEARN_PICKED ? "선택" : "선택 해제"}`, kind: "fill", where, clue, input: "none", by: target ? "ai" : "person" };
     case "key": return event.key === "Tab" ? null : { line: `${clue ? `${name}에서 ` : ""}${event.key === "Enter" ? "Enter" : "Esc"} 누르기`, kind: "look", where, clue, input: "none", by: "ai" };
     case "fill": {
       const secret = event.value === LEARN_VALUE_PERSON || (target ? learnSecretField(target) : false);
-      if (secret) return { line: `${name} 칸은 사람이 직접 넣기`, kind: target?.type === "password" ? "auth" : "fill", where, clue, input: "person", by: "person" };
-      if (event.value === LEARN_VALUE_PASTED) return { line: `${name} 칸에 붙여 넣은 값 넣기(어디서 가져올지 정하기)`, kind: "fill", where, clue, input: "ask", by: "person" };
+      if (secret) return { line: `${name} 칸은 사람이 직접 입력`, kind: target?.type === "password" ? "auth" : "fill", where, clue, input: "person", by: "person" };
+      if (event.value === LEARN_VALUE_PASTED) return { line: `${name} 칸에 붙여 넣은 값 입력(어디서 가져올지 정하기)`, kind: "fill", where, clue, input: "ask", by: "person" };
       const sample = event.value ?? "";
-      const line = target?.kind === "select" ? `${name}에서 ${quote(sample)} 고르기` : sample ? `${name} 칸에 ${quote(sample)} 넣기` : `${name} 칸 비우기`;
+      const line = target?.kind === "select" ? `${name}에서 ${quote(sample)} 선택` : sample ? `${name} 칸에 ${quote(sample)} 입력` : `${name} 칸 비우기`;
       return { line, kind: "fill", where, clue, input: "sample", sample, by: target ? "ai" : "person" };
     }
     default: return null;
@@ -111,7 +111,7 @@ export function draftFromRecording(events: readonly LearnEvent[], input: { name:
   const all: LearnStep[] = [{ line: `${quote(start)} 열기`, kind: "look", where: start, clue: "", input: "none", by: "ai" }, ...kept];
   const sites = [...new Set(all.map((step) => siteOf(step.where)).filter((site) => SITE.test(site)))];
   const lastPage = all[all.length - 1].where;
-  const task = clip([`${quote(name)} — 보여 준 걸음대로 해 주세요. 처음 보는 화면이나 값이 나오면 멈추고 물어봐 주세요.`, ...all.map((step, i) => `${i + 1}) ${step.line}${step.by === "person" ? " — 사람이 해요" : ""}`)].join("\n"), 4000);
+  const task = clip([`${quote(name)} — 보여 준 순서대로 해 주세요. 처음 보는 화면이나 값이 나오면 멈추고 물어봐 주세요.`, ...all.map((step, i) => `${i + 1}) ${step.line}${step.by === "person" ? " — 사람이 해요" : ""}`)].join("\n"), 4000);
   return {
     name,
     cut,
@@ -160,7 +160,7 @@ export function playbookViolations(name: unknown, body: unknown): string[] {
     if (typeof step.sample === "string" && (step.sample === LEARN_VALUE_PERSON || step.sample === LEARN_VALUE_PASTED)) out.push(`steps[${i}].sample: 표시 글`);
     // 사람 몫 — 비밀 칸 · 붙여 넣은 값 · 결제 · 송금 · 로그인, 그리고 표(pressTier)가 hand 로 정한 단추(탈퇴 · 서명 · 발행 · 이름 모를 신청서 단추 · 정부 사이트)는 늘 사람이.
     // 저장된 걸음에는 단추 · 링크 구분이 없으니 둘 다로 보고 하나라도 사람 몫이면 사람
-    if ((step.input === "person" || step.input === "ask" || PERSON_KINDS.has(step.kind as ActionKind) || savedTapPerson(step)) && step.by !== "person") out.push(`steps[${i}]: 사람이 할 걸음인데 ai`);
+    if ((step.input === "person" || step.input === "ask" || PERSON_KINDS.has(step.kind as ActionKind) || savedTapPerson(step)) && step.by !== "person") out.push(`steps[${i}]: 사람이 할 단계인데 ai`);
   }
   for (const key of ["connections", "checks", "stops", "sites"] as const) if (!Array.isArray(b[key]) || (b[key] as unknown[]).length > 20) out.push(`${key}: 목록이 아님`);
   for (const [i, line] of (Array.isArray(b.checks) ? b.checks : []).entries()) text(line, LEARN_LIMITS.line, `checks[${i}]`);

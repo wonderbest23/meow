@@ -652,9 +652,9 @@ async function main() {
     // 다 만든 뒤 고치는 길의 이름은 '대화로 고치기' · '직접 고치기' 둘뿐
     const lockedStudio = renderToStaticMarkup(<DocumentLockedTurn planId="p1" chatEdit onChatEdit={noop} />);
     // 작업실은 '계획서 보기' 하나 — 고치기는 늘 열린 입력창, 손으로 고치기는 계획서 페이지 메뉴(2026-11-10)
-    assert.ok(lockedStudio.includes("계획서 보기") && !/대화로 고치기|직접 고치기/.test(lockedStudio) && lockedStudio.includes("축하합니다!") && lockedStudio.includes("사업계획서가 완성됐어요.") && !lockedStudio.includes("아래 입력창"), "한 문장만(r37 글 점검)");
+    assert.ok(lockedStudio.includes("계획서 보기") && !/대화로 수정|직접 수정/.test(lockedStudio) && lockedStudio.includes("축하합니다!") && lockedStudio.includes("사업계획서가 완성됐어요.") && !lockedStudio.includes("아래 입력창"), "한 문장만(r37 글 점검)");
     const lockedOld = renderToStaticMarkup(<DocumentLockedTurn planId="p1" chatEdit />);
-    assert.ok(lockedOld.includes("edit=chat") && /대화로 고치기<svg[^]*?<\/svg><\/a>/.test(lockedOld) && /직접 고치기<svg[^]*?<\/svg><\/a>/.test(lockedOld));
+    assert.ok(lockedOld.includes("edit=chat") && /대화로 수정<svg[^]*?<\/svg><\/a>/.test(lockedOld) && /직접 수정<svg[^]*?<\/svg><\/a>/.test(lockedOld));
     for (const markup of [lockedStudio, lockedOld]) assert.ok(!/채팅으로 수정하기|문장에서 바로 고치기/.test(markup));
   }
   const undecided = previewIntakeAnswer(original, command({ questionId: "industry", value: null, unknown: true }))!;
@@ -681,7 +681,7 @@ async function main() {
   const typedHistory = renderToStaticMarkup(<ConversationHistory snapshot={typedIdea} onEdit={noop} />);
   assert.ok(typedHistory.includes(">어르신 댁 정리 서비스<") && !typedHistory.includes("사업 소개: "), "the stored label prefix is not shown in the bubble");
   const review = renderToStaticMarkup(<ExtractionReview snapshot={{ ...withBusiness, intake: { ...withBusiness.intake, candidates: [candidate] } }} disabled={false} onCommand={noop} />);
-  for (const text of ["현재 값", "직접 수정한 값", "추출한 새 값", "현재 값을 이 내용으로 바꾸기", "반영하지 않기", "이 내용 반영"]) assert.ok(review.includes(text));
+  for (const text of ["현재 값", "직접 수정한 값", "추출한 새 값", "현재 값을 이 내용으로 변경", "반영하지 않기", "이 내용 반영"]) assert.ok(review.includes(text));
   assert.match(review, /<button[^>]*disabled=""[^>]*>[\s\S]*이 내용 반영<\/button>/, "overwriting still requires explicit consent");
   const queue = [candidate, { ...candidate, id: "candidate2", value: "두 번째 확인할 값" }];
   const reviewMarkup = (candidates: IntakeCandidate[]) => renderToStaticMarkup(<ExtractionReview snapshot={{ ...withBusiness, intake: { ...withBusiness.intake, candidates } }} disabled={false} onCommand={noop} />);
@@ -773,10 +773,10 @@ async function main() {
   // 코치 채팅 1단계 결과: 이름 추천·직접 수정하기·요약만, AI 아이콘·이름별 이유·상표 안내·펼치기 없음(소유자 피드백 2026-10-09)
   const identityDesign = { ...currentDesign, design: { ...currentDesign.design, identity: { headline: "맞벌이 가정에 반찬을 정기배송하는 동네 반찬가게", pitch: "설명 문장", names: [{ name: "새벽반찬", why: "이유 하나" }, { name: "동네찬방", why: "이유 둘" }] } } } as unknown as Partial<CoachState>;
   const result = renderToStaticMarkup(<DesignResult snapshot={nextSnapshot({}, identityDesign)} onName={noop} />);
-  for (const text of ["사업 이름", "새벽반찬", "동네찬방", "직접 적기", "사업 방향", "맞벌이 가정에 반찬을 정기배송하는 동네 반찬가게", "이렇게 시작해요", "먼저 해볼 일"]) assert.ok(result.includes(text), `result is missing: ${text}`);
-  // 2026-11-30 사장님: 처음부터 다 펼친다(2026-11-29 의 접힌 카드 #487 을 바꾼다) — 접는 줄 · '열기' · '전체 내용 보기' 없이, 칸은 사업 방향 → 사업 이름 → 이렇게 시작해요 → 먼저 해볼 일
+  for (const text of ["사업 이름", "새벽반찬", "동네찬방", "직접 입력", "사업 방향", "맞벌이 가정에 반찬을 정기배송하는 동네 반찬가게", "시작 방법", "먼저 해볼 일"]) assert.ok(result.includes(text), `result is missing: ${text}`);
+  // 2026-11-30 사장님: 처음부터 다 펼친다(2026-11-29 의 접힌 카드 #487 을 바꾼다) — 접는 줄 · '열기' · '전체 내용 보기' 없이, 칸은 사업 방향 → 사업 이름 → 시작 방법 → 먼저 해볼 일
   assert.ok(!result.includes("<details") && !result.includes(">열기<") && !result.includes("전체 내용 보기") && !result.includes("새 이름 추천 보기"), `nothing is folded: ${result}`);
-  const order = ["사업 방향", "사업 이름", "새벽반찬", "동네찬방", "이렇게 시작해요", "먼저 해볼 일"].map(text => result.indexOf(text));
+  const order = ["사업 방향", "사업 이름", "새벽반찬", "동네찬방", "시작 방법", "먼저 해볼 일"].map(text => result.indexOf(text));
   assert.deepEqual([...order].sort((a, b) => a - b), order, "sections in one fixed order");
   // 사업 이름(2026-11-30 사장님: 강조가 없어 제목인지 · 단추인지 몰랐고 '직접 수정하기'가 이름처럼 보였다) — 후보는 테두리 단추, 지금 이름은 눌린 단추(✓), '직접 적기'는 다른 모양의 연필 글 단추
   {
@@ -786,9 +786,9 @@ async function main() {
     assert.equal(options[0][2], "true", "the chosen name comes first");
     assert.ok(!/disabled/.test(options[0][0]), "the chosen name is not greyed out as disabled");
     assert.match(options.find(match => match[2] === "true")![3], /<svg/, "the chosen name carries a check");
-    assert.match(result, /<button type="button" class="[^"]*nameWrite[^"]*"><svg[^>]*lucide-pencil-line[^>]*>.*?<\/svg>직접 적기<\/button>/, "'직접 적기' is a pencil text button, not a name chip");
+    assert.match(result, /<button type="button" class="[^"]*nameWrite[^"]*"><svg[^>]*lucide-pencil-line[^>]*>.*?<\/svg>직접 입력<\/button>/, "'직접 적기' is a pencil text button, not a name chip");
   }
-  // AI 추천 다른 시작 방법(2026-11-30 사장님) — 먼저 해볼 일까지 있는 대안만 고르는 카드로, '이렇게 시작해요' 칸 안에. 계획서를 쓴 뒤 · 고르는 길이 없으면 없다
+  // AI 추천 다른 시작 방법(2026-11-30 사장님) — 먼저 해볼 일까지 있는 대안만 고르는 카드로, '시작 방법' 칸 안에. 계획서를 쓴 뒤 · 고르는 길이 없으면 없다
   {
     const base = identityDesign as { design: Record<string, unknown> };
     const withOptions = { ...identityDesign, design: { ...base.design, alternatives: [
@@ -797,13 +797,13 @@ async function main() {
     ] } } as unknown as Partial<CoachState>;
     const picks: number[] = [];
     const shown = renderToStaticMarkup(<DesignResult snapshot={nextSnapshot({}, withOptions)} onName={noop} onStartOption={index => picks.push(index)} />);
-    assert.ok(shown.includes("AI 추천: 이렇게도 시작할 수 있어요") && shown.includes("사무실 납품") && shown.includes("이 방법으로 바꾸기"), shown);
+    assert.ok(shown.includes("AI 추천: 이렇게도 시작할 수 있어요") && shown.includes("사무실 납품") && shown.includes("이 방법으로 변경"), shown);
     assert.ok(!shown.includes("주말 시장"), "an old alternative without a first step is not offered");
-    assert.ok(shown.indexOf("이렇게 시작해요") < shown.indexOf("AI 추천") && shown.indexOf("AI 추천") < shown.indexOf("먼저 해볼 일"), "the cards sit under '이렇게 시작해요'");
+    assert.ok(shown.indexOf("시작 방법") < shown.indexOf("AI 추천") && shown.indexOf("AI 추천") < shown.indexOf("먼저 해볼 일"), "the cards sit under '시작 방법'");
     assert.ok(!renderToStaticMarkup(<DesignResult snapshot={nextSnapshot({}, withOptions)} onName={noop} />).includes("AI 추천"), "no handler, no cards");
     assert.ok(!renderToStaticMarkup(<DesignResult snapshot={{ ...nextSnapshot({}, withOptions), hasDocuments: true }} onName={noop} onStartOption={noop} />).includes("AI 추천"), "not after the plan is written");
     const chosen = { ...identityDesign, design: { ...base.design, startingPlan: { ...(base.design.startingPlan as object), name: "사무실 납품" } } } as unknown as Partial<CoachState>;
-    assert.match(renderToStaticMarkup(<DesignResult snapshot={nextSnapshot({}, chosen)} onName={noop} />), /이렇게 시작해요<\/h3><p class="[^"]*">사무실 납품<\/p>/, "a picked option shows its title");
+    assert.match(renderToStaticMarkup(<DesignResult snapshot={nextSnapshot({}, chosen)} onName={noop} />), /시작 방법<\/h3><p class="[^"]*">사무실 납품<\/p>/, "a picked option shows its title");
     const { generatedBusinessDesignSchema } = await import("../lib/plan-builder/coach-design");
     const guide = generatedBusinessDesignSchema.shape.alternatives;
     assert.equal(guide.safeParse([{ name: "a", scope: "b", tradeoff: "c", action: "d", doneWhen: "e" }]).success, false, "the AI is asked for at least two");
@@ -822,7 +822,7 @@ async function main() {
   {
     const css = readFileSync(new URL("../app/plan/chat/intake.module.css", import.meta.url), "utf8");
     assert.match(css, /\.keyMark \{[^}]*background: var\(--app-marker\); color: var\(--app-on-marker\);/, "same marker colour as the plan");
-    assert.match(css, /\.resultPart, \.assumed\.assumed \{[^}]*padding: 16px 0; border-top: 1px solid var\(--app-line\);/, "result sections and '제가 정한 값' share one spacing rule");
+    assert.match(css, /\.resultPart, \.assumed\.assumed \{[^}]*padding: 16px 0; border-top: 1px solid var\(--app-line\);/, "result sections and 'AI 추천 내용' share one spacing rule");
     assert.doesNotMatch(css, /resultMore|assumedMore|designFold/, "no folding styles left");
   }
   assert.ok(!result.includes("1단계"), "the result does not read like step one of a startup");
@@ -832,8 +832,8 @@ async function main() {
   assert.ok(undo.includes("맞벌이 반찬 정기배송") && undo.includes("처음 이름"), "the original name stays as a chip");
   // 운영 중인 사업: 새 이름을 앞세우지 않고, 운영에 맞는 머리말
   const operatingResult = renderToStaticMarkup(<DesignResult snapshot={{ ...nextSnapshot({}, identityDesign), intake: { ...summarized.intake, mode: "operating" } }} onName={noop} />);
-  assert.ok(operatingResult.includes("이렇게 바꿔 봐요") && !operatingResult.includes("이렇게 시작해요") && operatingResult.includes("새 이름 추천 보기") && !operatingResult.includes("동네찬방"), "operating results keep the current name first");
-  assert.ok(operatingResult.includes("지금 가게 이름") && operatingResult.includes('aria-label="지금 가게 이름"'), "operating results ask the current shop name in a plain input");
+  assert.ok(operatingResult.includes("개선 방향") && !operatingResult.includes("시작 방법") && operatingResult.includes("새 이름 추천 보기") && !operatingResult.includes("동네찬방"), "operating results keep the current name first");
+  assert.ok(operatingResult.includes("현재 상호명") && operatingResult.includes('aria-label="현재 상호명"'), "operating results ask the current shop name in a plain input");
   // ux-operating(2026-11-16): 사장님이 정한 적 없는 이름(설명 앞부분 · AI 이름표)은 칸에 미리 넣지 않고 실제 가게 이름을 묻는다. 정한 이름은 그대로 보인다
   {
     const operatingBase = nextSnapshot({}, { ...identityDesign, business: { ...summarized.coach.business, name: "동네 직장인 기준의 합성 설명", nameConfirmed: false } } as Partial<CoachState>);
@@ -902,12 +902,12 @@ async function main() {
   const slowChatJob = renderToStaticMarkup(<JobProgress variant="chat" snapshot={{ ...summarized, intake: { ...summarized.intake, job: runningJob }, jobClock: { elapsedMs: 41_000, expectedMs: 25_000, limitMs: 60_000 } }} />);
   assert.ok(slowChatJob.includes("평소보다 오래 걸리고 있어요 · 41초") && !slowChatJob.includes('role="status"'), "elapsed time appears only once the job runs long");
   assert.equal(renderToStaticMarkup(<JobProgress variant="chat" snapshot={summarized} />), "", "no chat reply bubble without an active job");
-  // 채팅 수정: 서버에 고르기 전인 '이렇게 바꿀게요'가 있으면 카드와 바꾸기·취소가 다시 그려진다(새로고침해도 서버 상태만으로) — 고른 뒤에는 카드가 없다
+  // 채팅 수정: 서버에 고르기 전인 '변경 내용'가 있으면 카드와 바꾸기·취소가 다시 그려진다(새로고침해도 서버 상태만으로) — 고른 뒤에는 카드가 없다
   const editQuestion = summarized.questions.find(question => question.kind === "text") ?? summarized.questions[0];
   const editJob = { ...runningJob, kind: "edit" as const, status: "complete" as const, request: "바꿔 주세요", proposal: [{ questionId: editQuestion.id, value: "새 값으로" }] };
   const editCard = (job: typeof editJob & { proposalStatus?: "applied" | "dismissed" }) => renderToStaticMarkup(<EditChatTurn snapshot={{ ...summarized, intake: { ...summarized.intake, job } }} disabled={false} onSend={noop} onApply={noop} onDismiss={noop} />);
   const pendingEdit = editCard(editJob);
-  assert.ok(pendingEdit.includes("data-edit-proposal") && pendingEdit.includes("이렇게 바꿀게요") && pendingEdit.includes("새 값으로") && pendingEdit.includes(">바꾸기</button>") && pendingEdit.includes(">그대로 두기</button>"), pendingEdit);
+  assert.ok(pendingEdit.includes("data-edit-proposal") && pendingEdit.includes("변경 내용") && pendingEdit.includes("새 값으로") && pendingEdit.includes(">변경</button>") && pendingEdit.includes(">그대로 두기</button>"), pendingEdit);
   assert.ok(!editCard({ ...editJob, proposalStatus: "applied" }).includes("data-edit-proposal"), "applied proposals are not offered again");
   assert.ok(!editCard({ ...editJob, proposalStatus: "dismissed" }).includes("data-edit-proposal"), "dismissed proposals are not offered again");
   const busySummary = renderToStaticMarkup(<BusinessSummary onStructure={noop} snapshot={{ ...nextSnapshot({}, { design: undefined }), intake: { ...summarized.intake, job: runningJob }, jobClock: { elapsedMs: 5_000, expectedMs: 25_000, limitMs: 60_000 } }} disabled aiBusy prepared={false} onEdit={noop} onDetails={noop} onDesign={noop} onPrepare={noop} />);
@@ -1115,9 +1115,11 @@ async function main() {
     assert.equal(studioEditError(new TypeError("Failed to fetch"), "기본"), "인터넷 연결이 잠시 끊겼어요. 다시 시도해 주세요.");
     assert.equal(studioEditError(new Error("Internal Server Error"), "기본"), "기본", "영어 오류는 손님에게 보이지 않는다");
     assert.equal(studioEditError("문자열", "기본"), "기본");
-    assert.equal(studioTargetChipText("홈페이지"), "홈페이지 고치기");
-    assert.equal(studioTargetChipText("3장 시장과 고객 고치기"), "3장 시장과 고객 고치기", "이미 '고치기'로 끝나면 두 번 붙이지 않는다");
-    assert.equal(studioTargetChipText(" "), "내용 고치기");
+    assert.equal(studioTargetChipText("홈페이지"), "홈페이지 수정");
+    assert.equal(studioTargetChipText("3장 시장과 고객 수정"), "3장 시장과 고객 수정", "이미 '수정'으로 끝나면 두 번 붙이지 않는다");
+    assert.equal(studioTargetChipText("3장 시장과 고객 고치기"), "3장 시장과 고객 고치기", "이름을 바꾸기 전에 저장된 것도 두 번 붙이지 않는다");
+    assert.equal(studioTargetChipText(" "), "내용 수정");
+    assert.equal(sectionHint("3장  시장과 고객 수정"), "3장 시장과 고객");
     assert.equal(sectionHint("3장  시장과 고객 고치기"), "3장 시장과 고객");
     assert.notEqual(editTurnsKey("a"), editTurnsKey("b"), "사업마다 따로 저장한다");
     assert.notEqual(editTurnsKey("a"), requestQueueKey("a"));
@@ -1144,22 +1146,22 @@ async function main() {
     assert.equal(queuedRequestStatus(true), "대기 중 · 다 쓰면 반영할게요");
     assert.match(queuedRequestStatus(false), /^대기 중 · /);
 
-    // 카드 모양 — 이렇게 바꿀게요(지금 글은 줄 긋고 → 바꿀 글) · 비용 · [바꾸기] [그대로 두기] / 바꿨어요 + [되돌리기] / 실패 + [다시 시도]
+    // 카드 모양 — 변경 내용(지금 글은 줄 긋고 → 바꿀 글) · 비용 · [바꾸기] [그대로 두기] / 바꿨어요 + [되돌리기] / 실패 + [다시 시도]
     const { StudioEditTurns, QueuedStudioRequests } = await import("../app/plan/chat/intake-ui/StudioEditTurns");
     const card = (turn: Parameters<typeof StudioEditTurns>[0]["turns"][number]) => renderToStaticMarkup(<StudioEditTurns turns={[turn]} onApply={noop} onDismiss={noop} onUndo={noop} onRetry={noop} />);
     const proposed = card({ ...base, status: "proposed", proposal });
-    assert.match(proposed, /이렇게 바꿀게요/);
+    assert.match(proposed, /변경 내용/);
     assert.match(proposed, /<s>맞벌이 가정을 위한 반찬 정기배송<\/s><strong>반찬 정기배송<\/strong>/);
     assert.match(proposed, /AI 수정 토큰 1,240개 사용/);
-    assert.match(proposed, />바꾸기<\/button>/);
+    assert.match(proposed, />변경<\/button>/);
     assert.match(proposed, />그대로 두기<\/button>/);
     assert.match(proposed, /제목을 짧게/, "손님 말이 카드 위에 남는다");
-    assert.match(proposed, /홈페이지 고치기/);
+    assert.match(proposed, /홈페이지 수정/);
     assert.ok(!card({ ...base, status: "proposed", proposal: { ...proposal, cost: undefined } }).includes("<small>"), "비용이 없으면 줄을 숨긴다");
     const applied = card({ ...base, status: "applied", proposal });
     assert.match(applied, /바꿨어요/);
     assert.match(applied, /되돌리기/);
-    assert.ok(!applied.includes(">바꾸기</button>"));
+    assert.ok(!applied.includes(">변경</button>"));
     assert.match(card({ ...base, status: "undone", proposal }), /되돌렸어요/);
     assert.ok(!card({ ...base, status: "dismissed", proposal }).includes("<s>"), "그대로 둔 카드는 요약만 남긴다");
     const failed = card({ ...base, status: "failed", error: "홈페이지를 아직 불러오고 있어요.", retry: "propose" });
@@ -1188,7 +1190,7 @@ async function main() {
     const dockQueue = renderToStaticMarkup(<QueuedStudioRequests dock items={[item("q1", "가격을 2만원으로", { label: "3장 시장과 고객 고치기" })]} generating onCancel={noop} onEdit={noop} />);
     assert.match(dockQueue, /다음 요청/);
     assert.match(dockQueue, /class="[^"]*queueTag"[^>]*data-tone="neutral"[^>]*><span[^>]*>3장 시장과 고객<\/span><\/span><span class="queueText"[^>]*>가격을 2만원으로<\/span>/);
-    assert.match(dockQueue, /기다리는 요청 고치기/);
+    assert.match(dockQueue, /기다리는 요청 수정/);
     assert.match(dockQueue, /기다리는 요청 취소/);
     assert.doesNotMatch(dockQueue, /대기 중/, "'다음 요청' 이름표가 이미 말한다 — 대기 줄을 되풀이하지 않는다(r37)");
     assert.ok(!dockQueue.includes("data-studio-item"), "입력창 위 줄은 대화 끝 따라가기 대상이 아니다");
@@ -1211,7 +1213,7 @@ async function main() {
     assert.deepEqual(planItem?.detail, ["사업 개요", "고객", "가격"]);
     assert.equal(workLog.planLogItem({ total: 3, done: 3, startedAt: at, sections: doneSections })?.sub, undefined, "끝나는 걸 못 봤으면 시간을 붙이지 않는다");
     assert.equal(workLog.editFoundItem(0), null);
-    assert.equal(workLog.editFoundItem(3)?.text, "바꿀 곳 3군데를 찾았어요");
+    assert.equal(workLog.editFoundItem(3)?.text, "수정할 부분 3군데를 찾았어요");
     const base0 = fixture();
     assert.equal(workLog.designLogItem(base0), null, "사업 방향이 없으면 기록도 없다");
     // '계획서에 지금 답이 다 반영됐어요' 줄은 두지 않는다(r37 글 점검) — 반영이 필요할 때는 머리줄 상태와 계획서 칸이 알린다
@@ -1405,9 +1407,9 @@ async function main() {
     // 대화 화면 — 처음 보는 묶음만 재생, 움직임 줄이기면 재생 없이 바로 접힌 요약 줄, 재생 중에는 FillThinking 이 채움 상자 자리를 대신한다
     const intakeSource = readFileSync(new URL("../app/plan/chat/BusinessIntake.tsx", import.meta.url), "utf8");
     assert.doesNotMatch(intakeSource, /nextFillSeen|setFillPlay/, "대화 화면은 채움 재생 상태를 두지 않는다(2026-11-28)");
-    // 일반 모드 대화 중에는 AI 가 먼저 채운 값을 보이지 않는다(2026-11-28 사장님) — 계획서 만들기 직전 '제가 정한 값'에서 돈 칸부터 보여 주고 눌러서 고친다
+    // 일반 모드 대화 중에는 AI 가 먼저 채운 값을 보이지 않는다(2026-11-28 사장님) — 계획서 만들기 직전 'AI 추천 내용'에서 돈 칸부터 보여 주고 눌러서 고친다
     assert.doesNotMatch(intakeSource, /understoodBox\("filled"|<FillThinking /, "대화 중에는 먼저 채운 값 줄을 그리지 않는다");
-    assert.match(intakeSource, /nextStep === "prepare" && !studioTurn && filledAnswers\.length > 0 && <section className=\{styles\.assumed\} aria-label="제가 정한 값">/, "계획서 만들기 직전 '제가 정한 값'");
+    assert.match(intakeSource, /nextStep === "prepare" && !studioTurn && filledAnswers\.length > 0 && <section className=\{styles\.assumed\} aria-label="AI 추천 내용">/, "계획서 만들기 직전 'AI 추천 내용'");
     assert.match(intakeSource, /const MONEY_FIRST = new Set\(\["price", "structure\.unitCost", "structure\.cost", "cost", "budget", "sales"\]\)/, "가격 · 비용 · 예산이 맨 위");
     /*
      * 생각 표시는 한 번만(2026-11-17 사장님) — 채움 상자가 재생 중이면 '적은 글을 읽고 있어요'(회전 아이콘) 줄을 따로 띄우지 않고,
@@ -1424,7 +1426,7 @@ async function main() {
     assert.match(intakeSource, /const typedEarly = startNew \? draftRef\.current : null;/, "확인 전에 적은 글을 보관본으로 덮지 않는다");
     assert.match(intakeSource, /if \(earlyNew\) \{ if \(entryMessage\(draftRef\.current\)\) earlyAction\.current = \{ kind: "submit" \}; return; \}/, "확인 전 보내기는 확인 뒤 이어서");
     assert.doesNotMatch(intakeSource, /hidden=\{showReview \|\| understanding\}/, "보통 문장에서 질문을 숨기지 않는다");
-    // '제가 정한 값'은 전부 보인다 — 접기('나머지 N개 값 보기') 없음
+    // 'AI 추천 내용'은 전부 보인다 — 접기('나머지 N개 값 보기') 없음
     assert.doesNotMatch(intakeSource, /값 보기|assumedMore/, "no folded values");
     // 1번: 앞 답이 '잡아 본 사업' 알약(✎)으로 이미 보이면 '앞 질문 고치기'를 두지 않는다 — 같은 답을 고치는 단추가 둘이었다
     assert.match(intakeSource, /const previousShown = previousAnswerId === "business" && !!plan\?\.coach\.messages\.some\(message => message\.role === "assistant" && shapedNoticeBusiness\(message\.text\)\);/);

@@ -2,7 +2,7 @@
  * AI 국외 이전 동의 단계(/account/ai-consent) — 로그인한 계정은 대화 화면 위 시트 대신 들어가기 전에 이 한 화면을 거친다
  * (2026-12-06 사장님: "왜 안내 팝업이 가입할 때 안 나오고, 또 이상하게 디자인도 다 깨져 있고, 하단 팝업 형태로 왜 뜨냐").
  *   휴대폰 두 높이(375×812 · 375×667): 대화 화면으로 가면 단계로 온다 · 대화 화면 위 시트 없음 · 한 화면에 다 들어간다(제목 · 체크 줄 · 요약 · 단추가 스크롤 없이 보임)
- *     · 요약은 받는 곳 · 보내는 것 · 쓰는 곳 · 보관이 한 줄씩, '자세히'를 누르면 전부 · 체크 없이 [동의하고 시작] → 안내 한 줄(통과 없음)
+ *     · 요약은 이전받는 자 · 이전 항목 · 이용 목적 · 보유 기간이 한 줄씩, '자세히'를 누르면 전부 · 체크 없이 [동의하고 시작] → 안내 한 줄(통과 없음)
  *   812: 체크 → [동의하고 시작] → 가려던 대화 화면, 시트 없음 · 입력창 열림
  *   667: [동의하지 않고 계속] → AI 없이 할 수 있는 것 → [확인] → 가려던 대화 화면, 시트 없음 · 다시 열어도 단계로 돌려보내지 않음(이 세션)
  *   1440(틀 안): 단계가 뜨고 시트가 없다
@@ -49,8 +49,8 @@ export default async function aiConsentStep({ page, BASE, width, mobile, check, 
     if (look.sheet) violations.push(`${where} · 동의 단계 위에 동의 시트가 떴어요`);
     for (const [key, name] of [["title", "제목"], ["check", "체크 줄"], ["summary", "요약"], ["agree", "[동의하고 시작]"], ["decline", "[동의하지 않고 계속]"]]) if (!look[key]) violations.push(`${where} · ${name}이 한 화면 안에 다 보이지 않아요`);
     if (!look.fits) violations.push(`${where} · 한 화면에 들어가지 않아요(문서 ${look.height}px > 화면 ${look.vh}px)`);
-    if (!look.to || !look.country || !look.items) violations.push(`${where} · 받는 곳 · 나라 · 보내는 것이 비었어요`);
-    if (look.names.join(",") !== "받는 곳,보내는 것,쓰는 곳,보관") violations.push(`${where} · 요약 이름이 받는 곳 · 보내는 것 · 쓰는 곳 · 보관이 아니에요(${look.names.join(",")})`);
+    if (!look.to || !look.country || !look.items) violations.push(`${where} · 이전받는 자 · 나라 · 이전 항목이 비었어요`);
+    if (look.names.join(",") !== "이전받는 자,이전 항목,이용 목적,보유 기간") violations.push(`${where} · 요약 이름이 이전받는 자 · 이전 항목 · 이용 목적 · 보유 기간이 아니에요(${look.names.join(",")})`);
     if (!look.folded || !look.detailHidden) violations.push(`${where} · 요약이 접혀 있지 않아요(긴 글은 '자세히' 안에)`);
     await check(page, `AI 동의 단계(${at})`, width);
     if (process.env.STEP_SHOTS && page.top) await page.top.screenshot({ path: `${process.env.STEP_SHOTS}/step-ask-${at}.png` }).catch(() => {});

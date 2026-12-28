@@ -93,7 +93,7 @@ const strip = (code: string) => code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")
   assert.match(view, /row\.open &&/, "[그만두기]는 열린 줄만");
   // 단추 글은 번역 표에서 읽는다(lib/i18n/messages/ko.ts) — 화면에 한국어를 직접 적지 않는다
   assert.match(view, /tr\("waits\.stop"\)/, "[그만두기] 단추 글은 번역 표에서");
-  assert.equal(ko["waits.stop"], "그만두기");
+  assert.equal(ko["waits.stop"], "중단");
 
   // ⑥ 청소
   const rule = RETENTION_RULES.find((item) => item.table === "talk_waits");

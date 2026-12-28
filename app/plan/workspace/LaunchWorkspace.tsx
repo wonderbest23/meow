@@ -177,21 +177,21 @@ export default function LaunchWorkspace({ plan, onSaved }: { plan: Plan; onSaved
     {config === "confirm" ? <div className={styles.setup}>
       {/* 화면 이름(시작 준비)은 탭 · 알약에 이미 있어 여기서 또 적지 않는다(이름은 한 번 · 2026-11-30) */}
       {/* 예시 가게는 이미 문을 연 가게라 '새로 사업을 시작해요'가 어색했다 — 예시에는 둘러보기 문구로 */}
-      <h2 ref={heading} tabIndex={-1}>{sample ? "준비 과정" : "이렇게 알고 있어요. 맞나요?"}</h2>
+      <h2 ref={heading} tabIndex={-1}>{sample ? "준비 과정" : "사업 정보 확인"}</h2>
       {/* 세 가지를 아이콘 카드로 — 정한 것은 '정함', 아직 모르는 것은 '나중에'. 휴대폰은 위아래로, 넓은 칸은 옆으로 세 장 */}
       <div className={styles.cardsWrap}><ul className={`${styles.cards} ${styles.cardsThree}`}>{SETUP_KEYS.filter(key => key === "purpose" || state.purpose !== "ideas").map(key => {
         const later = key !== "purpose" && state[key] === "unknown";
         return <li key={key} className={`${styles.card} ${styles.setupCard}`}>
           <StepIcon icon={SETUP_ICON[key]} />
           <span className={styles.cardText}><small>{SETUP_SHORT[key]}</small><b>{sample && key === "purpose" ? "예시로 살펴보기" : setupLabel(key, state[key])}</b></span>
-          <span className={styles.cardStatus} data-state={later ? "later" : "set"}>{later ? "나중에" : <><Check size={16} strokeWidth={2.5} aria-hidden="true" />정함</>}</span>
+          <span className={styles.cardStatus} data-state={later ? "later" : "set"}>{later ? "나중에" : <><Check size={16} strokeWidth={2.5} aria-hidden="true" />선택 완료</>}</span>
         </li>;
       })}</ul></div>
       {/* 설명 글은 두지 않는다 — 단추 이름(맞아요, 시작할게요 · 아니요, 고칠게요)이 할 일을 말한다(r37 글 점검) */}
       <div className={styles.confirmActions}><AppButton variant="primary" className={styles.primary} disabled={busy} onClick={async () => { if ((await persist({ ...state, configured: true })).saved) { setConfig(null); setSelected(null); top(); } }}>{busy ? "저장 중…" : sample ? "준비 과정 둘러보기" : "맞아요, 시작할게요"}</AppButton><AppButton variant="text" disabled={busy} onClick={() => { setConfig(0); top(); }}>아니요, 고칠게요</AppButton></div>
     </div> : config !== null ? <div className={styles.setup}>
       <span className={styles.eyebrow}>물음 {config + 1} / 3</span>
-      <progress value={config + 1} max={3} aria-label="처음 고른 답 바꾸기" />
+      <progress value={config + 1} max={3} aria-label="처음 답변 변경" />
       <h2 ref={heading} tabIndex={-1}>{SETUP_TITLES[config]}</h2>
       <div className={styles.choices}>
         {SETUP_CHOICES[SETUP_KEYS[config]].map(([value, label]) => <button key={value} aria-pressed={value === state[SETUP_KEYS[config]]} onClick={() => setState({ ...state, [SETUP_KEYS[config]]: value })}>{label}</button>)}
@@ -205,22 +205,22 @@ export default function LaunchWorkspace({ plan, onSaved }: { plan: Plan; onSaved
       {current.decided && !record && <StatusBadge tone="info" className={styles.decidedTag}>{current.decidedNote ?? STEP_STATUS.decided}</StatusBadge>}
       {launchStatus(state, current) === "review" && <div className={styles.notice}>사업 정보가 바뀌었어요. 이전 기록은 그대로 두었으니 지금 사업에 맞는지 다시 확인해 주세요.</div>}
       {current.checklist && <div className={styles.checklist} key={`check-${current.id}`}>
-        <h3>준비할 것</h3>
+        <h3>준비 사항</h3>
         <ul>{current.checklist.needs.map((item, index) => <li key={item}><label><input type="checkbox" checked={effectiveChecked.includes(`need:${index}`)} onChange={e => setChecked(e.target.checked ? [...effectiveChecked, `need:${index}`] : effectiveChecked.filter(id => id !== `need:${index}`))} /><span>{item}</span></label></li>)}</ul>
         <h3>순서</h3>
         <ol>{current.checklist.steps.map((item, index) => <li key={item.title}><label><input type="checkbox" checked={effectiveChecked.includes(`step:${index}`)} onChange={e => setChecked(e.target.checked ? [...effectiveChecked, `step:${index}`] : effectiveChecked.filter(id => id !== `step:${index}`))} /><span><b>{index + 1}. {item.title}</b><small>{item.where}</small>{item.detail}</span></label></li>)}</ol>
-        <h3>빠뜨리기 쉬운 것</h3>
+        <h3>자주 놓치는 항목</h3>
         <ul className={styles.pitfalls}>{current.checklist.pitfalls.map(item => <li key={item}>{item}</li>)}</ul>
       </div>}
       {/* 대신 준비해 주는 일(사업자등록 등) — 적던 체크 · 메모를 먼저 저장하고 준비 화면으로. 설명서가 열린(ready) 단계에만 보인다 */}
       {agentRecipe && <div className={styles.services}><AppButton variant="secondary" className={styles.secondary} href={agentTaskHref(agentRecipe.id, plan.id)} data-agent-entry={agentRecipe.id} onClick={async (e: { preventDefault(): void }) => { if (!drafting) return; e.preventDefault(); if (await saveStep(record?.status ?? "pending", false, true)) router.push(agentTaskHref(agentRecipe.id, plan.id)); }}>넣을 내용 준비하기<ChevronRight size={18} aria-hidden="true" /></AppButton></div>}
       {/* 확인 목록은 펼쳐 둔다 — 자료 글 안에 접혀 있으면 단계가 비어 보였다(2026-10-22 결제 단계) */}
       {!current.checklist && current.checks?.length ? <div className={styles.checklist} key={`checks-${current.id}`}>
-        <h3>확인할 것</h3>
+        <h3>확인 사항</h3>
         <ul>{current.checks.map((item, index) => <li key={item}><label><input type="checkbox" checked={effectiveChecked.includes(`check:${index}`)} onChange={e => setChecked(e.target.checked ? [...effectiveChecked, `check:${index}`] : effectiveChecked.filter(id => id !== `check:${index}`))} /><span>{item}</span></label></li>)}</ul>
       </div> : null}
-      <details className={styles.material} key={current.id}><summary>{current.checklist ? "글로 복사하거나 고치기" : current.materialTitle}</summary><FieldLabel className={styles.field}>직접 수정할 수 있어요<TextArea aria-label="단계 자료 수정" rows={10} maxLength={20000} value={effectiveMaterial} onChange={e => setMaterial(e.target.value)} /></FieldLabel><div className={styles.editActions}><AppButton variant="secondary" className={styles.secondary} onClick={async () => { try { await navigator.clipboard.writeText(effectiveMaterial); setMessage("내용을 복사했어요."); } catch { setMessage("복사하지 못했어요. 내용을 선택해 복사해 주세요."); } }}>내용 복사</AppButton><AppButton variant="secondary" className={styles.secondary} onClick={() => setMaterial(current.material)}>현재 사업 정보로 초안 다시 채우기</AppButton></div><small>지금까지 알려 주신 내용으로 쓴 초안이에요. 안 정한 곳과 AI가 권한 내용은 확인하고 쓰세요.</small></details>
-      <FieldLabel className={styles.field}>메모 (안 써도 돼요)<TextArea aria-label="실행 메모" rows={3} maxLength={10000} value={effectiveNote} onChange={e => setNote(e.target.value)} placeholder="정한 내용이나 실제로 확인한 내용을 남겨 주세요." /></FieldLabel>
+      <details className={styles.material} key={current.id}><summary>{current.checklist ? "텍스트 복사 · 수정" : current.materialTitle}</summary><FieldLabel className={styles.field}>직접 수정할 수 있어요<TextArea aria-label="단계 자료 수정" rows={10} maxLength={20000} value={effectiveMaterial} onChange={e => setMaterial(e.target.value)} /></FieldLabel><div className={styles.editActions}><AppButton variant="secondary" className={styles.secondary} onClick={async () => { try { await navigator.clipboard.writeText(effectiveMaterial); setMessage("내용을 복사했어요."); } catch { setMessage("복사하지 못했어요. 내용을 선택해 복사해 주세요."); } }}>내용 복사</AppButton><AppButton variant="secondary" className={styles.secondary} onClick={() => setMaterial(current.material)}>현재 사업 정보로 초안 다시 채우기</AppButton></div><small>지금까지 알려 주신 내용으로 쓴 초안이에요. 안 정한 곳과 AI가 권한 내용은 확인하고 쓰세요.</small></details>
+      <FieldLabel className={styles.field}>메모 (선택)<TextArea aria-label="실행 메모" rows={3} maxLength={10000} value={effectiveNote} onChange={e => setNote(e.target.value)} placeholder="정한 내용이나 실제로 확인한 내용을 남겨 주세요." /></FieldLabel>
       {current.id === "workplace" && <details><summary>받은 견적 비교하기</summary><p>가격은 직접 받은 견적만 입력하세요. 부가세 포함 기준을 맞춰 비교하며, 적정 시세를 판정하지 않아요.</p>{(state.quotes.length ? state.quotes : [{ name: "", monthly: "", deposit: "", initial: "" }, { name: "", monthly: "", deposit: "", initial: "" }]).map((quote, index, quotes) => <div className={styles.quote} key={index}><h3>견적 {index + 1}</h3>{([['name', '업체 이름'], ['monthly', '월 비용 합계'], ['deposit', '보증금'], ['initial', '초기 비용']] as const).map(([key, label]) => <FieldLabel className={styles.field} key={key}>{label}<TextField aria-label={`견적 ${index + 1} ${label}`} inputMode={key === "name" ? "text" : "numeric"} value={quote[key]} maxLength={key === "name" ? 100 : 20} placeholder={key === "name" ? "견적을 받은 업체" : "원 · 없으면 0"} onChange={e => { const raw = e.target.value.replace(/[^\d,억만천백원\s]/g, ""); const value = key === "name" ? e.target.value : /^[\d,]+$/.test(raw) ? raw.replace(/,/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",") : raw; setState({ ...state, quotes: quotes.map((q, i) => i === index ? { ...q, [key]: value } : q) }); }} />{key !== "name" && <QuoteAmountNote value={quote[key]} />}</FieldLabel>)}{quoteTotals(quote) ? <p>12개월 지출: {quoteTotals(quote)!.outflow.toLocaleString("ko-KR")}원<br />보증금 제외 비용: {quoteTotals(quote)!.fees.toLocaleString("ko-KR")}원</p> : <p>비용을 모두 입력하면 계산해요. 모르는 비용은 0원이 아니에요.</p>}</div>)}<small>월 비용이 12개월 동안 같다는 가정이며 보증금 회수 가능성은 별도 확인해야 해요.</small></details>}
       {current.service === "website" && <div className={styles.services}><AppButton variant="secondary" className={styles.secondary} onClick={() => { setActivePlan(plan.id); router.push(homepageHref(plan.id)); }}>내 사업 홈페이지 열기</AppButton><AppButton variant="secondary" className={styles.secondary} href="/account/support?category=website" target="_blank" rel="noopener noreferrer" aria-label="디자인·개발 견적 문의 (새 탭)">디자인·개발 견적 문의</AppButton><small>고객센터에 필요한 내용을 남겨 주세요. 문의만으로 결제되지는 않아요.</small></div>}
       {current.links && <div className={styles.resources}>{current.links.map(link => <a href={link.url} target="_blank" rel="noopener noreferrer" key={link.url}>{link.title}</a>)}<small>공식 안내 확인: 2026. 9. 9. · 기관 화면에서 최신 내용을 확인해 주세요.</small></div>}
@@ -233,11 +233,11 @@ export default function LaunchWorkspace({ plan, onSaved }: { plan: Plan; onSaved
     </> : <>
       {readCoach(plan.answers)?.stage === "operating" && state.purpose === "launch" && <div className={styles.notice}>
         <p>이제 운영 중인 사업이에요. 시작할 때 남긴 기록은 그대로 두고, 할 일을 운영 중인 사업에 맞게 바꿀 수 있어요.</p>
-        <AppButton variant="secondary" className={styles.secondary} disabled={busy} onClick={() => void switchToImprovement()}>{"'운영 중'으로 바꾸기"}</AppButton>
+        <AppButton variant="secondary" className={styles.secondary} disabled={busy} onClick={() => void switchToImprovement()}>{"'운영 중'으로 변경"}</AppButton>
       </div>}
       {!remaining && <div className={styles.finish}><h2 ref={heading} tabIndex={-1}>{state.purpose === "ideas" ? "아이디어를 정리했어요" : skipped ? "남은 일은 미뤄 뒀어요" : "준비를 다 마쳤어요"}</h2><p>{skipped ? `${skipped}개는 미뤄 뒀어요. 아래에서 눌러 언제든 이어서 할 수 있어요.` : "끝낸 일도 아래에서 다시 열어 고칠 수 있어요."}</p><p>여기 적은 것은 내 준비 기록이에요. 실제 계약 · 신고 · 연결이 끝났다는 뜻은 아니에요.</p><AppButton variant="primary" className={styles.primary} href={businessChatHref(plan.id, "현재 사업의 다음 개선 방향을 함께 정하고 싶어요.")}>대화로 다음 방향 정하기<ChevronRight size={18} aria-hidden="true" /></AppButton></div>}
       {/* 할 일 목록 — 한 줄로 얼마나 했는지, 그 아래 할 일마다 카드 한 장(휴대폰 한 줄 · 넓은 칸 두 줄). 카드를 누르면 그 일이 열린다 */}
-      <div className={styles.progressHeading}>{remaining ? <h2 ref={heading} tabIndex={-1} className={styles.count}>{steps.length}개 중 {done}개 끝냈어요{skipped ? ` · 미뤄 둔 일 ${skipped}개` : ""}</h2> : <span className={styles.count}>{steps.length}개 중 {done}개 끝냈어요{skipped ? ` · 미뤄 둔 일 ${skipped}개` : ""}</span>}<button className={styles.textLink} onClick={() => { setConfig(0); top(); }}>처음 고른 답 바꾸기</button></div>
+      <div className={styles.progressHeading}>{remaining ? <h2 ref={heading} tabIndex={-1} className={styles.count}>{steps.length}개 중 {done}개 끝냈어요{skipped ? ` · 보류 항목 ${skipped}개` : ""}</h2> : <span className={styles.count}>{steps.length}개 중 {done}개 끝냈어요{skipped ? ` · 보류 항목 ${skipped}개` : ""}</span>}<button className={styles.textLink} onClick={() => { setConfig(0); top(); }}>처음 답변 변경</button></div>
       <div className={styles.cardsWrap}><ul className={`${styles.cards} ${styles.cardsTwo}`}>{steps.map(step => {
         const status = stepStatus(state, step), now = step.id === remaining?.id;
         const closed = status === "done" || status === "decided";
@@ -250,7 +250,7 @@ export default function LaunchWorkspace({ plan, onSaved }: { plan: Plan; onSaved
             : <span className={styles.cardStatus} data-state={status}>{STEP_STATUS[status]}</span>}
         </button></li>;
       })}</ul></div>
-      <Link className={styles.textLink} href={agentBoardHref(plan.id)} data-agent-entry="board">대신 준비해 드리는 일 보기<ChevronRight size={18} aria-hidden="true" /></Link>
+      <Link className={styles.textLink} href={agentBoardHref(plan.id)} data-agent-entry="board">준비 대행 보기<ChevronRight size={18} aria-hidden="true" /></Link>
     </>}
     {message && <p role="status">{message}</p>}
     {syncFailed && <AppButton variant="secondary" className={styles.secondary} disabled={busy} onClick={() => void persist(state)}>서버 저장 다시 시도</AppButton>}

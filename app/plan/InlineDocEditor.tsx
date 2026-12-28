@@ -228,11 +228,11 @@ export default function InlineDocEditor({ html: sourceHtml, onChange, onDraft, s
           onClick={() => editor.chain().focus().toggleBlockquote().run()} title="인용">❝</button>
         <span className={styles.tbSep} />
         <button type="button" className={styles.tbBtn}
-          onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} title="표 넣기">표</button>
+          onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} title="표 추가">표</button>
         <button type="button" className={btn(editor.isActive("link"))}
           onClick={async () => {
             const prev = editor.getAttributes("link").href as string | undefined;
-            const url = await askText({ title: "링크 넣기", message: "연결할 주소를 넣어 주세요. 비우면 링크를 없애요.", label: "링크 주소", value: prev ?? "https://", type: "url", confirmLabel: "넣기" });
+            const url = await askText({ title: "링크 추가", message: "연결할 주소를 넣어 주세요. 비우면 링크를 없애요.", label: "링크 주소", value: prev ?? "https://", type: "url", confirmLabel: "추가" });
             if (url === null) return;
             if (!url.trim()) editor.chain().focus().unsetLink().run();
             else editor.chain().focus().setLink({ href: url.trim() }).run();

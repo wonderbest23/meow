@@ -131,7 +131,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
         </div> : empty("아직 사진이 없어요", ImageIcon))}
     </div>
     <TalkSheet name="files" title={CREATE_SHEET_TITLE} open={sheet} onClose={() => setSheet(false)}>
-      <nav className={styles.kinds} aria-label="만들 것" data-files-artifacts={artifacts ? "" : undefined}>
+      <nav className={styles.kinds} aria-label="만들기" data-files-artifacts={artifacts ? "" : undefined}>
         {artifacts && ARTIFACT_SHEET_ROWS.map((row) => { const Icon = ARTIFACT_ICON[row.key], now = (SEND_KEYS as readonly string[]).includes(row.key); return <Link key={row.key} href={now ? "/plan/talk" : talkAskHref(row.key)} onClick={now ? () => queueTalkSend(sessionStore(), row.key) : undefined} className={styles.kind} data-files-kind={row.key}>
           <span className={styles.kindTile} data-files-tile=""><Icon aria-hidden="true" /></span>
           <span className={styles.kindBody}><b className={styles.kindTitle}>{row.title}</b><span className={styles.kindText}>{row.text}</span></span>

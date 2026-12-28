@@ -31,21 +31,21 @@ export function BizMenu({ planId, title, canRename, onRenamed, className, label,
   const [others, setOthers] = useState<Plan[]>([]);
   useEffect(() => { setOthers(otherPlans(planId)); return subscribePlanState(() => setOthers(otherPlans(planId))); }, [planId]);
   const rename = async () => {
-    const next = await askText({ title: "사업 이름 바꾸기", message: "홈페이지 이름은 홈페이지 화면에서 따로 바꿔요.", label: "사업 이름", value: title, confirmLabel: "저장", cancelLabel: "취소" });
+    const next = await askText({ title: "사업 이름 변경", message: "홈페이지 이름은 홈페이지 화면에서 따로 바꿔요.", label: "사업 이름", value: title, confirmLabel: "저장", cancelLabel: "취소" });
     const trimmed = next?.trim().slice(0, 100);
     if (!trimmed || trimmed === title) return;
     /* 이 기기 저장본 + 열린 대화(확정 이름) + 머리줄·목록 알림(renameBusiness) — 저장본에 없는 사업이면 머리줄 이름도 그대로 둔다 */
     if (renameBusiness(planId, trimmed)) onRenamed(trimmed);
   };
   const groups: PopMenuGroup[] = [
-    { key: "this", items: canRename ? [{ key: "rename", label: "이름 바꾸기", icon: <Pencil />, onSelect: () => void rename() }] : [] },
+    { key: "this", items: canRename ? [{ key: "rename", label: "이름 변경", icon: <Pencil />, onSelect: () => void rename() }] : [] },
     { key: "others", heading: "다른 사업", items: others.map(item => ({ key: item.id, label: businessDisplayName(item.title), icon: <b className={styles.menuAvatar}>{businessDisplayName(item.title).slice(0, 1)}</b>, href: studioHref(item.id, "chat") })) },
     { key: "more", items: [
       { key: "all", label: "모든 사업 보기", icon: <LayoutGrid />, href: "/plan?view=all" },
       { key: "new", label: "새 대화", icon: <Plus />, href: "/plan" },
     ] },
   ];
-  return <PopMenu label={label} buttonClassName={className} buttonTitle={`${title} — 사업 전환 · 이름 바꾸기`} groups={groups} menuLabel="사업 메뉴" align={align} />;
+  return <PopMenu label={label} buttonClassName={className} buttonTitle={`${title} — 사업 전환 · 이름 변경`} groups={groups} menuLabel="사업 메뉴" align={align} />;
 }
 
 export type PageOption = { id: Exclude<StudioTab, "chat">; label: string; done: boolean; current: boolean; locked: string | null; unread: boolean };
@@ -71,7 +71,7 @@ export function PageSelect({ options, value, status, live, onSelect, className, 
   const pageName = shown?.label ?? STUDIO_TAB_LABELS[value];
   status = status?.startsWith(`${pageName} · `) ? status.slice(pageName.length + 3) : status;
   const unread = options.some(item => item.unread && item.id !== value);
-  return <PopMenu wide placement={placement} align={align} buttonClassName={className} buttonLabel={`보는 페이지: ${shown?.label ?? STUDIO_TAB_LABELS[value]}${status ? ` · ${status}` : ""}${unread ? " (다른 페이지에 새 소식)" : ""} — 페이지 바꾸기`} menuLabel="페이지 선택" groups={[{ key: "pages", items }]}
+  return <PopMenu wide placement={placement} align={align} buttonClassName={className} buttonLabel={`보는 페이지: ${shown?.label ?? STUDIO_TAB_LABELS[value]}${status ? ` · ${status}` : ""}${unread ? " (다른 페이지에 새 소식)" : ""} — 페이지 변경`} menuLabel="페이지 선택" groups={[{ key: "pages", items }]}
     label={<>
       <i className={styles.selectDot} data-state={shown?.done ? "done" : shown?.locked ? "locked" : "current"} data-live={live || undefined} aria-hidden="true" />
       <span className={styles.selectName}>{shown?.label ?? STUDIO_TAB_LABELS[value]}</span>

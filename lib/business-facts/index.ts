@@ -58,7 +58,7 @@ export function checkFacts(files: Partial<Record<FactGroup, unknown>>, today: st
       }
       seen.add(fact.id);
       if (problems.length) { issues.push({ file, id: fact.id, index, level: "error", message: problems.join(" · ") }); return; }
-      if (fact.status === "verified" && fact.recheckBy < today) issues.push({ file, id: fact.id, index, level: "stale", message: `다시 확인 날(${fact.recheckBy})이 지났어요 — 출처를 다시 열어 확인해 주세요` });
+      if (fact.status === "verified" && fact.recheckBy < today) issues.push({ file, id: fact.id, index, level: "stale", message: `재확인일(${fact.recheckBy})이 지났어요 — 출처를 다시 열어 확인해 주세요` });
       facts.push(fact);
     });
   }
@@ -157,6 +157,6 @@ export function factsForPrompt(matches: FactMatch[]): string {
     `신청·문의: ${fact.agency}`,
     `근거: ${fact.basis.map(item => [item.law, item.article].filter(Boolean).join(" ")).join(", ")}`,
     `출처: ${fact.sources.map(source => `${source.title} ${source.url}`).join(" / ")}`,
-    `확인한 날: ${fact.checkedAt}${stale ? " (다시 확인 필요)" : ""}`,
+    `확인일: ${fact.checkedAt}${stale ? " (다시 확인 필요)" : ""}`,
   ].join("\n")).join("\n\n");
 }

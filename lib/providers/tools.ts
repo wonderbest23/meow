@@ -75,7 +75,7 @@ const lookedSentence = (names: string) => (names ? ` 찾아본 곳은 ${withIeyo
 const whatOf = (region: string, label: string) => `${region ? `${region} ` : ""}${label}`;
 export const PRICE_SAY = {
   /** 종류가 섞인 카드에서 종류를 모르는 줄 무리의 이름 줄(lib/talk/compare.ts kindHeadAt — 21차 13). 종류를 아는 줄은 표의 종류 이름 */
-  otherKind: "그 밖",
+  otherKind: "기타",
   /** 차례의 첫 줄 — 코드가 쓴다(2026-12-09 점검 4차 18: 첫 줄이 없는 차례 · 7 · 8 · 10 · 11: AI 첫 줄이 '신청이나 문의는 보내지 않을게요'라 한 뒤 신청 카드가 떴다). 찾은 일만 말하고 무엇을 하지 않겠다는 약속은 없다 */
   intro: (region: string, label: string) => `가격을 공개한 곳에서 ${withEul(whatOf(region, label))} 찾아봤어요.`,
   /** 아무 곳도 못 찾은 차례의 첫 줄 — '찾아봤어요' 다음 줄에 '찾지 못했어요'가 따로 오지 않게 한 문장(2026-12-09 점검 5차 15 · 18 · 19). 찾아본 곳은 등록된 가격 페이지의 표 이름만(lookedNames) */
@@ -112,7 +112,7 @@ export const PRICE_SAY = {
   national: (region = "") => (region ? `${region}에서도 맡길 수 있는, 지역과 상관없는 곳의 공개 가격이에요.` : "어느 지역에서나 맡길 수 있는 곳의 공개 가격이에요."),
   /** 이번 말에 지역이 없어 이 대화의 앞 말에 나온 지역으로 찾았을 때(동네에서 받는 서비스만 — 표의 regional) — 어디서 온 지역인지 말한다 */
   carried: (region: string) => `지역을 따로 말하지 않으셔서 ${region} 기준으로 찾았어요.`,
-  cautions: (list: readonly string[]) => `주의할 점: ${list.join(" ")}`,
+  cautions: (list: readonly string[]) => `주의사항: ${list.join(" ")}`,
   /** 동네 서비스인데 지역을 어디서도 못 찾았을 때 — '없었어요' 대신 묻는 한 줄(표 한 곳 data/providers/services.json askRegion · 2026-12-20) */
   askRegion: (servicesRaw as { askRegion: string }).askRegion,
   page: "업체 줄을 누르면 그곳 페이지에서 바로 확인하실 수 있어요.",

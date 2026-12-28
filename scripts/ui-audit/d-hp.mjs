@@ -25,7 +25,7 @@ await run("hp-paid", async () => {
   }
   console.log("slug", slug, "btns", JSON.stringify(await p.evaluate(() => [...document.querySelectorAll("#studio-panel-homepage button, #studio-panel-homepage a")].filter(e => e.getBoundingClientRect().width > 0).map(e => (e.innerText || e.getAttribute("aria-label") || "").trim().slice(0, 20)).slice(0, 30))));
   await sweep(p, { screen: "hp-paid", width: W, maxSteps: 10 });
-  const e = await clickText(p, /^(고치기|편집|수정하기|직접 고치기|홈페이지 고치기|편집하기)/); await sleep(3500); console.log("editor", e, p.url());
+  const e = await clickText(p, /^(고치기|편집|수정하기|직접 수정|홈페이지 수정|편집하기)/); await sleep(3500); console.log("editor", e, p.url());
   if (e) await sweep(p, { screen: "hp-editor", width: W, maxSteps: 8 });
   await p.close();
 });

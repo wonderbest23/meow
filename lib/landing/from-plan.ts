@@ -176,7 +176,7 @@ export function landingDraftFromPlan(source: PlanLandingSource): LandingDraft {
       description: index === 0 && whyBetter ? clamp(sentence(whyBetter, "."), 300) : clamp(sentence(item, "."), 300),
     })),
     ...(whyBetter && !solutions.length
-      ? [{ title: "기존 방식과 다른 점", description: clamp(sentence(whyBetter, "."), 300) }]
+      ? [{ title: "기존 방식과의 차이", description: clamp(sentence(whyBetter, "."), 300) }]
       : []),
     /*
      * whyFirst는 "왜 이 고객부터 노리는가"라는 계획서 쪽 논리다. 설명은 손님에게도

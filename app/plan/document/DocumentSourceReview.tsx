@@ -4,7 +4,7 @@ import { apiMessage, userErrorMessage } from "../../../lib/client/user-error";
 import { useState } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 import type { CoachField } from "../../../lib/plan-builder/coach";
-import { COACH_FIELD_LABELS, coachFieldDisplay } from "../../../lib/plan-builder/coach-presentation";
+import { COACH_FIELD_LABELS, coachFieldDisplay, shownFieldLabel } from "../../../lib/plan-builder/coach-presentation";
 import { planOwnerEpoch, type StoredSection } from "../../../lib/plan-builder/plan-store";
 import styles from "./DocumentWorkspace.module.css";
 
@@ -31,9 +31,9 @@ export default function DocumentSourceReview({ planId, sectionKey, source, disab
    * 항목마다 커다란 검토 상자가 붙어 열 개 넘게 되풀이됐다(점검 2026-10-21) — 한 줄로 접어 두고, 누르면 펼친다.
    * 바꾼 답을 계획서에 넣는 일은 위 안내의 '계획서에 반영하기'가 한 번에 한다. 여기는 이 항목만 그대로 두고 싶을 때 쓴다.
    */
-  return <details className={styles.sourceReview} aria-label="바꾼 답 확인">
+  return <details className={styles.sourceReview} aria-label="변경한 답변 확인">
     <summary>이 항목은 바꾸기 전 답으로 썼어요</summary>
-    <dl>{source.fields.map(field => <div key={field.key}><dt>{COACH_FIELD_LABELS[field.key]}</dt><dd>{coachFieldDisplay(field.value)}</dd></div>)}</dl>
+    <dl>{source.fields.map(field => <div key={field.key}><dt>{shownFieldLabel(COACH_FIELD_LABELS[field.key])}</dt><dd>{coachFieldDisplay(field.value)}</dd></div>)}</dl>
     <label><input type="checkbox" disabled={busy || disabled} checked={checked} onChange={event => setChecked(event.target.checked)} />지금 답과 비교했고, 이 항목은 이대로 둬도 괜찮아요</label>
     <button disabled={!checked || disabled || busy} onClick={() => void review()}>{busy ? <LoaderCircle size={15} className={styles.spin} aria-hidden="true" /> : <Check size={15} />}확인했어요</button>
     {error && <p role="alert">{error}</p>}

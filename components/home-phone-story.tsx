@@ -39,7 +39,7 @@ function PhoneScreen() {
       <div className={styles.briefScroll}><div className={styles.briefContent}>
       <span className={styles.eyebrow}>내 사업안</span><h3>동네 가게<br />메뉴 사진 제작</h3><p className={styles.subtle}>AI가 제안한 초안이에요.</p>
       <div className={styles.sectionTabs}><b>사업 소개</b><span>상품과 고객</span><span>비용과 운영</span></div>
-      <section className={styles.briefIntro}><h4>이런 사업이에요</h4><p>가까운 음식점과 카페의 메뉴 사진과 소개문구를 함께 만드는 1인 서비스예요.</p></section>
+      <section className={styles.briefIntro}><h4>사업 소개</h4><p>가까운 음식점과 카페의 메뉴 사진과 소개문구를 함께 만드는 1인 서비스예요.</p></section>
       <div className={styles.conditions} data-phone-focus-target><h4>내 조건에 맞춰서</h4><dl><div><dt>시작 예산</dt><dd>100만원</dd></div><div><dt>투입 가능 시간</dt><dd>주 5시간</dd></div></dl></div>
       <div className={styles.firstStep}><span>첫 시작</span><strong>샘플 1세트로 제안하기</strong><p>먼저 반응을 확인하고, 가격과 작업 시간을 조정해요.</p></div>
       <div className={styles.editActions}><span><MessageCircle />AI와 다듬기</span><span><FileText />직접 수정</span></div>

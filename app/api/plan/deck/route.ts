@@ -69,7 +69,7 @@ export async function GET(req: Request) {
     return new Response(new Uint8Array(buffer), { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.presentationml.presentation", "Cache-Control": "private, no-store", "Content-Disposition": `attachment; filename="business-plan.pptx"; filename*=UTF-8''${encodeURIComponent(`${job.result.brandName} 사업 제안서.pptx`)}` } });
   } catch {
     console.error("[deck]", JSON.stringify({ token: job.token, stage: "rendering", code: "render_failed" }));
-    return json({ message: "파일 제작에 실패했어요. 완성된 발표자료 내용은 보관되어 있으니 내려받기를 다시 눌러 주세요.", code: "render_failed" }, 502);
+    return json({ message: "파일 제작에 실패했어요. 완성된 발표자료 내용은 보관되어 있으니 다운로드를 다시 눌러 주세요.", code: "render_failed" }, 502);
   }
 }
 

@@ -61,7 +61,7 @@ export function documentOperatingContext(answers: Record<string, unknown>): stri
     ...comparePeriods(current, baseline).map(row => `${row.label}: 현재 ${metricValue(row.current, row.unit)}, 이전 ${metricValue(row.previous, row.unit)}, 합계 차이 ${row.delta === null ? "비교 불가" : metricValue(row.delta, row.unit)}`),
     baseline && periodDays(current) !== periodDays(baseline) ? "기간 길이가 달라 합계 차이를 성과 개선이나 성장률로 해석하지 않습니다. 임의 월 환산과 목표 달성률 계산도 금지합니다." : "합계 차이만으로 원인을 확정하지 않습니다.",
     `기록한 고객 반응: ${current.feedback || "미입력"}`,
-    `유지할 점: ${current.keep || "미입력"}`, `바꿀 점: ${current.change || "미입력"}`,
+    `유지 사항: ${current.keep || "미입력"}`, `개선 사항: ${current.change || "미입력"}`,
     `다음 행동: ${current.nextAction || "미입력"}`, `확인 기준: ${current.successCriterion || "미입력"}`,
   ].join("\n");
 }

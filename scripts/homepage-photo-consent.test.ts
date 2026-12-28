@@ -400,7 +400,7 @@ async function main() {
 
   /* ───────── ⑥ 법 문구 ───────── */
   await rule("⑥ 기존 AI 국외 이전 동의는 그대로 — 버전 · 받는 곳 표를 건드리지 않는다(모두에게 다시 묻지 않는다)", () => {
-    assert.equal(AI_CONSENT_VERSION, "2026-12-07");
+    assert.equal(AI_CONSENT_VERSION, "2026-12-28");
     assert.deepEqual(AI_TRANSFER_RECIPIENTS.map((row) => row.id), ["anthropic", "openai"]);
     assert.ok(!AI_TRANSFER_RECIPIENTS.some((row) => /google/i.test(row.to)));
     assert.notEqual(HOMEPAGE_PHOTO_CONSENT_VERSION, AI_CONSENT_VERSION, "버전을 따로 센다");

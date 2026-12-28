@@ -2,7 +2,7 @@
 
 import type { ReactNode, Ref } from "react";
 import type { CoachField } from "../../../lib/plan-builder/coach";
-import { COACH_FIELD_LABELS, coachFieldDisplay } from "../../../lib/plan-builder/coach-presentation";
+import { COACH_FIELD_LABELS, coachFieldDisplay, shownFieldLabel } from "../../../lib/plan-builder/coach-presentation";
 import { PPT_GENERATION_VERIFIED } from "../../../lib/plan-builder/deck-availability";
 import styles from "../BusinessHub.module.css";
 import { StatusBadge, type StatusTone } from "../../../components/status-badge";
@@ -35,14 +35,14 @@ export function WorkspaceSummary({ description, fields, stale, headingRef, child
   description: string; fields?: CoachField[]; stale?: boolean; headingRef?: Ref<HTMLHeadingElement>; children?: ReactNode;
 }) {
   return <>
-    <h2 ref={headingRef} tabIndex={-1}>이런 사업이에요</h2>
+    <h2 ref={headingRef} tabIndex={-1}>사업 소개</h2>
     {(() => {
       const split = splitCircledSteps(description);
       return split ? <>{split.intro && <p>{split.intro}</p>}<ol className={styles.summarySteps}>{split.steps.map(step => <li key={step}>{step}</li>)}</ol>{split.outro && <p>{split.outro}</p>}</> : <p>{description}</p>;
     })()}
     {stale && <div className={styles.notice}><p>대화에서 바꾼 내용이 만들어 둔 사업계획서와 달라요. ‘사업계획서’ 탭에서 확인해 주세요.</p></div>}
     {fields && <dl className={styles.keyFacts} data-workspace-facts>{fields.filter(field => ["customer", "offer", "price", "budget", "hoursPerWeek"].includes(field.key)).map(field => <div className={styles.fact} key={field.key}>
-      <dt>{COACH_FIELD_LABELS[field.key]}{field.basis === "user" ? null : <span>AI 초안</span>}</dt><dd>{coachFieldDisplay(field.value)}</dd>
+      <dt>{shownFieldLabel(COACH_FIELD_LABELS[field.key])}{field.basis === "user" ? null : <span>AI 초안</span>}</dt><dd>{coachFieldDisplay(field.value)}</dd>
     </div>)}</dl>}
     {children}
   </>;
@@ -57,7 +57,7 @@ export function WorkspaceDocumentStatus({ complete, count, total, stale, onOpen,
     {stale && <div className={styles.notice}><h3>수정 내용 반영 필요</h3><p>현재 사업안과 다른 내용이 문서에 남아 있어요. 기존 문서는 유지되며, 대화에서 반영을 요청할 수 있어요.</p></div>}
     <AppButton variant="primary" className={styles.primary} data-workspace-open-document onClick={onOpen}>사업계획서 열기<ChevronRight size={18} aria-hidden="true" /></AppButton>
     {/* 예전엔 PDF·워드가 단추처럼 생긴 꼬리표로 있었는데 눌러도 아무 일이 없었다(대표 요청 2026-10-15) — 안내 한 줄로 */}
-    <p className={styles.downloadNote}>{PPT_GENERATION_VERIFIED ? "PDF·워드·발표자료" : "PDF·워드"} 내려받기는 사업계획서 화면에서 할 수 있어요.</p>
+    <p className={styles.downloadNote}>{PPT_GENERATION_VERIFIED ? "PDF·워드·발표자료" : "PDF·워드"} 다운로드는 사업계획서 화면에서 할 수 있어요.</p>
   </>;
 }
 
@@ -76,7 +76,7 @@ export function WorkspaceHomepageCare({ planId, status, publicPath, sample = fal
     {/* 상태만 한 줄 — 할 일은 아래 단추 이름이 말한다(r37 글 점검) */}
     <p>{status === "published" ? "공개 중이에요" : status === "draft" ? "공개 전이에요" : status === "none" ? "아직 홈페이지가 없어요" : "홈페이지 상태를 확인하고 있어요"}</p>
     <div className={styles.careActions}>
-      <AppButton variant="primary" className={styles.primary} href={homepageHref(planId)}>{status === "published" ? "홈페이지 고치기" : status === "draft" ? "홈페이지 다듬고 공개하기" : status === "none" ? "홈페이지 만들기" : "홈페이지 열기"}<ChevronRight size={18} aria-hidden="true" /></AppButton>
+      <AppButton variant="primary" className={styles.primary} href={homepageHref(planId)}>{status === "published" ? "홈페이지 수정" : status === "draft" ? "홈페이지 수정 · 공개하기" : status === "none" ? "홈페이지 만들기" : "홈페이지 열기"}<ChevronRight size={18} aria-hidden="true" /></AppButton>
       {publicPath && <AppButton as="a" variant="secondary" className={styles.secondary} href={publicPath} target="_blank" rel="noopener">공개된 홈페이지 보기</AppButton>}
     </div>
   </div>;

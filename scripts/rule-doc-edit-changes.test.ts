@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
  *   ② 값이 하나라도 바뀌면 새 판이 생기고 그 값이 글에 있다 — 앞에 준 값은 그대로
  *   ③ 형식만 바꾼 것(워드 → PDF)은 고친 것이다 · 날이 바뀌어 체결일만 달라진 것은 고친 것이 아니다
  *   ③-2 손님이 바꿔 달라고 한 체결일 · 제목 · 아이콘은 그것만 바뀌어도 고친 것이다(2026-12-27 독립 대조: 앞 판을 오늘 날짜로 다시 써서 견주는 바람에 '체결일은 12월 29일' 이 버려졌다)
- *   ④ 약속 칸(4대 보험 · 그 밖의 약속)은 손님이 쓴 문장을 근거로 댈 때만 들어간다 · 개인 정보 칸은 도구 입력에 없다
+ *   ④ 약속 칸(4대 보험 · 특약 사항)은 손님이 쓴 문장을 근거로 댈 때만 들어간다 · 개인 정보 칸은 도구 입력에 없다
  *   ⑤ 약속의 뜻은 AI 가 읽는다 — 코드는 손님 말에서 값을 읽지 않고 AI 가 넘긴 값을 바꾸지 않는다. 코드가 낱말로 읽던 때 독립 대조 네 번이 모두 뒤집힌 값을 찾았다(2026-12-27)
  *   ⑦ 근거 문장이 손님 글에 없거나 값의 숫자가 손님 글에 없으면 적지 않는다
  *   ⑧ 바뀐 약속 자리에 옛 약속이 남지 않는다 — 새로 읽은 값으로 바꾸거나 비운다. 다른 칸을 고칠 때는 그대로
@@ -45,7 +45,7 @@ async function main() {
   }
   /** AI 가 읽어 넘긴 약속 — 값과 근거가 된 손님 문장 */
   const read = (value: string, ...said: string[]) => ({ value, said });
-  const promisesIn = (text: string) => [...text.matchAll(/"((?:4대 보험|그 밖의 약속): [^"]*)"/g)].map((item) => item[1]);
+  const promisesIn = (text: string) => [...text.matchAll(/"((?:4대 보험|특약 사항): [^"]*)"/g)].map((item) => item[1]);
   const contract = (extra: Record<string, unknown> = {}) => ({ title: "근로계약서", format: "docx", request: "아르바이트 근로계약서", ...extra });
 
   await rule("① 새 값이 없는 고침 — 새 판 없음 · 카드 없음 · AI 에게 '바뀐 것이 없다'", async () => {
@@ -113,8 +113,8 @@ async function main() {
       [["4대보험은 가입", "생각해보니 가입 안 할래요"], "insurance", "가입하지 않음", "4대 보험: 가입하지 않음"], [["4대보험은 가입", "죄송해요 3.3%로 할게요"], "insurance", "가입하지 않음", "4대 보험: 가입하지 않음"],
       [["4대보험 안 해요", "죄송한데 가입하는 걸로 바꿔 주세요"], "insurance", "가입", "4대 보험: 가입"], [["4대보험 안 넣으면 안 돼요"], "insurance", "가입", "4대 보험: 가입"],
       [["4대보험은 가입할게요. 직원이 원하면요"], "insurance", "직원이 원하면 가입", "4대 보험: 직원이 원하면 가입"], [["4대보험은 가입", "아 참 가입은 3개월 뒤부터예요"], "insurance", "3개월 뒤부터 가입", "4대 보험: 3개월 뒤부터 가입"],
-      [["특약은 식대 지급. 주말만요"], "extra", "식대 지급(주말만)", "그 밖의 약속: 식대 지급(주말만)"], [["교통비 월 5만원 지원해요\n만근한 경우에만요"], "extra", "교통비 월 5만원 지원(만근한 경우에만)", "그 밖의 약속: 교통비 월 5만원 지원(만근한 경우에만)"],
-      [["특약은 교통비 월 5만원 지원", "교통비는 3만원으로 바꿔 주세요"], "extra", "교통비 월 3만원 지원", "그 밖의 약속: 교통비 월 3만원 지원"], [["야간수당은 없다고 특약에 써 주세요"], "extra", "야간수당 없음", "그 밖의 약속: 야간수당 없음"],
+      [["특약은 식대 지급. 주말만요"], "extra", "식대 지급(주말만)", "특약 사항: 식대 지급(주말만)"], [["교통비 월 5만원 지원해요\n만근한 경우에만요"], "extra", "교통비 월 5만원 지원(만근한 경우에만)", "특약 사항: 교통비 월 5만원 지원(만근한 경우에만)"],
+      [["특약은 교통비 월 5만원 지원", "교통비는 3만원으로 바꿔 주세요"], "extra", "교통비 월 3만원 지원", "특약 사항: 교통비 월 3만원 지원"], [["야간수당은 없다고 특약에 써 주세요"], "extra", "야간수당 없음", "특약 사항: 야간수당 없음"],
     ] as Array<[string[], string, string, string]>) {
       const me = desk(); me.state.said.push(ALL, ...lines);
       const text = await me.spec(String((await me.run("make_document", contract({ fields: { [id]: read(value, ...lines) } }))).artifact_id));
@@ -140,7 +140,7 @@ async function main() {
       assert.match(me.tails.join("\n"), /아직 적지 않았어요/, `${line} — 적지 않았다고 알린다`);
     }
     const won = desk(); won.state.said.push(ALL, "특약은 교통비 월 50000원");
-    assert.deepEqual(promisesIn(await won.spec(String((await won.run("make_document", contract({ fields: { extra: read("교통비 월 50,000원", "특약은 교통비 월 50000원") } }))).artifact_id))), ["그 밖의 약속: 교통비 월 50,000원"], "쉼표만 다른 숫자");
+    assert.deepEqual(promisesIn(await won.spec(String((await won.run("make_document", contract({ fields: { extra: read("교통비 월 50,000원", "특약은 교통비 월 50000원") } }))).artifact_id))), ["특약 사항: 교통비 월 50,000원"], "쉼표만 다른 숫자");
     // 앞서 물은 말에 '네'라고만 답했어도 그 말이 손님 문장 하나면 근거다 · 오래된 말도 근거다 · 띄어쓰기 · 문장부호는 보지 않는다
     for (const lines of [["네"], ["네, 가입이요!"], ["4대보험은  가입할게요.", "가", "나", "다", "라", "마"]]) {
       const me = desk(); me.state.said.push(ALL, ...lines); me.state.history.push({ role: "assistant", text: "4대보험은 가입하실 건가요?" });
@@ -150,13 +150,13 @@ async function main() {
 
   await rule("⑧ 바뀐 약속 자리에 옛 약속이 남지 않는다 — 새 값이거나 비운다 · 다른 칸을 고칠 때는 그대로 · 빼 달라면 뺀다", async () => {
     const start = async () => { const me = desk(); me.state.said.push(ALL, "4대보험은 가입, 특약은 야간수당 없음"); const id = String((await me.run("make_document", contract({ fields: { insurance: read("가입", "4대보험은 가입"), extra: read("야간수당 없음", "특약은 야간수당 없음") } }))).artifact_id); return { me, id, edit: async (line: string, fields: Record<string, unknown>) => { me.state.said.push(line); const out = await me.run("make_document", contract({ artifact_id: id, request: line, fields })); return { out, now: promisesIn(await me.spec(id)) }; } }; };
-    const BOTH = ["4대 보험: 가입", "그 밖의 약속: 야간수당 없음"], sorted = (list: Array<string | undefined>) => [...list].sort();
+    const BOTH = ["4대 보험: 가입", "특약 사항: 야간수당 없음"], sorted = (list: Array<string | undefined>) => [...list].sort();
     assert.deepEqual(sorted((await (await start()).edit("시급은 11,500원으로 할게요", {})).now), sorted(BOTH), "다른 칸만 고침");
     assert.deepEqual(sorted((await (await start()).edit("시급은 11,500원으로 할게요", { insurance: read("가입") })).now), sorted(BOTH), "같은 값을 근거 없이 다시 넘긴 것은 그대로");
     assert.deepEqual((await (await start()).edit("생각해보니 가입 안 할래요 시급은 12,000원", { insurance: read("가입하지 않음", "생각해보니 가입 안 할래요 시급은 12,000원") })).now.includes("4대 보험: 가입하지 않음"), true);
-    assert.deepEqual((await (await start()).edit("음 보험은 좀 바꿀게요 시급은 12,000원", { insurance: read("가입하지 않음", "보험은 안 들어요") })).now, ["그 밖의 약속: 야간수당 없음"], "근거를 찾지 못한 새 값 — 옛 값을 남기지 않고 비운다");
+    assert.deepEqual((await (await start()).edit("음 보험은 좀 바꿀게요 시급은 12,000원", { insurance: read("가입하지 않음", "보험은 안 들어요") })).now, ["특약 사항: 야간수당 없음"], "근거를 찾지 못한 새 값 — 옛 값을 남기지 않고 비운다");
     const gone = await start(), out = await gone.edit("특약 그거 취소요", { extra: read("", "특약 그거 취소요") });
-    assert.equal(out.out.version, 2); assert.deepEqual(out.now, ["4대 보험: 가입"]); assert.match(gone.me.tails.join("\n"), /그 밖의 약속은 뺐어요/);
+    assert.equal(out.out.version, 2); assert.deepEqual(out.now, ["4대 보험: 가입"]); assert.match(gone.me.tails.join("\n"), /특약 사항은 뺐어요/);
   });
 
   await rule("⑦-2 값의 수는 근거로 댄 그 문장에 있는 수 — 대화 다른 곳의 수로는 안 된다 · 글이 아닌 값과 '확인 필요'는 적지 않는다", async () => {
@@ -215,7 +215,7 @@ async function main() {
   await rule("⑨ 적은 것 · 적지 못한 것을 답 끝에 그대로 보여 준다 · 바뀐 것이 없으면 말하지 않는다", async () => {
     const me = desk(); me.state.said.push(ALL, "4대보험은 가입 안 해요. 특약은 식대 지급. 주말만요");
     const id = String((await me.run("make_document", contract({ fields: { insurance: read("가입하지 않음", "4대보험은 가입 안 해요"), extra: read("식대 지급(주말만)", "특약은 식대 지급", "주말만요") } }))).artifact_id);
-    assert.equal(me.tails.join("\n"), "계약서에 이렇게 적었어요.\n- 4대 보험: 가입하지 않음\n- 그 밖의 약속: 식대 지급(주말만)\n다르면 말해 주세요.");
+    assert.equal(me.tails.join("\n"), "계약서에 이렇게 적었어요.\n- 4대 보험: 가입하지 않음\n- 특약 사항: 식대 지급(주말만)\n다르면 말해 주세요.");
     const same = { insurance: read("가입하지 않음", "4대보험은 가입 안 해요"), extra: read("식대 지급(주말만)", "특약은 식대 지급", "주말만요") };
     me.state.said.push("시급은 11,500원으로 할게요"); await me.run("make_document", contract({ artifact_id: id, fields: same }));
     // AI 가 넘기지 않아 코드가 손님 말에서 읽어 바꾼 칸은 무엇을 적었는지 보인다(2026-12-28 독립 대조 14차 — 코드가 잘못 읽은 '3일'이 말없이 적혔다)

@@ -7,7 +7,7 @@ export const PHONE_OUTCOME_KEYS = ["answered", "no_answer", "declined", "busy", 
 export type PhoneOutcome = (typeof PHONE_OUTCOME_KEYS)[number];
 
 export const PHONE_OUTCOMES: Record<PhoneOutcome, { title: string; line: string }> = {
-  answered: { title: "통화 마침", line: "통화를 마쳤어요." },
+  answered: { title: "통화 종료", line: "통화를 마쳤어요." },
   no_answer: { title: "응답 없음", line: "상대가 전화를 받지 않았어요." },
   declined: { title: "거절됨", line: "상대가 전화를 받지 않고 끊었어요." },
   busy: { title: "통화 중", line: "상대가 다른 전화를 하고 있었어요." },

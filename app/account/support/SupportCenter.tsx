@@ -17,7 +17,7 @@ import { faqAnswer, supportFaqCategories } from "../../../lib/support-chat/faq";
 import { nativePlatform } from "../../../lib/native-app";
 
 /** 내 설정의 줄 이름과 같은 제목(lib/prefs/settings-menu.ts 'support' 줄) */
-export const SUPPORT_TITLE = "문의 · 문제 알리기";
+export const SUPPORT_TITLE = "문의 · 문제 신고";
 
 /** 문의 유형 칸의 선 아이콘 — 유형(lib/support-chat/inquiry.ts inquiryCategories)마다 하나. 유형을 더하면 여기도 더한다(타입이 본다) */
 const SUPPORT_TYPE_ICON: Record<InquiryCategory, LucideIcon> = { account: UserRound, plan: FileText, payment: CreditCard, website: Globe, other: MessageCircle };

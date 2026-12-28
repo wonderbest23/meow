@@ -63,10 +63,10 @@ export default function MarketingKitPanel({ plan, onSaved }: { plan: Plan; onSav
       <Megaphone size={20} aria-hidden="true" />
       <div><strong>홍보 키트 · SNS 4주 운영표</strong><p>계획서의 상품·고객·채널로 {labels.placeIntro}, {labels.openingMessage}, {labels.flyer}, 첫 게시물 3개, {labels.reviewRequest}, 4주 SNS 운영표를 한 번에 만들어요.</p></div>
     </div>
-    <AppButton variant={kit ? "secondary" : "primary"} className={kit ? styles.secondary : styles.primary} disabled={busy} onClick={() => void generate()}>{busy ? "만드는 중… (1분 안팎)" : kit ? <><RefreshCw size={16} aria-hidden="true" />다시 만들기</> : "홍보 키트 만들기"}</AppButton>
+    <AppButton variant={kit ? "secondary" : "primary"} className={kit ? styles.secondary : styles.primary} disabled={busy} onClick={() => void generate()}>{busy ? "만드는 중… (약 1분)" : kit ? <><RefreshCw size={16} aria-hidden="true" />다시 만들기</> : "홍보 키트 만들기"}</AppButton>
     {message && <p role="status">{message}</p>}
     {kit && <>
-      <small>만든 날 {new Date(saved!.generatedAt).toLocaleDateString("ko-KR")} · [가격]·[주소]처럼 대괄호는 직접 채워 주세요. 후기·실적은 넣지 않았어요.</small>
+      <small>생성일 {new Date(saved!.generatedAt).toLocaleDateString("ko-KR")} · [가격]·[주소]처럼 대괄호는 직접 채워 주세요. 후기·실적은 넣지 않았어요.</small>
       {block(labels.placeIntro, kit.placeIntro)}
       {block(labels.openingMessage, kit.openingMessage)}
       {block(labels.flyer, `${kit.flyer.headline}\n${kit.flyer.body}\n${kit.flyer.cta}`)}

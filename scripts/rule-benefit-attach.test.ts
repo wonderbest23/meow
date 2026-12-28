@@ -208,9 +208,9 @@ async function main() {
       assert.ok(shown.includes(Math.min(...want)) && shown.includes(Math.max(...want)), `${pick.said}: 줄에 그 구역 값(${want.join(" · ")})이 빠졌다 — ${first}`);
       const split = B.zoneSplit(place);
       if (zone === "mixed") {
-        // 동네마다 갈리는 시 · 구 — 어디가 얼마인지 이름으로 말한다('○○ 안은 A, 그 밖은 B')
-        assert.ok(split && first.includes(`${split.part} 안은 `) && first.includes(", 그 밖은 "), `${pick.said}: 갈리는 곳을 이름으로 말하지 않는다 — ${first}`);
-        const inside = percents(first.slice(first.indexOf(" 안은 "), first.indexOf(", 그 밖은 "))), outside = percents(first.slice(first.indexOf(", 그 밖은 ")));
+        // 동네마다 갈리는 시 · 구 — 어디가 얼마인지 이름으로 말한다('○○ 안은 A, 그 외는 B')
+        assert.ok(split && first.includes(`${split.part} 안은 `) && first.includes(", 그 외는 "), `${pick.said}: 갈리는 곳을 이름으로 말하지 않는다 — ${first}`);
+        const inside = percents(first.slice(first.indexOf(" 안은 "), first.indexOf(", 그 외는 "))), outside = percents(first.slice(first.indexOf(", 그 외는 ")));
         assert.deepEqual([...new Set(inside)], version.values[split.is].main, `${pick.said}: '${split.part} 안'의 값`);
         assert.deepEqual([...new Set(outside)], version.values[split.is === "crowded" ? "metro" : "crowded"].main, `${pick.said}: '그 밖'의 값`);
       } else if (zone === "span") {
@@ -257,7 +257,7 @@ async function main() {
             if (split) {
               // 동네마다 갈리는 곳 — 달라지는 쪽만 말한다(그 쪽의 이름과 새 값). 달라지지 않는 쪽은 다시 말하지 않는다
               const other = split.is === "crowded" ? "metro" : "crowded";
-              const sides = [{ base: split.is, label: `${split.part} 안은 ` }, { base: other, label: "그 밖은 " }] as const;
+              const sides = [{ base: split.is, label: `${split.part} 안은 ` }, { base: other, label: "그 외는 " }] as const;
               const moved = sides.filter((side) => JSON.stringify(version.values[side.base].main) !== JSON.stringify(next!.values[side.base].main));
               for (const side of sides) assert.equal(sentence.includes(side.label), moved.includes(side), `${pick.said}: 예고가 달라지는 쪽만 말하지 않는다 — ${sentence}`);
               const wantSides = [...new Set(moved.flatMap((side) => next!.values[side.base].main))];
@@ -1057,7 +1057,7 @@ async function main() {
 
   await rule("22 동 이름으로 갈리는 곳은 지금의 이름으로 가른다 — 조문이 적은 이름이 지금 없으면 어디로 갔는지가 표에 있고, 이름만으로 갈리는 시 · 구는 지금의 모든 동 · 읍 · 면이 안 · 걸침 · 밖 가운데 하나다", () => {
     // 2026-12-22 3차 대조: 수도권정비계획법 시행령 별표 1(2017-06-20 글 그대로)은 남양주 '가운동'을 적는데, 2017-12-18 다산동이 생겨(남양주시 조례 제1487호 — 가운동 전부 + 도농동 · 지금동 등의 일부 + 진건읍 배양리의 일부)
-    //   다산동 손님이 '… 안은 50%, 그 밖은 75%'를 75%로 읽었다. 조문의 옛 이름을 그대로 베끼면 새 이름의 손님이 '그 밖'이 된다
+    //   다산동 손님이 '… 안은 50%, 그 외는 75%'를 75%로 읽었다. 조문의 옛 이름을 그대로 베끼면 새 이름의 손님이 '그 밖'이 된다
     const emd = JSON.parse(read("lib/korea-emd.json")) as Record<string, string>;
     const nowOf = (sido: string, unit: string) => Object.entries(emd).filter(([, places]) => places.split(";").includes(`${sido}|${unit}`)).map(([name]) => name).sort();
     const official = zones.watch.flatMap((watch) => watch.must).join(" ");

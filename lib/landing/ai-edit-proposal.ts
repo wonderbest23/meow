@@ -149,7 +149,7 @@ export function aiEditErrorMessage(status: number, code?: string | null, message
   if (code === "PLAN_REQUIRED") return "계획서에서 만든 홈페이지만 대화로 고칠 수 있어요. 먼저 대화로 사업계획서를 만들어 주세요.";
   if (code === "BAD_REQUEST") return "무엇을 어떻게 바꿀지 조금 더 적어 주세요(2~1,000자).";
   /* 운영에서 아직 열지 않은 기능이면 미들웨어가 '없는 주소'(NOT_FOUND)로 답한다 */
-  if (code === "NOT_FOUND") return "대화로 홈페이지 고치기는 아직 준비 중이에요. 지금은 홈페이지 화면의 미리보기에서 글을 눌러 직접 고쳐 주세요.";
+  if (code === "NOT_FOUND") return "대화로 홈페이지 수정은 아직 준비 중이에요. 지금은 홈페이지 화면의 미리보기에서 글을 눌러 직접 고쳐 주세요.";
   if (code === "PROJECT_NOT_FOUND") return "홈페이지를 찾지 못했어요. 홈페이지 화면을 새로 고친 뒤 다시 말씀해 주세요.";
   if (code === "PAGE_NOT_FOUND") return "이 디자인은 대화로 고칠 수 없어요. 홈페이지 화면의 편집기에서 직접 고쳐 주세요.";
   if (status === 429) return korean || "요청이 너무 많아요. 잠시 후 다시 말씀해 주세요.";

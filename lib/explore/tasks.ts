@@ -105,7 +105,7 @@ const doc = ["doc"] as const, web = ["browser"] as const, attach = ["attachment"
 
 export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
   // 아이디어 · 시장 — 무엇을 누구에게 팔지, 될 만한지
-  { id: "idea-shape", category: "idea", title: "사업 아이디어 정리", line: "팔 것 · 손님 · 가격을 정리해요.", say: "아직 정한 사업이 없어요. 같이 정해 줘", status: "ready", tools: doc, featured: true },
+  { id: "idea-shape", category: "idea", title: "사업 아이디어 정리", line: "상품 · 고객 · 가격을 정리해요.", say: "아직 정한 사업이 없어요. 같이 정해 줘", status: "ready", tools: doc, featured: true },
   { id: "plan-write", category: "idea", title: "사업계획서 쓰기", line: "정리한 내용으로 계획서를 무료로 써요.", say: "사업계획서 만들어 줘", status: "ready", tools: doc, featured: true },
   { id: "market-check", category: "idea", title: "상권 · 수요 살펴보기", line: "동네 가게와 오가는 사람을 살펴봐요.", say: "내가 하려는 동네 상권을 살펴봐 줘", status: "ready", tools: web },
   { id: "similar-cases", category: "idea", title: "비슷한 사업 사례 찾기", line: "비슷한 사업을 찾아 정리해요.", say: "내 아이디어와 비슷한 사업 사례를 찾아 줘", status: "ready", tools: web },
@@ -116,7 +116,7 @@ export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
   { id: "biz-registration", category: "setup", title: "사업자등록 신청 준비", line: "신청서를 칸 순서대로 채워요. 인증과 제출은 직접.", say: "사업자등록 해 줘", status: "ready", tools: web, featured: true, recipeId: "biz-registration", selfSubmit: true },
   { id: "office-compare", category: "setup", title: "소호오피스 비교", line: "사업자등록할 주소를 추려요. 계약과 결제는 직접.", say: "소호 오피스 찾아 줘", status: "ready", tools: doc, featured: true, recipeId: "office-search", selfSubmit: true },
   { id: "permit-check", category: "setup", title: "내 업종 허가 · 신고 찾기", line: "필요한 허가와 신고를 찾아요.", say: "내 업종에 필요한 허가나 신고가 뭔지 찾아 줘", status: "ready", tools: web },
-  { id: "brand-search", category: "setup", title: "상호 · 상표 겹침 찾기", line: "같은 이름의 상표가 있는지 찾아요.", say: "내 상호와 같은 상표가 있는지 찾아 줘", status: "soon", tools: web, recipeId: "brand-search" },
+  { id: "brand-search", category: "setup", title: "상호 · 상표 중복 확인", line: "같은 이름의 상표가 있는지 찾아요.", say: "내 상호와 같은 상표가 있는지 찾아 줘", status: "soon", tools: web, recipeId: "brand-search" },
   { id: "mail-order", category: "setup", title: "통신판매업 신고 준비", line: "온라인 판매 신고 내용을 채워요. 제출은 직접.", say: "통신판매업 신고 준비해 줘", status: "soon", tools: web, recipeId: "mail-order", selfSubmit: true },
   { id: "food-permit", category: "setup", title: "음식점 영업신고 준비", line: "서류와 순서를 챙겨요. 위생교육과 신고는 직접.", say: "음식점 영업신고 준비해 줘", status: "soon", tools: web, recipeId: "food-permit", selfSubmit: true },
 
@@ -126,7 +126,7 @@ export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
   { id: "break-even", category: "money", title: "본전 계산", line: "언제 본전이 되는지 셈해요.", say: "한 달에 몇 개를 팔아야 본전인지 계산해 줘", status: "ready", tools: doc },
   { id: "funding-story", category: "money", title: "펀딩 소개 글 쓰기", line: "모집 페이지에 넣을 소개 글을 써요.", say: "펀딩 모집 페이지에 넣을 사업 소개 글을 써 줘", status: "ready", tools: doc },
   { id: "gov-support", category: "money", title: "받을 수 있는 지원금 찾기", line: "내 사업에 맞는 공고를 찾아요. 신청은 직접.", say: "내가 받을 수 있는 정부 지원금 찾아 줘", status: "soon", tools: web, recipeId: "gov-support", selfSubmit: true },
-  { id: "policy-loan", category: "money", title: "정책자금 조건 비교", line: "대출의 금리와 조건을 견줘요. 신청은 직접.", say: "소상공인 정책자금 조건 비교해 줘", status: "soon", tools: web, recipeId: "gov-support", selfSubmit: true },
+  { id: "policy-loan", category: "money", title: "정책자금 조건 비교", line: "대출의 금리와 조건을 비교해요. 신청은 직접.", say: "소상공인 정책자금 조건 비교해 줘", status: "soon", tools: web, recipeId: "gov-support", selfSubmit: true },
 
   // 상품 · 가격 — 무엇을 얼마에
   { id: "price-setting", category: "product", title: "가격 정하기", line: "재료비와 시간으로 받을 값을 정해요.", say: "얼마를 받아야 할지 가격을 같이 정해 줘", status: "ready", tools: doc },
@@ -136,8 +136,8 @@ export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
 
   // 판매 채널 — 어디서 팔고 어떻게 돈을 받을지
   { id: "homepage-make", category: "sell", title: "홈페이지 초안 만들기", line: "홈페이지 초안을 무료로 만들어요. 공개는 직접.", say: "내 사업 홈페이지 만들어 줘", status: "ready", tools: doc, featured: true, selfSubmit: true },
-  { id: "channel-compare", category: "sell", title: "온라인 판매처 비교", line: "판매처의 수수료와 조건을 견줘요.", say: "온라인으로 팔 곳들의 수수료와 입점 조건을 비교해 줘", status: "ready", tools: web },
-  { id: "pg-compare", category: "sell", title: "카드 수수료 비교", line: "결제사와 단말기 수수료를 견줘요.", say: "카드 결제 수수료를 비교해 줘", status: "ready", tools: web },
+  { id: "channel-compare", category: "sell", title: "온라인 판매처 비교", line: "판매처의 수수료와 조건을 비교해요.", say: "온라인으로 팔 곳들의 수수료와 입점 조건을 비교해 줘", status: "ready", tools: web },
+  { id: "pg-compare", category: "sell", title: "카드 수수료 비교", line: "결제사와 단말기 수수료를 비교해요.", say: "카드 결제 수수료를 비교해 줘", status: "ready", tools: web },
   { id: "store-join", category: "sell", title: "온라인 스토어 입점 신청", line: "입점 신청서 내용을 채워요. 로그인과 인증은 직접.", say: "온라인 스토어 입점 신청 준비해 줘", status: "soon", tools: web, recipeId: "smartstore-join", selfSubmit: true },
 
   // 홍보 — 알리기
@@ -160,9 +160,9 @@ export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
   { id: "supplier-mail", category: "ops", title: "거래처 문의 글 초안", line: "견적 문의 글을 써요. 보내는 것은 직접.", say: "거래처에 보낼 견적 문의 글을 써 줘", status: "ready", tools: doc },
   { id: "order-list", category: "ops", title: "정기 주문 목록 정리", line: "자주 사는 재료를 목록으로 묶어요.", say: "매주 사는 재료를 주문 목록으로 정리해 줘", status: "ready", tools: doc },
   { id: "stock-sheet", category: "ops", title: "재고 표 만들기", line: "품목과 남은 양을 표로 정리해요.", say: "재고를 관리할 표를 만들어 줘", status: "ready", tools: doc },
-  { id: "quote-compare", category: "ops", title: "거래처 견적 비교", line: "받은 견적의 값과 조건을 견줘요.", say: "거래처 견적서를 올릴게요. 값과 조건을 비교해 줘", status: "ready", tools: attach },
+  { id: "quote-compare", category: "ops", title: "거래처 견적 비교", line: "받은 견적의 값과 조건을 비교해요.", say: "거래처 견적서를 올릴게요. 값과 조건을 비교해 줘", status: "ready", tools: attach },
   { id: "low-price", category: "ops", title: "재료 · 비품 싼 곳 찾기", line: "같은 물건의 값을 여러 곳에서 찾아요. 결제는 직접.", say: "재료와 비품을 싸게 파는 곳을 찾아 줘", status: "ready", tools: web, selfSubmit: true },
-  { id: "reorder", category: "ops", title: "늘 사던 것 다시 주문 넣기", line: "장바구니까지 담아 둬요. 결제는 직접.", say: "지난번에 산 것을 다시 주문해 줘", status: "ready", tools: web, selfSubmit: true },
+  { id: "reorder", category: "ops", title: "늘 사던 것 재주문", line: "장바구니까지 담아 둬요. 결제는 직접.", say: "지난번에 산 것을 다시 주문해 줘", status: "ready", tools: web, selfSubmit: true },
   { id: "visit-booking", category: "ops", title: "업체 방문 예약 잡기", line: "수리 · 설치 업체에 날짜를 잡아요. 결제는 직접.", say: "업체 방문 예약을 잡아 줘", status: "soon", tools: ["booking", "phone"], selfSubmit: true },
   { id: "phone-ask", category: "ops", title: "전화로 물어보기", line: "대신 전화해 답을 받아 와요.", say: "대신 전화해서 물어봐 줘", status: "soon", tools: ["phone"] },
 
@@ -177,14 +177,14 @@ export const EXPLORE_TASKS: ReadonlyArray<ExploreTask> = [
   { id: "quote-draft", category: "paper", title: "견적서 초안", line: "품목과 값으로 견적서를 써요.", say: "견적서 초안을 써 줘", status: "ready", tools: doc },
   { id: "receipt-sort", category: "paper", title: "영수증 정리", line: "영수증 사진을 표로 정리해요.", say: "영수증 사진을 올릴게요. 경비 표로 정리해 줘", status: "ready", tools: attach },
   { id: "tax-calendar", category: "paper", title: "세금 내는 날 정리", line: "내 사업의 신고 · 납부 날짜를 모아요.", say: "내 사업이 신고하고 내야 하는 세금 날짜를 정리해 줘", status: "ready", tools: doc },
-  { id: "tax-accountant", category: "paper", title: "세무사 기장료 비교", line: "값을 공개한 세무사를 견줘요. 계약은 직접.", say: "세무사 기장료 싼 곳 비교해 줘", status: "ready", tools: doc, selfSubmit: true },
+  { id: "tax-accountant", category: "paper", title: "세무사 기장료 비교", line: "값을 공개한 세무사를 비교해요. 계약은 직접.", say: "세무사 기장료 싼 곳 비교해 줘", status: "ready", tools: doc, selfSubmit: true },
   { id: "tax-papers", category: "paper", title: "세무사가 달라는 서류 챙기기", line: "어디서 떼는지 순서대로 알려 줘요.", say: "세무사가 달라는 서류 목록을 올릴게요. 어디서 떼는지 알려 줘", status: "ready", tools: ["attachment", "browser"] },
   { id: "contract-read", category: "paper", title: "계약서 읽고 요약", line: "계약서에서 꼭 볼 곳을 짚어요.", say: "계약서를 올릴게요. 읽고 꼭 볼 곳을 짚어 줘", status: "ready", tools: attach },
   { id: "tax-invoice", category: "paper", title: "세금계산서 발행 준비", line: "발행 내용을 채워요. 인증과 발행은 직접.", say: "세금계산서 발행 준비해 줘", status: "soon", tools: web, recipeId: "tax-invoice", selfSubmit: true },
   { id: "vat-filing", category: "paper", title: "부가세 신고 준비", line: "신고서에 넣을 내용을 챙겨요. 확인과 제출은 직접.", say: "부가세 신고 준비해 줘", status: "soon", tools: ["attachment", "browser"], recipeId: "tax-filing", selfSubmit: true },
 
   // 키우기 · 정리 — 돌아보고 늘리고, 접을 때는 깔끔하게
-  { id: "month-review", category: "grow", title: "이번 달 장사 돌아보기", line: "매출과 비용을 보고 고칠 점을 짚어요.", say: "이번 달 장사를 같이 돌아봐 줘", status: "ready", tools: doc },
+  { id: "month-review", category: "grow", title: "이번 달 장사 돌아보기", line: "매출과 비용을 보고 개선점을 짚어요.", say: "이번 달 장사를 같이 돌아봐 줘", status: "ready", tools: doc },
   { id: "new-item", category: "grow", title: "새 메뉴 · 상품 아이디어", line: "더할 메뉴나 상품을 골라 봐요.", say: "우리 가게에 더할 새 메뉴나 상품 아이디어를 줘", status: "ready", tools: doc },
   { id: "export-check", category: "grow", title: "해외 판매 알아보기", line: "해외에 팔 방법과 조건을 찾아요.", say: "내 상품을 해외에 팔 수 있는 방법을 찾아 줘", status: "ready", tools: web },
   { id: "close-steps", category: "grow", title: "폐업할 때 할 일 정리", line: "폐업 신고와 세금 순서를 알려 줘요. 신고는 직접.", say: "가게를 접으려면 뭘 해야 하는지 순서대로 알려 줘", status: "ready", tools: doc, selfSubmit: true },

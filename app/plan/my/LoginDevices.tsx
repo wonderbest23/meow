@@ -35,7 +35,7 @@ export function LoginDevices() {
       {items.map((item) => <div key={item.id} className={styles.protItem} data-device={item.current ? "current" : "other"}>
         <MonitorSmartphone className={styles.protIcon} aria-hidden="true" />
         <span className={styles.protText}><b className={styles.protName}>{item.label}{item.current ? " · 이 기기" : ""}</b><span className={styles.protSub}>{item.lastSeen}</span></span>
-        {item.current ? null : <button type="button" className={styles.protCut} onClick={() => void call("/api/account/login-sessions", "DELETE", { id: item.id }, `${item.label}에서 로그아웃했어요.`)} disabled={busy}>끊기</button>}
+        {item.current ? null : <button type="button" className={styles.protCut} onClick={() => void call("/api/account/login-sessions", "DELETE", { id: item.id }, `${item.label}에서 로그아웃했어요.`)} disabled={busy}>해제</button>}
       </div>)}
     </div>
     <button type="button" className={styles.protDanger} onClick={() => setAsk(true)} disabled={busy || others === 0} data-revoke-others="">다른 기기 모두 로그아웃</button>

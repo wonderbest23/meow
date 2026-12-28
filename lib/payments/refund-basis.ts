@@ -53,13 +53,13 @@ export async function refundBasis(requestId: string, now = Date.now()): Promise<
     if (product === "homepage-make") {
       const domain = readDomainRequest((order.opportunity as { domainRequest?: unknown } | null)?.domainRequest);
       const address = domain?.status === "registered" ? { registeredAt: domain.registeredAt ?? work.approvedAt } : null;
-      lines.push(`주소: ${domain ? `${domain.domain} · ${address ? "등록됨" : "등록 전"}` : "아직 정하지 않음"}`);
-      lines.push(`시작: ${day(work.startedAt)} · 완성 알림: ${day(work.readyAt)} · 공개: ${day(work.approvedAt)} · 고치기 ${work.fixes.length}번`);
+      lines.push(`도메인: ${domain ? `${domain.domain} · ${address ? "등록됨" : "등록 전"}` : "아직 신청하지 않음"}`);
+      lines.push(`시작: ${day(work.startedAt)} · 완성 알림: ${day(work.readyAt)} · 공개: ${day(work.approvedAt)} · 수정 요청 ${work.fixes.length}회`);
       ({ suggested, why: suggestedWhy } = homepageMakeRefund(order.amount, work, address, asked));
     } else if (paidAt) {
       const orders = order.ownerId ? await listHomepageWork({ ownerId: order.ownerId, planId }) : [];
       const term = homepageCareTerms(orders.filter(item => item.kind === "care")).find(item => item.orderId === order.orderId) ?? homepageCareTerms([{ paidAt }])[0];
-      lines.push(`관리 기간: ${day(term.from)} ~ ${day(term.until)} · 고친 횟수 ${work.fixes.filter(fix => fix.doneAt).length}번 · 남은 요청 ${openFixes(work).length}건`);
+      lines.push(`관리 기간: ${day(term.from)} ~ ${day(term.until)} · 수정 완료 ${work.fixes.filter(fix => fix.doneAt).length}회 · 남은 요청 ${openFixes(work).length}건`);
       ({ suggested, why: suggestedWhy } = homepageCareRefund(order.amount, work, term.until, asked));
     }
   } else if (product === "tokens" && planId && order.ownerId) {
