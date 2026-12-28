@@ -434,9 +434,9 @@ async function main() {
     assert.match(line!, /따로 동의한 경우에만/);
     assert.match(line!, /홈페이지 AI 시안 · 사진 만들기를 쓸 때/);
     assert.match(line!, /철회/);
-    /* 맨 위는 2027-01-12 홈페이지 대신 만들기(대표 승인 2026-12-28) — 사진 동의의 두 줄은 그 아래 그대로 */
+    /* 맨 위는 2027-01-12 홈페이지 제작(대표 승인 2026-12-28) — 사진 동의의 두 줄은 그 아래 그대로 */
     assert.equal(PRIVACY_POLICY_HISTORY[0].date, "2027-01-12");
-    assert.match(PRIVACY_POLICY_HISTORY[0].summary, /대신 만들기/);
+    assert.match(PRIVACY_POLICY_HISTORY[0].summary, /홈페이지 제작/);
     assert.equal(PRIVACY_POLICY_HISTORY[1].date, "2026-12-18");
     assert.match(PRIVACY_POLICY_HISTORY[1].summary, /시안/);
     assert.equal(PRIVACY_POLICY_HISTORY[2].date, "2026-12-17");

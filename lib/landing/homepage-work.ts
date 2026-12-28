@@ -1,7 +1,7 @@
 import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_MAKE_ADDRESS_AMOUNT, HOMEPAGE_CARE_DAYS, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_RENEW_DAYS, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_WORK_SALE_FROM } from "../payments/domain";
 
 /*
- * 홈페이지 대신 만들기 · 한 달 관리 — 일의 단계(순수 함수, 화면과 서버가 같이 쓴다).
+ * 홈페이지 제작 · 홈페이지 관리 — 일의 단계(순수 함수, 화면과 서버가 같이 쓴다).
  * 단계는 따로 적지 않고 기록(시작 · 완성 알림 · 공개 · 고치기)에서 읽는다 — 적힌 단계와 기록이 어긋날 수 없다.
  *   paid(결제됨) → making(만드는 중) → ready(손님 확인) → [고쳐 주세요 = making] → approved(공개 = 완성)
  * 기록은 payment_orders.opportunity.work 에 남는다(lib/payments/homepage-work-orders.ts).
@@ -83,7 +83,7 @@ export const HOMEPAGE_WORK_MESSAGES = {
   DOMAIN_TAKEN: "이미 다른 사람이 쓰고 있는 주소예요. 다른 주소를 적어 주세요.",
   SLUG_TAKEN: "이 무료 주소는 다른 홈페이지가 쓰고 있어요.",
   HOMEPAGE_BEING_MADE: "담당자가 만들고 있어요. 다 만들면 공개할 수 있어요.",
-  HOMEPAGE_MAKE_ADDRESS: "홈페이지 대신 만들기에 든 주소예요. ‘다른 주소 받기’를 눌러 주세요.",
+  HOMEPAGE_MAKE_ADDRESS: "홈페이지 제작에 든 주소예요. ‘다른 주소 받기’를 눌러 주세요.",
 } as const;
 
 /** 한 걸음 — 할 수 없는 걸음이면 까닭(위 표)을 돌려주고 기록은 그대로다 */
@@ -117,7 +117,7 @@ export function stepHomepageWork(kind: HomepageWorkKind, work: HomepageWork, act
 
 const DAY = 86_400_000;
 /**
- * 한 달 관리의 기간 — 결제 순서대로, 각 30일은 '결제일'과 '그때까지의 끝나는 날' 중 늦은 날부터 센다(미리 사도 남은 날이 사라지지 않게).
+ * 홈페이지 관리의 기간 — 결제 순서대로, 각 30일은 '결제일'과 '그때까지의 끝나는 날' 중 늦은 날부터 센다(미리 사도 남은 날이 사라지지 않게).
  */
 export function homepageCareTerms<T extends { paidAt: string }>(orders: T[]): Array<T & { from: string; until: string }> {
   let end = 0;

@@ -47,7 +47,7 @@ export async function POST(request: Request) {
   if (!planId) {
     return NextResponse.json({ error: "plan_required", message: "결제할 사업 정보가 없어요. 홈페이지 화면에서 다시 시도해 주세요." }, { status: 400 });
   }
-  /* 홈페이지 대신 만들기 — 담당자가 물어보고 다 만들었다고 알릴 번호가 꼭 있어야 한다 */
+  /* 홈페이지 제작 — 담당자가 물어보고 다 만들었다고 알릴 번호가 꼭 있어야 한다 */
   if (product === "homepage-make" && !noticePhone) {
     return NextResponse.json({ error: "phone_required", message: "연락받을 휴대폰 번호를 적어 주세요." }, { status: 400 });
   }
@@ -91,7 +91,7 @@ export async function POST(request: Request) {
   // 지운 문서·남의 문서 번호로는 결제하지 않는다
   const missing = await planNotInMyList(planId, identity.hash);
   if (missing) return missing;
-  /* 홈페이지 대신 만들기 · 한 달 관리 — 파는 날부터, 이 사업에 살 수 있는 때만(lib/payments/homepage-work-orders.ts). 도메인 상품의 확인은 거치지 않는다 */
+  /* 홈페이지 제작 · 홈페이지 관리 — 파는 날부터, 이 사업에 살 수 있는 때만(lib/payments/homepage-work-orders.ts). 도메인 상품의 확인은 거치지 않는다 */
   const homepageWork = product === "homepage-make" ? "make" as const : product === "homepage-care" ? "care" as const : null;
   if (homepageWork) {
     const block = await homepageWorkSaleBlock(homepageWork, identity.userId, identity.hash, planId);
@@ -104,7 +104,7 @@ export async function POST(request: Request) {
   if (product === "domain-purchase" && !renewal) {
     return NextResponse.json({ error: "product_closed", message: "도메인을 대신 사 드리는 서비스는 지금 받지 않아요. 이미 가진 도메인은 연결할 수 있어요." }, { status: 410 });
   }
-  // 연결 설정(Cloudflare)이 없으면 결제만 받고 연결을 못 한다 — 결제 전에 막는다(대신 만들기에도 내 주소 1년이 들어 있다)
+  // 연결 설정(Cloudflare)이 없으면 결제만 받고 연결을 못 한다 — 결제 전에 막는다(홈페이지 제작에도 내 주소 1년이 들어 있다)
   if (homepageWork !== "care" && !cloudflareSaasConfigured()) {
     return NextResponse.json({ error: "domain_unavailable", message: "도메인 연결을 지금 준비하고 있어요. 잠시 후 다시 시도해 주세요." }, { status: 503 });
   }

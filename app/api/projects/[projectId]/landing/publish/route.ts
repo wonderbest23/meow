@@ -27,7 +27,7 @@ export async function POST(
     const body = await request.json().catch(() => ({}));
     if (!body || !Object.hasOwn(body, "expectedUpdatedAt")) return NextResponse.json({ error: { code: "LANDING_VERSION_REQUIRED", message: "공개할 저장 버전을 확인해 주세요. 새로고침 후 다시 시도해 주세요." } }, { status: 428 });
     const { expectedUpdatedAt } = schema.parse(body);
-    /* 대신 만들기를 맡긴 홈페이지 — 만드는 중에는 공개를 멈추고, 다 만든 것을 공개하면 완성으로 적는다(lib/payments/homepage-work-orders.ts) */
+    /* 홈페이지 제작을 맡긴 홈페이지 — 만드는 중에는 공개를 멈추고, 다 만든 것을 공개하면 완성으로 적는다(lib/payments/homepage-work-orders.ts) */
     const planId = identity.userId ? String(((await getProject(projectId, identity.hash))?.opportunity as { planId?: unknown } | undefined)?.planId ?? "") : "";
     if (identity.userId && planId && await homepageBeingMade(identity.userId, planId)) {
       return NextResponse.json({ error: { code: "HOMEPAGE_BEING_MADE", message: HOMEPAGE_WORK_MESSAGES.HOMEPAGE_BEING_MADE } }, { status: 409 });

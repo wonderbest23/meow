@@ -77,7 +77,7 @@ export function homepagePickNameKeys(option: HomepageDraftOption): { mood: Messa
   return { mood: `homepage.pick.mood.${option.theme ?? "base"}` as MessageKey, design: `homepage.pick.design.${DESIGN_NAME[option.page] ?? "consult"}` as MessageKey };
 }
 
-/** 사업 정보 — 디자인 바꾸기(components/homepage-kit-panel.tsx pickTemplate)와 같은 원천 */
+/** 사업 정보 — 새 디자인을 만드는 원천 */
 function contentOf(draft: LandingDraft) {
   return {
     businessName: draft.businessName.trim() || draft.pageData?.businessContent?.businessName || "",
@@ -99,7 +99,7 @@ export function draftForOption(draft: LandingDraft, option: HomepageDraftOption)
   if (option.page !== bw.page) {
     const businessContent = contentOf(draft);
     const base: LandingDraft = { ...draft, pageData: { ...data, businessContent } };
-    /* sourceSnapshot 의 칸 이름(노드 id)은 옛 디자인 것이다 — 디자인 바꾸기(components/homepage-kit-panel.tsx pickTemplate)와 같다 */
+    /* sourceSnapshot 의 칸 이름(노드 id)은 옛 디자인 것이다 — 새 디자인에 넘기지 않는다 */
     next = switchHomepageDesign(base, option.page, () => createBusinessTemplate(businessContent, option.page));
   }
   const pageData = { ...next.pageData! };

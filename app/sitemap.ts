@@ -16,7 +16,7 @@ const PUBLIC_PAGES: Array<{ path: string; priority: number; changeFrequency: "we
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  /* 손님 도메인으로 열면 그 홈페이지 한 장만 — 네이버 · 구글에 등록할 때 내는 사이트맵(홈페이지 대신 만들기) */
+  /* 손님 도메인으로 열면 그 홈페이지 한 장만 — 네이버 · 구글에 등록할 때 내는 사이트맵(홈페이지 제작) */
   const customer = customerSiteHost((await headers()).get("x-forwarded-host") ?? (await headers()).get("host"));
   if (customer) return [{ url: `https://${customer}/`, changeFrequency: "weekly", priority: 1 }];
   return PUBLIC_PAGES.map(page => ({ url: page.path === "/" ? BASE : `${BASE}${page.path}`, changeFrequency: page.changeFrequency, priority: page.priority }));

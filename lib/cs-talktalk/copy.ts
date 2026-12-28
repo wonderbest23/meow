@@ -219,7 +219,7 @@ export const TALK_UI = {
 /** 사장님 화면 — 홈페이지 편집 '문의 알림 · 손님 문의'의 톡톡 연결 칸 */
 export const TALK_CONNECT = {
   title: "네이버 톡톡 문의 받기",
-  line: "톡톡으로 온 손님 말을 '손님 문의'에 모으고, 여기서 바로 답해요.",
+  line: "톡톡으로 온 말도 '손님 문의'에서 답해요.",
   start: "연결 시작",
   step1: "아래 주소를 복사해 {center} > {devTools}의 '{eventUrl}' 칸에 붙여넣어 주세요.",
   copy: "주소 복사",

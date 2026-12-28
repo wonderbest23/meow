@@ -1,15 +1,15 @@
 /*
- * 규칙 시험 — 홈페이지 대신 만들기(99,000원 한 번) · 한 달 관리(19,000원). 2026-12-28 사장님 "이 값으로 시작". 실제 AI 0 · 실제 결제 0 · 운영 DB 0(메모리).
+ * 규칙 시험 — 홈페이지 제작(99,000원 한 번) · 홈페이지 관리(19,000원). 2026-12-28 사장님 "이 값으로 시작". 실제 AI 0 · 실제 결제 0 · 운영 DB 0(메모리).
  *  ① 파는 날 전에는 서버가 팔지 않고, 화면에도 값이 나오지 않는다 · 시행일 = 파는 날 = 약관 판
  *  ② 단계 — 결제됨 → 만드는 중 → 확인 → (고쳐 주세요 ↺) → 공개. 건너뛰거나 되돌아가지 못하고 고치기는 횟수까지만
  *  ③ 환불 셈 = 약관 글 = 결제 화면 글(공개 전 전액 · 공개 뒤 주소 몫 · 관리는 남은 고치기만큼)
  *  ④ 운영자가 손님 초안을 여는 문은 결제됐고(환불 안 함) 할 일이 있는 주문에서만 열린다
  *  ⑤ 만드는 중에는 공개할 수 없다 · 공개 전에 환불하면 맡기기 전 모습으로
  *  ⑥ 손님 화면으로 나가는 값에 명의자 정보 · 주문 원본이 없다 · 남의 주문은 못 만진다
- *  ⑦ 한 달 관리의 기간은 이어지고, 끝나기 7일 전부터만 더 산다
+ *  ⑦ 홈페이지 관리의 기간은 이어지고, 끝나기 7일 전부터만 더 산다
  *  ⑧ 검색 등록 — 확인 글자만 받고(태그째 붙여도), 손님 주소는 자기 주소만 말한다
  *  ⑨ 앱 안에서는 값 · 사는 길이 없다
- *  ⑪ 공개 뒤 주소 몫만 돌려준 주문 — 만든 홈페이지와 한 달 관리는 남고, 주소와 다시 팔기만 닫힌다
+ *  ⑪ 공개 뒤 주소 몫만 돌려준 주문 — 만든 홈페이지와 홈페이지 관리는 남고, 주소와 다시 팔기만 닫힌다
  *  ⑫ 돈을 두 번 받지 않고, 동시에 눌러도 한쪽 기록이 사라지지 않고, 공개 기록이 실패해도 다시 맞춘다
  *  ⑩ 파는 상품의 결제 문자는 문자 서버가 아는 이름으로 간다(모르는 이름이면 문자가 통째로 거절된다)
  */
@@ -98,7 +98,10 @@ async function main() {
     const terms = JSON.stringify(legal.createLegalDocument("terms", legal.defaultPlatformLegalSettings));
     for (const line of [`${price.HOMEPAGE_MAKE_PRODUCT_NAME}: ${won(amount)}`, `${price.HOMEPAGE_CARE_PRODUCT_NAME}: ${won(care)}`, "자동 결제 없음", `시행일 ${price.HOMEPAGE_WORK_SALE_FROM}: ${price.HOMEPAGE_MAKE_PRODUCT_NAME}`, "시행일 2027-01-05: 사업계획서를 무료로"]) assert.ok(terms.includes(line), line);
     const checkout = read("app/plan/pay/PlanCheckout.tsx");
-    for (const line of ["공개하기 전에는 전액 환불하고", "주소 몫 {HOMEPAGE_MAKE_ADDRESS_AMOUNT.", "7일 이내 전액, 그 뒤 남은 개월 수만큼", "쓰지 않은 고치기만큼 환불합니다"]) assert.ok(checkout.includes(line), `결제 화면: ${line}`);
+    /* 결제 화면은 결제 전에 알아야 하는 한도(전액 · 공개 뒤 제한 · 주소 몫 값)만 짧게 적고, 전문은 그 줄이 여는 환불 기준(/refund — 위에서 본 약관 글)이 맡는다(2026-12-28 사장님 "설명을 주구장창") */
+    for (const line of ["공개 전에는 전액, 공개한 뒤에는 제작비를 빼고 주소 몫 ${HOMEPAGE_MAKE_ADDRESS_AMOUNT.", "쓰지 않은 고치기만큼 환불해요. ${HOMEPAGE_CARE_DAYS}일이 지나면 환불하지 않아요."]) assert.ok(checkout.includes(line), `결제 화면: ${line}`);
+    assert.match(checkout, /key: "refund", label: "취소·환불 기준 동의", href: "\/refund", note: REFUND\[product\]/, "결제 화면: 한도와 전문 링크가 동의 줄 하나에 있다");
+    assert.match(checkout, /personalizedDigitalNoRefund: Boolean\(next\.refund\)/, "결제 화면: 그 줄 하나로 환불 제한 확인까지 받는다(서버는 둘 다 본다)");
   });
 
   /* ── 실제 서버 함수로(메모리) ── */
@@ -187,14 +190,14 @@ async function main() {
     assert.equal(term.expiresAt?.slice(0, 10), "2028-02-10");
   });
 
-  await rule("⑪ 공개 뒤 주소 몫만 환불 — 만든 홈페이지 · 한 달 관리는 남고 다시 팔지 않는다 · 공개 전이거나 관리의 일부 환불은 닫힌다", async () => {
+  await rule("⑪ 공개 뒤 주소 몫만 환불 — 만든 홈페이지 · 홈페이지 관리는 남고 다시 팔지 않는다 · 공개 전이거나 관리의 일부 환불은 닫힌다", async () => {
     const [made] = await orders.listHomepageWork({ orderId: "make-1" }), address = { domain: "mybrand.kr", status: "registered", registeredAt: "2027-02-10T00:00:00Z" };
     for (const domainRequest of [undefined, address]) {
       orders.seedHomepageWorkRow({ ...made.row, status: "partial_canceled", opportunity: { ...made.row.opportunity, ...(domainRequest ? { domainRequest } : {}) } });
       const view = await orders.homepageWorkViewFor(owner, hash, planId);
       assert.equal(view.offer, false, "완성한 손님에게 또 팔지 않는다"); assert.equal(view.make?.state, "approved");
       assert.equal(view.make?.addressOpen, false, "돌려준 주소를 다시 받지 않는다"); assert.equal(view.make?.address, null);
-      assert.equal(await saleBlock("make"), "already_paid"); assert.equal(await saleBlock("care"), null, "한 달 관리는 살 수 있다");
+      assert.equal(await saleBlock("make"), "already_paid"); assert.equal(await saleBlock("care"), null, "홈페이지 관리는 살 수 있다");
       assert.notEqual(await codeOf(() => orders.askHomepageAddress(owner, planId, "mybrand.kr", { name: "홍길동", phone: "01000000000", postalCode: "03900", address: "서울특별시 마포구 월드컵로 12", addressDetail: "" })), null);
       assert.equal(await codeOf(() => orders.stepHomepageOrder("make-1", { type: "search", host: "www.mybrand.kr", naver: "", google: "", finished: false })), "NOT_FOUND");
       assert.equal((await orders.listHomepageWork()).filter(order => order.orderId === "make-1").length, 1, "처리함에 남는다");
@@ -233,7 +236,7 @@ async function main() {
     assert.ok(registrar.includes('.eq("opportunity->domainRequest->>domain", String(request.domain ?? ""))'), "비운 주소의 등록을 맡지 않는다");
   });
 
-  await rule("⑦ 한 달 관리 — 공개한 뒤에만 · 이어 붙고 · 끝나기 7일 전부터 더 산다", async () => {
+  await rule("⑦ 홈페이지 관리 — 공개한 뒤에만 · 이어 붙고 · 끝나기 7일 전부터 더 산다", async () => {
     const terms = work.homepageCareTerms([{ paidAt: "2027-02-25T00:00:00Z" }, { paidAt: "2027-02-01T00:00:00Z" }]);
     assert.deepEqual(terms.map(term => [term.from.slice(0, 10), term.until.slice(0, 10)]), [["2027-02-01", "2027-03-03"], ["2027-03-03", "2027-04-02"]]);
     const one = work.homepageCareTerms([{ paidAt: "2027-02-01T00:00:00Z" }]);
@@ -279,6 +282,6 @@ async function main() {
   });
 
   if (failures.length) { console.log(`${failures.length}개 규칙이 지켜지지 않아요`); process.exit(1); }
-  console.log("홈페이지 대신 만들기 규칙 통과");
+  console.log("홈페이지 제작 규칙 통과");
 }
 void main();

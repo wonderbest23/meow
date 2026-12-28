@@ -58,11 +58,11 @@ ok(() => {
   const menu = read("app/plan/SettingsMenu.tsx");
   for (const label of ["결제 내역", "알림 설정", "고객센터", "약관·정책"]) assert.match(menu, new RegExp(`label: "${label}"`));
 });
-// 3 결제 화면 맨 위 그림은 늘 여는 그림(경고 ! 아님)
+// 3 결제 화면 맨 위에 경고 그림(!)이 뜨지 않는다 — 2026-12-28 부터 그림 없이 이름 · 값이 맨 위(lib/look/tidy.json)
 ok(() => {
   const pay = read("app/plan/pay/PlanCheckout.tsx");
   assert.doesNotMatch(pay, /\{blocked \? <AlertCircle/);
-  assert.match(pay, /<div className=\{styles\.summary\}>[\s\S]{0,400}<Unlock size=\{30\}/);
+  assert.match(pay, /<section className=\{styles\.summary\}>\s*<h1 className=\{styles\.heading\}>\{copy\.title\}<\/h1>\s*\{!inApp && <p className=\{styles\.price\}>/);
 });
 // 4 내 계정 카드 안 빈 칸은 작은 공통 빈 상태
 ok(() => {

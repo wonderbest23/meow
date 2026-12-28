@@ -874,7 +874,7 @@ export function homepageCopyOf(data: LandingPageData | null | undefined): Homepa
  * 디자인 바꾸기 — 새 디자인을 사업 정보로 만들고(오시는 길·영업시간·연락 방법 포함),
  * AI 로 채운 적이 있으면 그 글을 새 디자인의 같은 역할 자리에 옮겨 담는다.
  * 사진은 끝에서 한 곳(lib/landing/photo-mix.ts carryDesignPhotos)이 옮긴다 — 같은 역할 자리로, 사장님 사진 · AI 사진 기록은 새 자리 이름으로,
- * 숨김 기록은 새로. 패널(components/homepage-kit-panel.tsx pickTemplate) · 시안 고르기(pick-three.ts draftForOption)가 이 함수를,
+ * 숨김 기록은 새로. 시안 고르기(pick-three.ts draftForOption)가 이 함수를,
  * 편집기 안 디자인 바꾸기는 아래 switchDesignData 를 지나 같은 곳에 닿는다. 사진 기록의 자리 이름은 옛 디자인 것이라 글을 옮기는 동안은 떼어 둔다.
  */
 export function switchHomepageDesign(draft: LandingDraft, page: string, build: (draft: LandingDraft) => BrainwaveData): LandingDraft {

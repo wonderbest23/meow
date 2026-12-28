@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, Eye, EyeOff, MessageCircle } from "lucide-react";
+import { Check, Copy, Eye, EyeOff } from "lucide-react";
 import { KAKAO_CONNECT, KAKAO_MENU, fillKakao } from "../lib/cs-kakao/copy";
 import { kakaoCodeOf, kakaoLineOf, kakaoRequest } from "../lib/cs-kakao/failure";
 import type { KakaoConnectionState } from "../lib/cs-kakao/server";
@@ -60,12 +60,12 @@ export function KakaoConnect({ projectId, fixture }: { projectId: string | null;
   }
 
   if (!state) return null;
-  const head = <p className={styles.title}><MessageCircle size={16} aria-hidden /><strong>{KAKAO_CONNECT.title}</strong>{state.connected && state.live ? <span className={styles.live} data-kakao-live="">{KAKAO_CONNECT.liveTag}</span> : null}</p>;
+  const head = <p className={styles.title}><strong>{KAKAO_CONNECT.title}</strong>{state.connected && state.live ? <span className={styles.live} data-kakao-live="">{KAKAO_CONNECT.liveTag}</span> : null}</p>;
 
-  if (!state.connected) return <section className={styles.box} data-kakao-connect="off">
+  if (!state.connected) return <section className={`${styles.box} ${styles.row}`} data-kakao-connect="off">
     {head}
     <p className={styles.line}>{KAKAO_CONNECT.line}</p>
-    <button type="button" className={styles.primary} disabled={busy} onClick={() => void run("POST")} data-kakao-start="">{KAKAO_CONNECT.start}</button>
+    <button type="button" className={styles.secondary} disabled={busy} onClick={() => void run("POST")} data-kakao-start="">{KAKAO_CONNECT.start}</button>
     {note ? <p className={styles.note} role="status">{note}</p> : null}
   </section>;
 

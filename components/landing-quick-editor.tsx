@@ -1,5 +1,6 @@
 "use client";
 
+import "./homepage-kit.css";
 import { DOMAIN_PRODUCT_AMOUNT } from "../lib/payments/domain";
 import {
   Check,

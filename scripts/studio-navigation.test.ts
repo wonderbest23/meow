@@ -380,7 +380,7 @@ assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른
     assert.match(workspace, /\{notMade && props\.writing \? <article[\s\S]*: notMade \? <EmptyState [^>]*title="아직 만들기 전이에요"/);
     // 휴대폰 작업실 머리의 '내려받기'는 계획서가 있어야 눌린다(만들기 전에는 눌러도 반응이 없었다)
     /* 아직 쓸 수 없는 주 단추(없는 홈페이지의 공개하기 · 쓰기 전 계획서의 내려받기)는 꺼서 보이지 않고 자리만 둔다 */
-    assert.match(read("../app/plan/studio/Studio.tsx"), /locks\[rightTab\] \|\| rightTab === "plan" && !planTools\s+\/\*[^*]*\*\/\s+\? <span className=\{styles\.mHeadSpace\} aria-hidden="true" \/>/);
+    assert.match(read("../app/plan/studio/Studio.tsx"), /locks\[rightTab\] \|\| primaryHold\[rightTab\] \|\| rightTab === "plan" && !planTools\s+\/\*[^*]*\*\/\s+\? <span className=\{styles\.mHeadSpace\} aria-hidden="true" \/>/);
     /*
      * 사업에 들어오면 늘 계획서 1장부터(대표 결정 2026-11-30) — '쉽게 보기' 화면과 보기 전환(전체 문서 · 쉽게 보기)은 없앴다.
      * 그 안의 막대 하나만 계획서 맨 앞 위, 종이(article) 바깥에 숫자 띠로 남는다. 쓰는 중 · 고치는 중에는 두지 않는다.

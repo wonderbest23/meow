@@ -31,7 +31,7 @@ export type DomainRequestStatus = "requested" | "registered";
  */
 export type DomainRegistrant = { name: string; phone: string; postalCode: string; address: string; addressDetail: string };
 /** renewal — 이미 사 드린 주소의 1년 갱신 결제(새로 등록하지 않는다) */
-/** requestedAt — 결제한 뒤에 주소를 정하는 상품(홈페이지 대신 만들기)에서 주소를 정한 때. 없으면 결제한 때와 같다 */
+/** requestedAt — 결제한 뒤에 주소를 정하는 상품(홈페이지 제작)에서 주소를 정한 때. 없으면 결제한 때와 같다 */
 export type DomainRequest = { domain: string; status: DomainRequestStatus; registeredAt?: string; registrant?: DomainRegistrant; renewal?: boolean; requestedAt?: string };
 
 export function validateRegistrant(input: unknown): { ok: true; value: DomainRegistrant } | { ok: false; message: string } {

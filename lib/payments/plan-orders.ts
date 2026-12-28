@@ -9,7 +9,7 @@ import { BUNDLE_PRODUCT_NAME, REGEN_PACK_NAME, TERMS_VERSION, DOMAIN_PRODUCT_NAM
 import { readHomepageWork, type HomepageWork } from "../landing/homepage-work";
 
 /*
- * 주문에 적히는 상품 — 계획서 / 도메인 연결+호스팅 / 도메인 구매+연결 / 홈페이지 대신 만들기 / 홈페이지 한 달 관리.
+ * 주문에 적히는 상품 — 계획서 / 도메인 연결+호스팅 / 도메인 구매+연결 / 홈페이지 제작 / 홈페이지 관리.
  * 판매를 마친 예전 상품 — "regen"(다시 생성 10회) · "tokens"(AI 수정 토큰, 2026-11-30), "homepage"(홈페이지 단독) · "bundle"(계획서 + 홈페이지, 2026-12-05 홈페이지 무료로) · "plan"(사업계획서, 2026-12-27 계획서 무료로).
  * 예전 주문을 읽고(내 계정 결제 내역 · 권한 · 환불) 이름을 보이려고만 남긴다. 예전 주문의 금액은 주문에 적힌 값을 쓴다.
  */
@@ -74,7 +74,7 @@ export async function createPlanOrder(input: {
   domainRequest?: DomainRequest;
   /** 결제 안내 문자 받을 휴대폰(선택, 010 11자리) — 결제 완료 문자에만 쓴다(lib/payments/paid-notifications.ts) */
   noticePhone?: string;
-  /** 홈페이지 대신 만들기 · 한 달 관리 — 일의 기록(lib/landing/homepage-work.ts)의 처음 모습 */
+  /** 홈페이지 제작 · 홈페이지 관리 — 일의 기록(lib/landing/homepage-work.ts)의 처음 모습 */
   work?: HomepageWork;
 }): Promise<PlanOrder> {
   const now = new Date();
@@ -326,7 +326,7 @@ export async function listPaymentHistory(userId: string): Promise<PaymentHistory
  * 새 연결·변경만 막고 갱신을 안내한다.
  * '도메인 구매 + 연결' 상품도 같은 1년 연결 권한을 준다. 가장 최근 구매 대행 주문은 purchase 로 알려 준다
  * (등록 진행 중인지, 어떤 주소인지 — 연결 화면과 갱신 링크가 쓴다).
- * '홈페이지 대신 만들기'에도 같은 1년이 들어 있다 — 공개(완성)한 뒤부터이고, 주소를 등록했으면 등록한 날부터 센다(만드는 동안 1년이 줄지 않게).
+ * '홈페이지 제작'에도 같은 1년이 들어 있다 — 공개(완성)한 뒤부터이고, 주소를 등록했으면 등록한 날부터 센다(만드는 동안 1년이 줄지 않게).
  */
 export type DomainPurchaseInfo = DomainRequest & { orderId: string; paidAt: string };
 
@@ -353,7 +353,7 @@ export function summarizeDomainOrders(rows: Array<{ order_id?: unknown; order_na
   return { active: latest > now, expiresAt: new Date(latest).toISOString(), purchase: info };
 }
 
-/** 대신 만들기에 든 주소 1년이 시작되는 때 — 공개 전이면 빈 글자(아직 시작 안 함) */
+/** 홈페이지 제작에 든 주소 1년이 시작되는 때 — 공개 전이면 빈 글자(아직 시작 안 함) */
 function homepageDomainFrom(opportunity: unknown): string {
   const record = (opportunity ?? {}) as { work?: unknown; domainRequest?: unknown };
   const { approvedAt } = readHomepageWork(record.work);
@@ -374,7 +374,7 @@ export async function domainEntitlement(userId: string | null, planId: string): 
   return summarizeDomainOrders(data ?? [], planId);
 }
 
-/** homepageMake — 홈페이지 대신 만들기에 든 주소(주소만 못 구했을 때 전액 환불 대신 다른 주소를 다시 받는다) */
+/** homepageMake — 홈페이지 제작에 든 주소(주소만 못 구했을 때 전액 환불 대신 다른 주소를 다시 받는다) */
 export type DomainPurchaseOrder = DomainPurchaseInfo & { customerEmail: string | null; planId: string; amount: number; homepageMake: boolean };
 
 /** 관리자: 결제된 도메인 구매 대행 주문(최신순) */

@@ -11,6 +11,7 @@ import { EmptyIcon } from "../BusinessEmptyState";
 import dynamic from "next/dynamic";
 import { LandingQuickEditor } from "../../../components/landing-quick-editor";
 import { HomepageKitPanel, homepageMissingInfo, withBusinessName } from "../../../components/homepage-kit-panel";
+import type { HomepageWorkAsk } from "../../../components/homepage-work-card";
 import { BUSINESS_TEMPLATE_PROFILES } from "../../../lib/landing/brainwave/business-content";
 import { LandingBlocksRenderer } from "../../../components/landing-blocks";
 import { createLandingPageData } from "../../../lib/landing/page-data";
@@ -34,10 +35,10 @@ import { readCoach } from "../../../lib/plan-builder/coach";
 import { ownerChoseName } from "../../../lib/plan-builder/business-name";
 import { NextServicesCard } from "../../../components/next-services";
 import frame from "../chat/page.module.css";
-import { ArrowUpToLine, Check, ExternalLink, Globe, Link2, MessageSquare, Monitor, Pencil, Rocket, RotateCw, Save, Smartphone } from "lucide-react";
+import { ArrowUpToLine, Check, ExternalLink, Globe, Link2, Monitor, Pencil, Rocket, RotateCw, Save, Smartphone } from "lucide-react";
 import { askConfirm } from "../../../components/confirm-dialog";
 import { withRo } from "../../../lib/josa";
-import { useStudioCommand, useStudioDirty, useStudioHeaderActions, useStudioHeaderCenter, useStudioNav, useStudioPane, type StudioEditHandler } from "../studio/StudioContext";
+import { useStudioCommand, useStudioDirty, useStudioHeaderActions, useStudioHeaderCenter, useStudioNav, useStudioPane, useStudioPrimaryHold, type StudioEditHandler } from "../studio/StudioContext";
 import { nativePlatform } from "../../../lib/native-app";
 import { loadBrainwavePage } from "../../../components/brainwave-page";
 import { aiEditChanges, aiEditCostLine, aiEditErrorMessage, aiEditSummary, applyAiEditPatch, undoAiEditPatch } from "../../../lib/landing/ai-edit-proposal";
@@ -46,7 +47,6 @@ import { paneLinkCapture } from "../document/pane-link";
 import { closedForLaunch } from "../../../lib/launch-scope";
 import PublishedMenu from "./PublishedMenu";
 /* 홈페이지 도구(.hk-*)의 다크 테마 덮개 — 다크일 때만 켜진다 */
-import "./homepage-kit-dark.css";
 import { AppButton } from "../../../components/app-button";
 import { ScreenCover } from "../../../components/screen-cover";
 import { HomepageFullscreen } from "./HomepageFullscreen";
@@ -55,7 +55,7 @@ import { PHOTO_CONSENT_REQUIRED_CODE } from "../../../lib/consent/photo-consent"
 import { chooseHomepageDraft, draftsStepBeforePick, homepageDraftOptionsFrom, homepageLookOptions, needsHomepagePick, photoStepAfterPick, type HomepageDraftOption } from "../../../lib/landing/pick-three";
 import { HomepagePickThree, type HomepagePickStage } from "./HomepagePickThree";
 
-/* 운영에서는 홈페이지 AI 수정 주소가 아직 닫혀 있다(lib/launch-scope) — 닫혀 있으면 대화로 고치기 권유·단추를 보이지 않는다 */
+/* 운영에서는 홈페이지 AI 수정 주소가 아직 닫혀 있다(lib/launch-scope) — 닫혀 있으면 대화 칸이 고치기를 권하지 않는다 */
 const HOMEPAGE_CHAT_EDIT_OPEN = closedForLaunch("/api/projects/_/landing/ai-edit") === null;
 
 /* 작업실 PC 새 배치 기준 — 작업실(Studio)의 1024px 와 같다 */
@@ -970,10 +970,14 @@ export function HomepageScreen() {
   const publishedMenu = (className: string) => liveUpToDate && site?.status === "published" && publishedPath
     ? <PublishedMenu className={className} publicPath={publishedPath} disabled={busy} onUnpublish={() => void unpublishRef.current()} onCopied={() => setMessage("주소를 복사했어요.")}><Check size={15} aria-hidden /><span>공개됨</span></PublishedMenu>
     : null;
+  /* 맨 위 칸(홈페이지 제작)이 공개를 맡고 있으면 머리줄 [공개하기]를 빼고, 답을 받는 중이면 채우지 않는다 — 같은 일을 하는 단추 · 채운 단추는 한 화면에 하나(lib/look/tidy.json) */
+  const [workAsking, setWorkAsking] = useState<HomepageWorkAsk>(null);
+  useStudioPrimaryHold(workAsking !== null);
+  const publishTone = workAsking ? "secondary" as const : "primary" as const;
   const headerActions = kitEditing ? <div className={styles.headerActions}>
     <AppButton variant="secondary" size="small" type="button" aria-label="저장" disabled={busy} onClick={() => void save()}>{action === "saving" ? <Spinner /> : <Save size={15} />}<span>저장</span></AppButton>
     {/* 고친 게 없으면 손님 화면과 같다 — '새 버전 공개'를 늘 파랗게 켜 두면 눌러야 하는 줄 안다 */}
-    {publishedMenu(styles.headerPrimary) ?? <AppButton type="button" variant="primary" size="small" className={styles.headerPrimary} disabled={busy} onClick={() => void publish()}>{action === "publishing" ? <Spinner /> : <Rocket size={15} />}<span>{site?.status === "published" ? "새 버전 공개" : site?.status === "unpublished" ? "다시 공개" : "공개하기"}</span></AppButton>}
+    {publishedMenu(styles.headerPrimary) ?? (workAsking === "publish" ? null : <AppButton type="button" variant={publishTone} size="small" className={styles.headerPrimary} disabled={busy} onClick={() => void publish()}>{action === "publishing" ? <Spinner /> : <Rocket size={15} />}<span>{site?.status === "published" ? "새 버전 공개" : site?.status === "unpublished" ? "다시 공개" : "공개하기"}</span></AppButton>)}
   </div> : undefined;
   /*
    * 작업실 안 — 저장·공개를 칸 위 도구 줄이 아니라 작업실 머리줄 오른쪽으로 올린다(시안: '홈페이지 공개하기'가 오른쪽 위 파란 단추).
@@ -1036,7 +1040,7 @@ export function HomepageScreen() {
       return <div className={paneHeader.group}>
         {/* lovable 구조 2단계 — 저장은 미리보기 판 아래 떠 있는 도구 알약으로(위 막대 자리가 좁다). 예전 머리줄이면 여기 그대로 */}
         {!nav?.toolbarTools && <AppButton type="button" variant="secondary" size="small" className={paneHeader.btn} aria-label={saveLabel} disabled={busy || !unsaved} data-done={!unsaved && action !== "saving" || undefined} onClick={() => void saveRef.current()}>{action === "saving" ? <Spinner /> : unsaved ? <Save size={15} /> : <Check size={15} />}<span className={paneHeader.label}>{saveLabel}</span></AppButton>}
-        {publishedMenu(paneHeader.btn) ?? <AppButton type="button" variant="primary" size="small" className={`${paneHeader.btn} ${paneHeader.primary}`} disabled={busy} onClick={() => void publishRef.current()}>{action === "publishing" ? <Spinner /> : <Globe size={15} aria-hidden />}<span>{label}</span></AppButton>}
+        {publishedMenu(paneHeader.btn) ?? (workAsking === "publish" ? null : <AppButton type="button" variant={publishTone} size="small" className={workAsking ? paneHeader.btn : `${paneHeader.btn} ${paneHeader.primary}`} disabled={busy} onClick={() => void publishRef.current()}>{action === "publishing" ? <Spinner /> : <Globe size={15} aria-hidden />}<span>{label}</span></AppButton>)}
       </div>;
     }
     if (!kitEditing) return null;
@@ -1045,9 +1049,9 @@ export function HomepageScreen() {
       {previewSwitch}
       <AppButton type="button" variant="secondary" size="small" className={paneHeader.btn} aria-label={saveLabel} disabled={busy || !unsaved} data-done={!unsaved && action !== "saving" || undefined} onClick={() => void saveRef.current()}>{action === "saving" ? <Spinner /> : unsaved ? <Save size={15} /> : <Check size={15} />}<span className={paneHeader.label}>{saveLabel}</span></AppButton>
       {/* 처음 공개는 '홈페이지 공개하기' — 무엇을 공개하는지 머리줄에서도 읽히게(좁은 화면은 '공개하기'만) */}
-      {publishedMenu(paneHeader.btn) ?? <AppButton type="button" variant="primary" size="small" className={`${paneHeader.btn} ${paneHeader.primary}`} disabled={busy} onClick={() => void publishRef.current()}>{action === "publishing" ? <Spinner /> : <Rocket size={15} />}<span>{label === "공개하기" && <span className={paneHeader.longLabel}>홈페이지 </span>}{label}</span></AppButton>}
+      {publishedMenu(paneHeader.btn) ?? (workAsking === "publish" ? null : <AppButton type="button" variant={publishTone} size="small" className={workAsking ? paneHeader.btn : `${paneHeader.btn} ${paneHeader.primary}`} disabled={busy} onClick={() => void publishRef.current()}>{action === "publishing" ? <Spinner /> : <Rocket size={15} />}<span>{label === "공개하기" && <span className={paneHeader.longLabel}>홈페이지 </span>}{label}</span></AppButton>)}
     </div>;
-  }, [studioHeader, studioPro, editable, kitEditing, liveUpToDate, siteStatus, publishedPath, previewView, busy, action, unsaved, saveLabel]); // eslint-disable-line react-hooks/exhaustive-deps -- previewSwitch 는 previewView 로, publishedMenu 는 liveUpToDate·publishedPath·busy 로만 바뀐다
+  }, [studioHeader, studioPro, editable, kitEditing, liveUpToDate, siteStatus, publishedPath, previewView, busy, action, unsaved, saveLabel, workAsking]); // eslint-disable-line react-hooks/exhaustive-deps -- previewSwitch 는 previewView 로, publishedMenu 는 liveUpToDate·publishedPath·busy 로만 바뀐다
   useStudioHeaderActions(studioActions);
   /*
    * 휴대폰 아래 막대의 파란 '공개하기'(lovable 구조 2단계) — 위 머리줄 [공개하기]와 같다: 결제 전·예시면 결제 안내, 고친 게 없으면 알림, 아니면 공개.
@@ -1108,14 +1112,12 @@ export function HomepageScreen() {
   };
   /*
    * lovable 구조 2단계 — 미리보기 판 아래 가운데 떠 있는 도구 알약(시안 PcStudio: 커서/글자/펜/댓글 자리). 홈페이지일 때만.
-   * 기존 기능 그대로: 직접 고치기(빌더 열기) · 대화로 고치기 · 첫 화면 맨 위로 · 내 주소 연결. 위 주소 줄의 같은 단추는 접는다.
+   * 기존 기능 그대로: 직접 고치기(빌더 열기) · 첫 화면 맨 위로 · 내 주소 연결. 위 주소 줄의 같은 단추는 접는다.
    */
   const floatTools = studioPro && !!nav?.toolbarTools;
-  const chatEditOpen = embedded && HOMEPAGE_CHAT_EDIT_OPEN && !!nav?.composeInChat && editable;
   const floatingTools = floatTools ? <div className={styles.floatTools} role="toolbar" aria-label="홈페이지 도구">
     {editable && <button type="button" className={styles.floatTool} disabled={busy} onClick={() => setBuilderOpen(true)} title="글과 사진 직접 고치기"><Pencil size={15} aria-hidden /><span>직접 고치기</span></button>}
     {editable && <button type="button" className={styles.floatTool} aria-label={saveLabel} title={saveLabel} disabled={busy || !unsaved} data-done={!unsaved && action !== "saving" || undefined} onClick={() => void saveRef.current()}>{action === "saving" ? <Spinner /> : unsaved ? <Save size={15} aria-hidden /> : <Check size={15} aria-hidden />}<span>{saveLabel}</span></button>}
-    {chatEditOpen && <button type="button" className={styles.floatTool} onClick={() => nav?.composeInChat?.({ target: "homepage", label: "홈페이지" })} title="대화로 고치기"><MessageSquare size={15} aria-hidden /><span>대화로 고치기</span></button>}
     <button type="button" className={styles.floatTool} data-icon-only="" onClick={scrollPreviewTop} aria-label="첫 화면 맨 위부터 보기" title="첫 화면 맨 위부터 보기"><ArrowUpToLine size={15} aria-hidden /></button>
     {editable && !inApp && <button type="button" className={styles.floatTool} data-icon-only="" onClick={openDomain} aria-label={site?.customDomain ? `내 주소 ${site.customDomain}` : "내 주소 연결"} title={site?.customDomain ? site.customDomain : "내 주소 연결"}><Link2 size={15} aria-hidden /></button>}
   </div> : null;
@@ -1336,7 +1338,6 @@ export function HomepageScreen() {
       {/* lovable 구조 2단계 — 아래 100px 막대(공개하기 · … 안의 저장)가 있는 작업실 휴대폰은 같은 단추를 칸 위에 두지 않는다. 막대에 없는 미리보기 크기 · 공개됨 메뉴(주소 복사 · 공개 멈추기)는 그대로 */}
       {studioHeader && nav?.toolbarTools ? <div className={`${styles.studioNarrowBar} ${paneHeader.narrowOnly}`}>{previewSwitch}{publishedMenu(styles.headerPrimary)}</div>
         : studioHeader && headerActions && <div className={`${styles.studioNarrowBar} ${paneHeader.narrowOnly}`}>{previewSwitch}{headerActions}</div>}
-      {/* 휴대폰의 '대화로 고치기'는 미리보기 위 '홈페이지 고치기' 옆 작은 글 단추로 옮겼다(모바일 점검 r37: 고치는 길이 셋이었다) — chatEdit 참고 */}
       {/* 전체 화면 — 방문자가 보는 그대로 */}
       {fullscreen && draft && (
         <ScreenCover shown={paneShown} className={styles.cover}>
@@ -1591,20 +1592,11 @@ export function HomepageScreen() {
           nameCandidates={nameCandidates}
           previewView={studioHeader ? previewView : undefined}
           studio={studioPro}
-          /* 휴대폰에서는 오른쪽 칸이 없어 대화 칸이 '홈페이지를 대화로 고치기'를 권하지 못한다 — 여기서 대화로 보낸다(결제 전·불러오는 중이면 숨김) */
-          onChatEdit={embedded && HOMEPAGE_CHAT_EDIT_OPEN && nav?.composeInChat && editable ? () => nav.composeInChat?.({ target: "homepage", label: "홈페이지" }) : undefined}
+          onAsking={setWorkAsking}
           pick={pick}
           aiFill={projectId && site && !sample ? {
             running: aiFilling,
             note: aiPhotosRunning ? tr("homepage.aiPhotos.running") : undefined,
-            /* 디자인을 바꾼 뒤 '이 디자인에 맞게 AI로 다시 채우기' — 바꾼 디자인은 아직 저장 전이라 먼저 저장하고 채운다 */
-            run: () => void (async () => {
-              if (draft && landingDraftFingerprint(draft) !== landingDraftFingerprint(site.draft)) {
-                try { await saveDraft(draft); } catch { return; }
-              }
-              const latest = siteRef.current;
-              if (latest) void runAiFill(projectId, latest.updatedAt, false);
-            })(),
           } : undefined}
         />
       )}

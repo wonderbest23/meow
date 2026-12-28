@@ -11,7 +11,7 @@ import { FormEvent, useEffect, useState, type ComponentType } from "react";
  */
 export default function AdminLogin({ title, description, Icon = LockKeyhole, configured: knownConfigured, onLoggedIn }: {
   title: string;
-  description: string;
+  description?: string;
   Icon?: ComponentType;
   /** 모르면 비워 둔다 — 서버에 물어본다 */
   configured?: boolean;
@@ -63,7 +63,7 @@ export default function AdminLogin({ title, description, Icon = LockKeyhole, con
       <form onSubmit={login}>
         <span><Icon /></span>
         <h1>{title}</h1>
-        <p>{description}</p>
+        {description ? <p>{description}</p> : null}
         {!configured && <div className="admin-config-warning">서버에 관리자 비밀번호를 먼저 넣어 주세요.</div>}
         <label><span>관리자 비밀번호</span><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoFocus autoComplete="current-password" /></label>
         {error && <p className="admin-login-error" role="alert">{error}</p>}

@@ -76,7 +76,7 @@ export const REGEN_PACK_NAME = "다시 생성 10회";
 /** 예전 주문의 결제 금액(9,900원) — 예전 주문을 다시 만들지 않으므로 새 결제에는 쓰지 않는다 */
 export const LEGACY_REGEN_PACK_AMOUNT = 9_900;
 
-/** 결제 때 동의한 약관 판 — 주문에 남는다. 2026-11-30: 결제한 계획서는 AI로 다시 쓰지 않음(7조) · 2026-12-05: 가격 개편(홈페이지 무료 · 묶음 판매 종료) · 2026-12-07: AI 비서 무료 대화 · 대행 승인 · 금고 · 약관 변경(3 · 14~16조) · 2027-01-05: 사업계획서 무료 · 2027-01-12: 홈페이지 대신 만들기 · 한 달 관리 */
+/** 결제 때 동의한 약관 판 — 주문에 남는다. 2026-11-30: 결제한 계획서는 AI로 다시 쓰지 않음(7조) · 2026-12-05: 가격 개편(홈페이지 무료 · 묶음 판매 종료) · 2026-12-07: AI 비서 무료 대화 · 대행 승인 · 금고 · 약관 변경(3 · 14~16조) · 2027-01-05: 사업계획서 무료 · 2027-01-12: 홈페이지 제작 · 홈페이지 관리 */
 export const TERMS_VERSION = "2027-01-12-homepage-make";
 /** 사업계획서를 마지막으로 팔던 때의 약관 판 — 무료가 되기 전에 앱에서 낸 영수증이 뒤늦게 들어오면 새 약관이 아니라 이 판으로 적는다(lib/payments/iap-orders.ts) */
 export const PLAN_LAST_SOLD_TERMS_VERSION = "2026-12-07-agent-terms";
@@ -217,17 +217,17 @@ export const DOMAIN_PURCHASE_REGISTRATION_AMOUNT = 20_000;
 export const DOMAIN_PURCHASE_PRODUCT_AMOUNT = DOMAIN_PRODUCT_AMOUNT + DOMAIN_PURCHASE_REGISTRATION_AMOUNT;
 
 /*
- * 홈페이지 대신 만들기 · 한 달 관리(대표 결정 2026-12-28 "이 값으로 시작") — 웹에서만 판다. 앱 안에서는 팔지 않는다.
- *   대신 만들기: 담당자가 이용자의 홈페이지 초안을 고쳐 완성한다. 내 주소(.com·.kr·.co.kr) 첫해 등록 · 1년 연결, 네이버 · 구글 등록 신청, 고치기 2번 포함.
- *   한 달 관리: 대신 만들기를 마친 홈페이지만. 30일 동안 고치기 2번, 자동 결제 없음.
+ * 홈페이지 제작 · 홈페이지 관리(대표 결정 2026-12-28 "이 값으로 시작") — 웹에서만 판다. 앱 안에서는 팔지 않는다.
+ *   홈페이지 제작: 담당자가 이용자의 홈페이지 초안을 고쳐 완성한다. 내 주소(.com·.kr·.co.kr) 첫해 등록 · 1년 연결, 네이버 · 구글 등록 신청, 고치기 2번 포함.
+ *   홈페이지 관리: 홈페이지 제작을 마친 홈페이지만. 30일 동안 고치기 2번, 자동 결제 없음.
  * 이름은 예전 주문을 알아보는 열쇠라 바꾸지 않는다.
  */
-export const HOMEPAGE_MAKE_PRODUCT_NAME = "홈페이지 대신 만들기";
+export const HOMEPAGE_MAKE_PRODUCT_NAME = "홈페이지 제작";
 export const HOMEPAGE_MAKE_PRODUCT_AMOUNT = 99_000;
 export const HOMEPAGE_MAKE_FIX_COUNT = 2;
-/** 대신 만들기에 든 주소 1년 몫 — 2년째 갱신 값이자, 공개한 뒤 주소를 등록하기 전에 환불할 때 돌려주는 몫 */
+/** 홈페이지 제작에 든 주소 1년 몫 — 2년째 갱신 값이자, 공개한 뒤 주소를 등록하기 전에 환불할 때 돌려주는 몫 */
 export const HOMEPAGE_MAKE_ADDRESS_AMOUNT = DOMAIN_PURCHASE_PRODUCT_AMOUNT;
-export const HOMEPAGE_CARE_PRODUCT_NAME = "홈페이지 한 달 관리";
+export const HOMEPAGE_CARE_PRODUCT_NAME = "홈페이지 관리";
 export const HOMEPAGE_CARE_PRODUCT_AMOUNT = 19_000;
 export const HOMEPAGE_CARE_DAYS = 30;
 export const HOMEPAGE_CARE_FIX_COUNT = 2;

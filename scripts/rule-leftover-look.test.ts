@@ -11,9 +11,9 @@ import { ko } from "../lib/i18n/messages/ko";
  *   L2 흰 바탕            회색 작업판(--app-raised 바탕) 대신 흰 바탕
  *   L3 가는 선 카드        카드 · 떠 있는 단추 · 메뉴는 가는 선 테두리, 그림자 없음(파일 전체에 번지는 그림자가 없다)
  *   L4 납작한 검정 단추    [직접 고치기] 큰 단추 · 다음 단계 · 킷의 주 단추 — 검정/브랜드색 채움 대신 검정 채움 · 그림자 없음
- *   L5 고른 것            검정 채움 대신 옅은 기운 + 강조색 글 + 강조색 테
+ *   L5 고르는 칩 없음      색 · 디자인 · 연락 방법을 고르던 칩 줄이 없다(2026-12-28 사장님 "색상은 왜 선택하며, 2줄까지왜이어지며") — 고를 것은 고르기 칸으로
  *   L6 안내 띠            단순 안내 = 옅은 기운 · 주의/오류(저장 막힘 · 횟수 모자람) = 주의 색 그대로
- *   L7 고정 색 없음        #hex · rgb() 를 직접 적지 않는다(어두운 화면 덮개 파일 포함)
+ *   L7 고정 색 없음        #hex · rgb() 를 직접 적지 않는다(편집 도구 모양 파일 포함)
  *   L8 손님 홈페이지       미리보기 안의 손님 홈페이지(.bw-* · 블록)는 건드리지 않는다
  *   L9 볼 수 없는 홈페이지  /launch 안내 = 사장님 도메인 안내와 같은 컴포넌트 하나(같은 모양 · 같은 글 · 같은 주소) · 나가는 길 하나 · 로고 · '내 사업 보기' 없음
  *   L10 PC 바깥 바탕       늘 밝은 공개 문서(약관 · 계좌이체 안내 · 계정 삭제)는 틀 바깥이 앱 화면(라이트)과 같은 밝은 바탕 · 첫 화면 등 다른 화면은 그대로
@@ -38,7 +38,7 @@ const E = JSON.parse(text("lib/look/editorial.json"));
 const H = L.homepage;
 const DARK = ':global(html[data-app-theme="dark"])';
 const FIXED = /#[0-9a-f]{3,8}\b|rgba?\(|\bwhite\b(?!-)/i;
-const PAGE = "app/plan/homepage/page.module.css", MENU = "app/plan/homepage/PublishedMenu.module.css", KIT_DARK = "app/plan/homepage/homepage-kit-dark.css", SCREEN = "app/plan/homepage/HomepageScreen.tsx";
+const PAGE = "app/plan/homepage/page.module.css", MENU = "app/plan/homepage/PublishedMenu.module.css", KIT = H.kit.file as string, SCREEN = "app/plan/homepage/HomepageScreen.tsx";
 const bg = (rule: Record<string, string>) => rule.background ?? rule["background-color"];
 const noShadow = (rule: Record<string, string>, what: string) => assert.ok(!("box-shadow" in rule) || rule["box-shadow"] === L.button.shadow, `${what}: 그림자 없음`);
 
@@ -64,9 +64,9 @@ rule("L1 홈페이지 편집 화면 — 화면 뿌리에 강조 · 채움 값 ·
 
 rule("L2 흰 바탕 — 회색 작업판 대신 흰 바탕", () => {
   const css = text(PAGE);
-  for (const selector of H.whitePanels as string[]) assert.equal(bg(decl(css, selector)), L.white, `${selector}: 흰 바탕`);
+  for (const [source, list] of [[css, H.whitePanels], [text(KIT), H.kit.whitePanels]] as Array<[string, string[]]>) for (const selector of list) assert.equal(bg(decl(source, selector)), L.white, `${selector}: 흰 바탕`);
   // 판 · 카드 바탕으로 회색 토큰을 쓰는 규칙이 남아 있지 않다(누르는 줄의 :hover 만 예외)
-  for (const [, sel, inner] of bare(css).matchAll(/([^{}]+?)\s*\{([^}]*)\}/g)) {
+  for (const [, sel, inner] of `${bare(css)}${bare(text(KIT))}`.matchAll(/([^{}]+?)\s*\{([^}]*)\}/g)) {
     if (!/background(?:-color)?\s*:\s*[^;]*var\(--app-raised\)/.test(inner)) continue;
     assert.match(sel, /:hover|:focus-visible/, `${sel.trim()}: 회색 바탕(--app-raised)은 누르는 줄의 :hover 에만`);
   }
@@ -74,9 +74,11 @@ rule("L2 흰 바탕 — 회색 작업판 대신 흰 바탕", () => {
 
 rule("L3 가는 선 카드 — 가는 선 테두리 · 그림자 없음", () => {
   const css = text(PAGE);
-  for (const selector of H.hairCards as string[]) { const card = decl(css, selector); assert.equal(card.border, L.hair, `${selector}: 가는 선`); noShadow(card, selector); }
+  for (const [source, list] of [[css, H.hairCards], [text(KIT), H.kit.hairCards]] as Array<[string, string[]]>) for (const selector of list) { const card = decl(source, selector); assert.equal(card.border, L.hair, `${selector}: 가는 선`); noShadow(card, selector); }
+  // 접는 줄은 카드가 아니라 가는 선 하나로 나눈 줄 — 바탕 · 모서리 · 그림자가 없다
+  for (const selector of H.kit.hairRows as string[]) { const row = decl(text(KIT), selector); assert.equal(row["border-bottom"], L.hair, `${selector}: 가는 선`); for (const key of ["background", "border", "border-radius", "box-shadow"]) assert.ok(!(key in row), `${selector}: 상자가 아니다(${key})`); }
   // 파일 전체 — 번지는 그림자가 없다(없음 · 한 줄 테 · 고른 것의 강조색 테만)
-  for (const path of [PAGE, MENU]) for (const [, value] of bare(text(path)).matchAll(/box-shadow\s*:\s*([^;}]+)/g)) {
+  for (const path of [PAGE, MENU, KIT]) for (const [, value] of bare(text(path)).matchAll(/box-shadow\s*:\s*([^;}]+)/g)) {
     const shadow = value.trim();
     assert.ok(shadow === L.button.shadow || shadow === L.ring || /^(?:inset )?0 0 0 \S+ var\(--[a-z-]+\)$/.test(shadow), `${path}: 번지는 그림자 '${shadow}'`);
   }
@@ -90,7 +92,10 @@ rule("L4 납작한 검정 단추 — 큰 단추 · 다음 단계 · 킷의 주 �
     assert.equal(button["border-radius"], L.button.radius, `${selector}: 모서리`); assert.equal(button["font-weight"], L.button.weight, `${selector}: 굵기`); noShadow(button, selector);
     assert.ok(!/gradient/.test(bg(button)), `${selector}: 그라데이션 없음`);
   }
-  for (const selector of H.flatDots as string[]) { const dot = decl(css, selector); assert.equal(bg(dot), L.fill, `${selector}: 검정 채움`); assert.equal(dot.color, L.onFill, `${selector}: 채움 위 글`); }
+  /* 편집 도구 — 채운 단추는 공개 하나, 고치기 · 저장은 테만 있는 단추(채운 단추는 한 화면에 하나, lib/look/tidy.json) */
+  const kit = text(KIT), main = { ...decl(kit, H.kit.flatButton.base), ...decl(kit, H.kit.flatButton.on) };
+  assert.equal(bg(main), L.fillValue, "공개 단추: 검정 채움"); assert.equal(main.color, L.onFillValue, "공개 단추: 채움 위 글"); assert.equal(main["border-radius"], L.button.radius, "공개 단추: 모서리"); noShadow(main, "공개 단추");
+  for (const selector of H.kit.lineButtons as string[]) { const line = decl(kit, selector); assert.equal(line.border, H.kit.lineButton, `${selector}: 테만 있는 단추`); assert.equal(bg(line), L.white, `${selector}: 채우지 않는다`); assert.equal(line["border-radius"], L.button.radius, `${selector}: 모서리`); noShadow(line, selector); }
   assert.equal(bg(decl(css, ".dot")), L.accent, "만드는 중 점: 강조색");
   // 틀 안의 공통 주 단추(AppButton primary)는 틀(AppChrome [data-frame])이 납작한 검정으로 그린다 — 이 화면이 그 틀 안에 있다
   const screen = text(SCREEN);
@@ -99,9 +104,10 @@ rule("L4 납작한 검정 단추 — 큰 단추 · 다음 단계 · 킷의 주 �
   assert.equal(chrome["border-radius"], L.button.radius); assert.equal(chrome["box-shadow"], L.button.shadow); assert.equal(chrome["font-weight"], L.button.weight); assert.equal(chrome.color, L.onFill, "틀 안 주 단추: 채움 위 글");
 });
 
-rule("L5 고른 것 — 검정 채움 대신 옅은 기운 + 강조색 글 + 강조색 테", () => {
-  const css = text(PAGE);
-  for (const selector of H.picked as string[]) { const on = decl(css, selector); assert.equal(bg(on), L.tint, `${selector}: 옅은 기운`); assert.equal(on.color, L.accent, `${selector}: 강조색 글`); assert.equal(on["box-shadow"], L.ring, `${selector}: 강조색 테`); }
+rule("L5 고르는 칩 없음 — 색 · 디자인 · 보기 · 연락 방법을 고르던 칩 줄이 없다", () => {
+  const panel = text("components/homepage-kit-panel.tsx");
+  for (const name of H.kit.gone as string[]) for (const [path, source] of [["패널", panel], [KIT, text(KIT)], [PAGE, text(PAGE)], ["globals.css", text("app/globals.css")]] as const) assert.ok(!new RegExp(`\\b${name}(?![\\w-])`).test(bare(source)), `${path}: ${name} 이 남아 있다`);
+  assert.match(panel, /<Select[^>]*value=\{contact\.method\}/, "연락 방법은 고르기 칸 하나");
 });
 
 rule("L6 안내 띠 — 단순 안내 = 옅은 기운 · 주의/오류 = 주의 색 그대로", () => {
@@ -124,12 +130,15 @@ rule("L6 안내 띠 — 단순 안내 = 옅은 기운 · 주의/오류 = 주의 
 });
 
 rule("L7 고정 색 없음 — #hex · rgb() 를 직접 적지 않는다", () => {
-  for (const path of [PAGE, MENU, KIT_DARK]) { const hit = bare(text(path)).match(FIXED); assert.ok(!hit, `${path}: 고정 색 '${hit?.[0]}'`); }
+  for (const path of [PAGE, MENU, KIT]) { /* 가림막(mask)의 #000 은 보이는 색이 아니라 투명도다 */ const hit = bare(text(path)).replace(/(?:-webkit-)?mask-image\s*:[^;}]*/g, "").match(FIXED); assert.ok(!hit, `${path}: 고정 색 '${hit?.[0]}'`); }
 });
 
 rule("L8 손님 홈페이지 — 미리보기 안의 손님 홈페이지는 건드리지 않는다", () => {
-  const css = bare(text(PAGE)), dark = bare(text(KIT_DARK)), screen = text(SCREEN);
-  assert.ok(!/\.bw-|\.lb-|\[data-landing/.test(css) && !/\.bw-/.test(dark), "손님 홈페이지 부품(.bw-* 등)을 꾸미는 규칙이 없다");
+  const css = bare(text(PAGE)), kit = bare(text(KIT)), screen = text(SCREEN);
+  assert.ok(!/\.bw-|\.lb-|\[data-landing/.test(css), "손님 홈페이지 부품(.bw-* 등)을 꾸미는 규칙이 없다");
+  // 편집 도구 파일은 미리보기 안에서 두 가지만 — 누르지 못하게, 머리줄이 함께 올라가게(색 · 글자 · 크기는 건드리지 않는다)
+  const inside = [...kit.matchAll(/([^{}]*\.bw-[^{}]*)\{([^}]*)\}/g)].flatMap(([, , inner]) => inner.split(";").map((part) => part.split(":")[0].trim()).filter(Boolean));
+  assert.deepEqual([...new Set(inside)].sort(), ["pointer-events", "position", "top"], "손님 홈페이지 모양을 바꾸는 규칙이 있다");
   assert.equal((screen.match(/<LandingBlocksRenderer data=/g) ?? []).length >= 2, true, "미리보기는 손님 홈페이지 렌더러 그대로");
   // 컴퓨터 모양 미리보기 · 결제 전 보기의 바탕(손님 홈페이지 바탕)은 그대로
   assert.equal(bg(decl(text(PAGE), ".page[data-studio-pro] :global(.hk-preview-body)")), "var(--app-surface)");

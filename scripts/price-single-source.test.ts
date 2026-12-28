@@ -209,9 +209,9 @@ rule(`c) 그려지는 약관 · 사업자 정보 · 환불 기준 · FAQ ${rende
   assert.ok(terms.includes(`하루 ${table.HOMEPAGE_AI_FILL_DAILY_LIMIT}회`), "약관에 홈페이지 무료 · AI 채우기 하루 상한");
   const price = rendered.find(([label]) => label === "FAQ pay-price")![1];
   assert.ok(price.includes(won(table.DOMAIN_PRODUCT_AMOUNT)) && price.includes(`하루 ${table.PLAN_FREE_DAILY_LIMIT}편`) && price.includes("무료"), "FAQ 가격 답");
-  /* 옛 홈페이지 값과 같은 19,000원은 한 달 관리(2026-12-28)의 값으로만 — 상품 이름이 바로 앞에 붙은 그 줄을 빼면 옛 값은 하나도 없다 */
+  /* 옛 홈페이지 값과 같은 19,000원은 홈페이지 관리(2026-12-28)의 값으로만 — 상품 이름이 바로 앞에 붙은 그 줄을 빼면 옛 값은 하나도 없다 */
   const carePrice = `${table.HOMEPAGE_CARE_PRODUCT_NAME}: ${won(table.HOMEPAGE_CARE_PRODUCT_AMOUNT)}`;
-  assert.ok(terms.includes(carePrice) && terms.includes(`${table.HOMEPAGE_MAKE_PRODUCT_NAME}: ${won(table.HOMEPAGE_MAKE_PRODUCT_AMOUNT)}`), "약관에 대신 만들기 · 한 달 관리 가격");
+  assert.ok(terms.includes(carePrice) && terms.includes(`${table.HOMEPAGE_MAKE_PRODUCT_NAME}: ${won(table.HOMEPAGE_MAKE_PRODUCT_AMOUNT)}`), "약관에 홈페이지 제작 · 홈페이지 관리 가격");
   for (const [label, text] of rendered) for (const old of OLD_PRICES) assert.ok(!text.replaceAll(carePrice, "").includes(won(old)), `${label}: 옛 가격 ${won(old)}`);
 });
 

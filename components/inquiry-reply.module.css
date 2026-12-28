@@ -24,11 +24,11 @@
 .off small { color: var(--app-muted, #6b7684); font-size: .75rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 .writing { display: flex; align-items: center; gap: 6px; margin: 0; padding: 12px 14px; border-radius: var(--ui-r); background: var(--app-raised, #f7f8fa); color: var(--app-muted, #6b7684); font-size: .875rem; }
 .writing svg { color: var(--app-primary, #14532d); }
-/* 편집기 '문의 알림 · 손님 문의'의 켜기 줄 — 한 번 누르면 바로 저장 */
-.switchBox { display: grid; gap: 8px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--ui-hair, #e7e7e5); border-radius: 10px; background: var(--ui-soft, #fafbff); min-width: 0; }
-.switchRow { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; cursor: pointer; }
-.switchRow input { flex: 0 0 auto; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--app-primary, #14532d); }
+/* 홈페이지 화면 '손님 문의'의 켜기 줄 — 한 번 누르면 바로 저장. 상자 없이 위 가는 선으로만 나눈다(lib/look/tidy.json) */
+.switchBox { display: grid; gap: 8px; margin: 0; padding: 16px 0 0; border-top: 1px solid var(--ui-hair); min-width: 0; }
+.switchRow { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; cursor: pointer; }
+.switchRow input { flex: 0 0 auto; width: 20px; height: 20px; margin: 0; accent-color: var(--app-primary, #14532d); }
 .switchRow span { display: grid; gap: 4px; min-width: 0; }
-.switchRow strong { color: var(--app-text, #191f28); font-size: .875rem; }
-.switchRow small { color: var(--app-muted, #6b7684); font-size: .75rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
-.switchMsg { margin: 0; color: var(--app-success, #1d7a45); font-size: .75rem; }
+.switchRow strong { color: var(--app-text, #191f28); font-size: .9375rem; font-weight: 600; }
+.switchRow small { color: var(--app-muted, #6b7684); font-size: .8125rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.switchMsg { margin: 0; color: var(--app-success, #1d7a45); font-size: .8125rem; }

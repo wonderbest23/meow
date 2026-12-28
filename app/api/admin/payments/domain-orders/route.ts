@@ -49,7 +49,7 @@ export async function PATCH(request: Request) {
       const orders = await listDomainPurchaseOrders();
       const order = orders.find((item) => item.orderId === parsed.data.orderId);
       if (!order) return privateJson({ error: { code: "NOT_FOUND", message: "결제된 도메인 구매 주문을 찾지 못했어요." } }, { status: 404 });
-      // 대신 만들기에 든 주소는 주소만 다시 받는다 — 여기서 전액(제작비까지) 돌려주지 않는다. 환불은 환불 요청 화면에서
+      // 홈페이지 제작에 든 주소는 주소만 다시 받는다 — 여기서 전액(제작비까지) 돌려주지 않는다. 환불은 환불 요청 화면에서
       if (order.homepageMake) return privateJson({ error: { code: "HOMEPAGE_MAKE_ADDRESS", message: HOMEPAGE_WORK_MESSAGES.HOMEPAGE_MAKE_ADDRESS } }, { status: 409 });
       await refundOrderByAdmin(order.orderId, { amount: order.amount, note: parsed.data.note });
       return privateJson({ orders: await listDomainPurchaseOrders() });

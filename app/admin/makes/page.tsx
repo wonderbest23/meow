@@ -19,6 +19,7 @@ type Order = {
 type Open = { order: Order; draft: LandingDraft; updatedAt: string; saved: boolean };
 
 const API = "/api/admin/payments/homepage-work";
+const day = (value: string) => new Date(value).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric" });
 const date = (value: string) => new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" });
 /** 지금 사장님이 할 일 한 줄 */
 function todo(order: Order): string {
@@ -30,8 +31,11 @@ function todo(order: Order): string {
   return !order.site?.customDomain ? "주소 연결 기다리는 중" : order.work.search?.at ? "끝남" : "검색 등록";
 }
 
+/** 사장님 손을 기다리는 주문 */
+const waits = (order: Order) => order.state === "paid" || order.door || todo(order) === "검색 등록";
+
 /*
- * 홈페이지 대신 만들기 · 한 달 관리 처리함(2026-12-28).
+ * 홈페이지 제작 · 홈페이지 관리 처리함(2026-12-28).
  * 순서: 만들기 시작 → 열어서 고치기 · 저장 → 다 만들었어요(손님에게 메일, 문자는 단추로) → 손님이 공개 → 주소(도메인 구매 화면) → 검색 등록.
  * 손님 초안은 만들거나 고칠 일이 있을 때만 열린다(서버 homepageDoorOpen).
  */
@@ -81,12 +85,12 @@ export default function HomepageMakesAdminPage() {
     setNotice(data.mailed ? "손님에게 메일을 보냈어요. 아래 ‘문자 쓰기’로도 알려 주세요." : "메일은 보내지 못했어요. 아래 ‘문자 쓰기’로 알려 주세요.");
   };
 
-  if (login) return <AdminLogin title="홈페이지 제작" description="맡긴 홈페이지를 만들고 고쳐요." Icon={Hammer} onLoggedIn={() => { setLogin(false); setError(""); void load(); }} />;
+  if (login) return <AdminLogin title="홈페이지 제작" Icon={Hammer} onLoggedIn={() => { setLogin(false); setError(""); void load(); }} />;
 
   if (open) return <main className={styles.page}>
     {editor && open.draft.pageData ? <LandingVisualBuilder data={open.draft.pageData} businessName={open.draft.businessName} onClose={() => setEditor(false)}
       onSave={async pageData => { const draft = { ...open.draft, pageData }; setOpen({ ...open, draft, saved: false }); if (!await save(draft)) throw new Error("저장하지 못했어요"); }} /> : null}
-    <AdminNav title={open.order.site?.name || "홈페이지"} subtitle={todo(open.order)} />
+    <AdminNav title={open.order.site?.name || "홈페이지"} />
     <div className={styles.content}>
       <div className={styles.toolbar}>
         <button type="button" className={own.button} disabled={busy} onClick={async () => { if (open.saved || await askConfirm({ title: "저장하지 않고 나갈까요?", message: "고친 내용이 사라져요.", confirmLabel: "나가기", danger: true })) { setOpen(null); void load(); } }}>← 목록</button>
@@ -103,22 +107,23 @@ export default function HomepageMakesAdminPage() {
   </main>;
 
   return <main className={styles.page}>
-    <AdminNav title="홈페이지 제작" subtitle="손님이 맡긴 홈페이지를 만들고 고치는 곳" />
+    <AdminNav title="홈페이지 제작" />
     <div className={styles.content}>
-      <div className={styles.toolbar}>
-        <button title="새로고침" aria-label="새로고침" disabled={busy} onClick={() => void load()}><RefreshCw size={18} /></button>
-        {orders && <small>할 일 {orders.filter(order => order.state === "paid" || order.door || todo(order) === "검색 등록").length}건 · 전체 {orders.length}건</small>}
+      <div className={own.bar}>
+        <strong>{orders ? `할 일 ${orders.filter(waits).length}건` : "불러오는 중"}</strong>
+        <button type="button" className={own.icon} title="새로고침" aria-label="새로고침" disabled={busy} onClick={() => void load()}><RefreshCw size={18} /></button>
       </div>
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {notice && <p role="status" className={own.notice}>{notice}</p>}
       {orders?.map(order => <section key={order.orderId} className={own.order} data-kind={order.kind}>
         <header>
-          <h2>{order.site?.name || "홈페이지 없음"} <small>{order.kind === "make" ? "대신 만들기" : `한 달 관리 · ${order.until ? `${date(order.until)}까지` : ""}`}</small></h2>
-          <strong className={own.state} data-wait={order.door || order.state === "paid" || todo(order) === "검색 등록" || undefined}>{todo(order)}</strong>
+          <h2>{order.site?.name || "홈페이지 없음"}</h2>
+          <strong className={own.state} data-wait={waits(order) || undefined}>{todo(order)}</strong>
         </header>
-        <p className={own.meta}>{date(order.paidAt)} · {order.amount.toLocaleString("ko-KR")}원 · {order.phone ?? "번호 없음"} · {order.email ?? "메일 없음"}<br />{order.orderId}</p>
+        <p className={own.meta}>{order.kind === "make" ? "제작" : "관리"} · {order.amount.toLocaleString("ko-KR")}원 · {day(order.paidAt)} 결제{order.until ? ` · ${day(order.until)}까지` : ""}</p>
+        <p className={own.meta}>{order.phone ?? "번호 없음"} · {order.email ?? "메일 없음"}</p>
         <Asked work={order.work} />
-        <div className={styles.actions}>
+        <div className={own.actions}>
           {order.kind === "make" && order.state === "paid" ? <button type="button" className={`${own.button} ${own.main}`} disabled={busy} onClick={() => void start(order)}>만들기 시작</button> : null}
           {order.door ? <button type="button" className={`${own.button} ${own.main}`} disabled={busy} onClick={() => void openDraft(order)}>열어서 고치기</button> : null}
           {order.phone ? <a className={own.button} href={`sms:${order.phone}?&body=${encodeURIComponent(homepageWorkSms({ ...order, name: order.site?.name ?? "" }))}`}>문자 쓰기</a> : null}
@@ -155,7 +160,7 @@ function SearchForm({ order, host, busy, onSave }: { order: Order; host: string;
     </ol>
     <label>네이버 태그<input value={naver} onChange={event => setNaver(event.target.value)} /></label>
     <label>구글 태그<input value={google} onChange={event => setGoogle(event.target.value)} /></label>
-    <div className={styles.actions}>
+    <div className={own.actions}>
       <button type="button" className={own.button} disabled={busy} onClick={() => void onSave({ naver, google, finished: false })}>태그 저장</button>
       <button type="button" className={`${own.button} ${own.main}`} disabled={busy || !search?.naver || !search?.google} onClick={() => void onSave({ naver, google, finished: true })}>두 곳 다 등록했어요</button>
     </div>

@@ -10,7 +10,7 @@ import { mailHomepageReady } from "../../../../../lib/payments/homepage-work-not
 export const runtime = "nodejs";
 
 /*
- * 운영자 — 홈페이지 대신 만들기 · 한 달 관리 처리함(/admin/makes).
+ * 운영자 — 홈페이지 제작 · 홈페이지 관리 처리함(/admin/makes).
  * GET              — 결제된 주문 목록(할 일이 있는 것부터)
  * GET  ?orderId=   — 그 손님의 홈페이지 초안(만드는 중 · 고칠 일이 있을 때만 열린다)
  * PUT              — 초안 저장(같은 문)

@@ -54,7 +54,7 @@ assert.ok(business.sections.some((section) => section.items?.some((item) => item
 const businessText = JSON.stringify(business);
 assert.ok(!businessText.includes("카카오뱅크 계좌이체"), "받지 않는 결제 수단을 안내하지 않는다");
 for (const expected of ["신용·체크카드", "나이스페이먼츠", won(DOMAIN_PRODUCT_AMOUNT), "만들기·수정·공개: 무료"]) assert.ok(businessText.includes(expected), expected);
-// 19,000원은 홈페이지 한 달 관리(2026-12-28)의 값으로만 — 그 줄을 빼면 예전 홈페이지 상품 값은 없다
+// 19,000원은 홈페이지 관리(2026-12-28)의 값으로만 — 그 줄을 빼면 예전 홈페이지 상품 값은 없다
 for (const line of [`${HOMEPAGE_MAKE_PRODUCT_NAME}: ${won(HOMEPAGE_MAKE_PRODUCT_AMOUNT)}`, `${HOMEPAGE_CARE_PRODUCT_NAME}: ${won(HOMEPAGE_CARE_PRODUCT_AMOUNT)}`]) assert.ok(businessText.includes(line), line);
 for (const gone of ["사업계획서 + 홈페이지:", "49,000원", "19,000원", "59,000원"]) assert.ok(!businessText.replaceAll(`${HOMEPAGE_CARE_PRODUCT_NAME}: ${won(HOMEPAGE_CARE_PRODUCT_AMOUNT)}`, "").includes(gone), `판매를 마친 값 ${gone}`);
 // 다시 생성 10회 추가는 2026-11-30 판매를 마쳤다 — 판매 목록 · 환불 확인 문장에 없다
@@ -98,9 +98,9 @@ assert.ok(refund.sections.some((section) => section.paragraphs?.some((paragraph)
 const refundText = JSON.stringify(refund);
 for (const expected of ["reportaproblem.apple.com", won(Math.floor((DOMAIN_PRODUCT_AMOUNT * 9) / 12)), "5,940원", "연결을 완료한 날부터 7일 이내", "충전일부터 1년", "승인 취소", "3영업일 이내"]) assert.ok(refundText.includes(expected), expected);
 const upgradedPolicy = applyCurrentPlatformPolicy({ ...complete, policyEffectiveDate: "2026-07-19", refundAfterSupply: "이전 기준" });
-assert.equal(upgradedPolicy.policyEffectiveDate, "2027-01-12", "시행일 2027-01-12(홈페이지 대신 만들기 · 한 달 관리)");
+assert.equal(upgradedPolicy.policyEffectiveDate, "2027-01-12", "시행일 2027-01-12(홈페이지 제작 · 홈페이지 관리)");
 // 16조 — 바뀐 내용은 시행 전에 이 글에서 알린다. 약관 판 이름도 같은 날짜다
-assert.ok(terms.includes("17. 이번에 바뀐 내용") && terms.includes("시행일 2027-01-12: 홈페이지 대신 만들기") && terms.includes("시행일 2027-01-05: 사업계획서를 무료로 바꾸고"), "무엇이 언제 바뀌는지 약관에 적는다");
+assert.ok(terms.includes("17. 이번에 바뀐 내용") && terms.includes("시행일 2027-01-12: 홈페이지 제작") && terms.includes("시행일 2027-01-05: 사업계획서를 무료로 바꾸고"), "무엇이 언제 바뀌는지 약관에 적는다");
 assert.ok(TERMS_VERSION.startsWith("2027-01-12"), "결제 때 남기는 약관 판도 같은 날짜");
 assert.match(upgradedPolicy.serviceSupplyTiming, /NicePay/);
 assert.match(upgradedPolicy.refundAfterSupply, /단순 변심/);

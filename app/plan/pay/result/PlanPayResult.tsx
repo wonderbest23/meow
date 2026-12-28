@@ -52,7 +52,7 @@ export default function PlanPayResult() {
   const homepageProduct = product === "homepage" || product === "domain" || product === "domain-purchase" || product === "homepage-make" || product === "homepage-care";
   const planHref = planId ? documentHref(planId) : "/plan";
   const siteHref = planId ? homepageHref(planId) : "/plan/homepage";
-  // 실패 시 — 지금 파는 상품(도메인 · 대신 만들기 · 한 달 관리)은 같은 사업 · 같은 상품의 결제 화면으로, 판매를 마친 상품은 그 사업 화면으로(사업계획서는 무료라 다시 결제할 것이 없다)
+  // 실패 시 — 지금 파는 상품(도메인 · 홈페이지 제작 · 홈페이지 관리)은 같은 사업 · 같은 상품의 결제 화면으로, 판매를 마친 상품은 그 사업 화면으로(사업계획서는 무료라 다시 결제할 것이 없다)
   const sellable = product === "domain" || product === "domain-purchase" || product === "homepage-make" || product === "homepage-care" ? product : null;
   const retryHref = sellable && planId
     ? `/plan/pay?product=${sellable}&planId=${encodeURIComponent(planId)}${planType ? `&planType=${encodeURIComponent(planType)}` : ""}${domain ? `&domain=${encodeURIComponent(domain)}` : ""}`

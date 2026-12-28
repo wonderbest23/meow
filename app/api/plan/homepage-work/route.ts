@@ -11,7 +11,7 @@ import { askHomepageAddress, askHomepageFix, HomepageWorkFailure, homepageWorkVi
 export const runtime = "nodejs";
 
 /*
- * 홈페이지 대신 만들기 · 한 달 관리 — 손님 쪽(내 주문만).
+ * 홈페이지 제작 · 홈페이지 관리 — 손님 쪽(내 주문만).
  * GET  ?planId=                      — 지금 단계 · 남은 고치기 · 새로 맡길 수 있는지
  * POST { planId, action: "fix", text }                    — 고쳐 주세요
  * POST { planId, action: "address", domain, registrant, agreed, alerts? }  — 공개한 뒤 내 주소 정하기(이용자 명의로 등록한다)

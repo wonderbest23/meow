@@ -32,10 +32,10 @@
 .text > span:first-child { text-wrap: balance; }
 .text .keep { white-space: nowrap; }
 .text em { margin-left: 4px; color: var(--consent-muted); font-style: normal; }
-.text small { color: var(--consent-muted); font-size: .78125rem; line-height: 1.55; }
+.text small { color: var(--consent-muted); font-size: .8125rem; line-height: 1.5; }
 
 /* 전체동의 — 굵게, 아래 선 */
-.all { padding: 12px 0 14px; border-bottom: 1px solid var(--consent-divider); }
+.all { padding: 12px 0; border-bottom: 1px solid var(--consent-divider); }
 .all .text { color: var(--consent-text); font-size: 1rem; }
 .all .text strong { font-weight: 700; }
 

@@ -530,6 +530,10 @@ export default function Studio() {
     });
   }, []);
 
+  /* 칸이 할 일을 직접 묻는 동안 — 휴대폰 머리의 주 단추를 비운다(useStudioPrimaryHold) */
+  const [primaryHold, setPrimaryHolds] = useState<Partial<Record<StudioTab, boolean>>>({});
+  const setPrimaryHold = useCallback((target: StudioTab, hold: boolean) => setPrimaryHolds(current => Boolean(current[target]) === hold ? current : { ...current, [target]: hold }), []);
+
   /* 가운데 알약(PC 머리줄) — 칸 단추와 같은 방식. 휴대폰에서는 통로를 주지 않아(nav.setHeaderCenter 없음) 칸이 자기 안에 그린다 */
   const [centerNodes, setCenterNodes] = useState<Partial<Record<StudioTab, ReactNode>>>({});
   const setHeaderCenter = useCallback((target: StudioTab, node: ReactNode | null) => {
@@ -677,6 +681,7 @@ export default function Studio() {
         else dirty.current.delete(id);
       },
       setHeaderActions,
+      setPrimaryHold,
       setHeaderCenter: wide ? setHeaderCenter : undefined,
       markActivity,
       showTab,
@@ -697,7 +702,7 @@ export default function Studio() {
       /* 5단계: 계획서의 장 고르기도 위 막대 가운데 알약으로(칸 위 얇은 줄은 고치는 중일 때만) */
       headerCenterFor: () => true,
     };
-  }, [planId, openTarget, confirmLeave, router, setHeaderActions, wide, setHeaderCenter, markActivity, showTab, setDesignRunning, registerEditHandler, editHandler, composeInChat, onComposeRequest, setEditPreviewChapters, subscribeEditPreviewChapters, editPreviewChapters, setEditChapterList, subscribeEditChapterList, editChapterList]);
+  }, [planId, openTarget, confirmLeave, router, setHeaderActions, setPrimaryHold, wide, setHeaderCenter, markActivity, showTab, setDesignRunning, registerEditHandler, editHandler, composeInChat, onComposeRequest, setEditPreviewChapters, subscribeEditPreviewChapters, editPreviewChapters, setEditChapterList, subscribeEditChapterList, editChapterList]);
 
   /*
    * 이 사업의 다른 화면으로 가는 링크는 이동 대신 탭 바꾸기 — 대화·계획서 안의 고정 링크를 하나하나 고치지 않아도 된다.
@@ -936,8 +941,8 @@ export default function Studio() {
         { key: "tools", heading: "도구", items: toolItems },
       ]} />
     {/* 계획서의 주 단추는 내려받기 하나 — 보기 전환 두 단추는 없앴다(대표 결정 2026-11-30) */}
-    {locks[rightTab] || rightTab === "plan" && !planTools
-      /* 아직 쓸 수 없는 주 단추(없는 홈페이지의 '공개하기' · 쓰기 전 계획서의 '내려받기')는 꺼서 보이지 않고 자리만 둔다 — 칸 안 안내가 갈 곳을 말한다 */
+    {locks[rightTab] || primaryHold[rightTab] || rightTab === "plan" && !planTools
+      /* 칸이 할 일을 직접 묻는 동안은 자리만 둔다. 아직 쓸 수 없는 주 단추(없는 홈페이지의 '공개하기' · 쓰기 전 계획서의 '내려받기')는 꺼서 보이지 않고 자리만 둔다 — 칸 안 안내가 갈 곳을 말한다 */
       ? <span className={styles.mHeadSpace} aria-hidden="true" />
       /* 공개한 홈페이지의 주 단추는 '공유'(주소 나누기) — 예전엔 공개한 뒤에도 '공개하기' 그대로라 공개가 안 된 줄 알았다(손님 여정 2026-11-30 장면 51).
          고친 내용을 다시 공개하는 단추는 칸 안 '공개됨' 알약 옆에 따로 있다 */

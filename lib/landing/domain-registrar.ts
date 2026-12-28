@@ -221,7 +221,7 @@ export async function pollAutoRegistrations(deps: { config?: RegistrarConfig | n
   const supabase = getServerSupabase();
   const result = { checked: 0, done: 0, manual: 0 };
   if (!config || !supabase) return result;
-  // 홈페이지 대신 만들기는 결제하고 한참 뒤(공개한 뒤)에 주소를 정한다 — 결제한 때가 아니라 마지막으로 바뀐 때로 반년을 보고, 때는 주소를 정한 때로 센다
+  // 홈페이지 제작은 결제하고 한참 뒤(공개한 뒤)에 주소를 정한다 — 결제한 때가 아니라 마지막으로 바뀐 때로 반년을 보고, 때는 주소를 정한 때로 센다
   const since = new Date(Date.now() - 180 * 86_400_000).toISOString();
   const { data, error } = await supabase.from("payment_orders").select("order_id, opportunity, amount, customer_email, created_at")
     .in("order_name", [...DOMAIN_REGISTERING_PRODUCT_NAMES]).eq("status", "done").gte("updated_at", since).limit(500);

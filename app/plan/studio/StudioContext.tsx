@@ -32,6 +32,11 @@ export type StudioNav = {
    */
   setHeaderActions?: (tab: StudioTab, node: ReactNode | null) => void;
   /**
+   * 칸이 지금 할 일을 직접 묻고 있다(홈페이지 맨 위 칸의 '이대로 공개하기' · '이 주소로 정하기') — 그동안 휴대폰 머리의 주 단추 자리는 비운다.
+   * 채운 단추 · 같은 일을 하는 단추는 한 화면에 하나(lib/look/tidy.json)
+   */
+  setPrimaryHold?: (tab: StudioTab, hold: boolean) => void;
+  /**
    * 새 작업실 머리줄(PC) 가운데 알약 — 칸이 자기 맥락을 올린다(계획서: 장 고르기 '1장 사업 개요 1/5 ⌄', 홈페이지: 페이지 주소 + 휴대폰/컴퓨터).
    * 그 칸이 보일 때만 머리줄 가운데에 나온다. node 를 null 로 주면 내린다. 휴대폰과 작업실 밖에서는 없다.
    */
@@ -180,6 +185,15 @@ export function useStudioHeaderActions(node: ReactNode | null) {
     nav.setHeaderActions(tab, node);
   }, [nav, tab, node]);
   useEffect(() => () => { if (nav?.setHeaderActions && tab) nav.setHeaderActions(tab, null); }, [nav, tab]);
+}
+
+/** 칸이 지금 할 일을 직접 묻는 동안 휴대폰 머리의 주 단추를 비운다 — 작업실 밖에서는 아무 일도 하지 않는다 */
+export function useStudioPrimaryHold(hold: boolean) {
+  const nav = useStudioNav();
+  const tab = useStudioPane()?.tab;
+  const set = nav?.setPrimaryHold;
+  useEffect(() => { if (set && tab) set(tab, hold); }, [set, tab, hold]);
+  useEffect(() => () => { if (set && tab) set(tab, false); }, [set, tab]);
 }
 
 /** 새 작업실 머리줄 가운데 알약 등록 — 작업실 밖·휴대폰에서는 아무 일도 하지 않는다(그때는 칸 안에 예전처럼 그린다) */

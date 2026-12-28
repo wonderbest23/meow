@@ -1,24 +1,27 @@
-/* 홈페이지 제작 처리함 — 색 · 모서리는 화면 토큰(--ui-*), 틀은 app/admin/generation/page.module.css */
-.order { display: grid; gap: 12px; padding: 24px 0; border-bottom: 1px solid var(--ui-hair, var(--app-line)); }
-.order header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.order h2 { margin: 0; font-size: 18px; line-height: 1.4; word-break: keep-all; }
-.order h2 small { display: block; color: var(--app-muted); font-size: 13px; font-weight: 500; }
-.state { flex: none; color: var(--app-muted); font-size: 14px; }
+/* 홈페이지 제작 처리함 — 간격 · 글자 · 모서리는 lib/look/tidy.json, 색은 토큰만. 틀은 app/admin/generation/page.module.css */
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--app-line); }
+.bar strong { font-size: 16px; font-weight: 600; }
+.order { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 24px 0; border-bottom: 1px solid var(--app-line); }
+.order header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.order h2 { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.4; word-break: keep-all; }
+.state { flex: none; color: var(--app-muted); font-size: 14px; font-weight: 600; }
 .state[data-wait] { color: var(--app-danger); }
-.meta { margin: 0; color: var(--app-muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
-.asked { margin: 0; padding: 12px 14px; border-left: 2px solid var(--app-text); background: var(--app-panel-fill); font-size: 14px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
-.asked b { display: block; font-size: 13px; }
-.asked[data-done] { border-left-color: var(--app-line); color: var(--app-muted); }
-.notice { margin: 16px 0 0; font-size: 14px; line-height: 1.6; }
-.asks { display: grid; gap: 12px; margin-top: 16px; }
+.meta { margin: 0; color: var(--app-muted); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.asked { margin: 0; padding-top: 8px; font-size: 15px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.asked b { display: block; color: var(--app-muted); font-size: 13px; font-weight: 600; }
+.asked[data-done] { color: var(--app-muted); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
+.notice { margin: 16px 0 0; font-size: 15px; line-height: 1.5; }
+.asks { display: grid; gap: 8px; }
 .asks:empty { display: none; }
-.editor { padding: 0 28px 28px; }
-@media (max-width: 700px) { .editor { padding: 0 16px 20px; } }
-.order .button, .button.button { display: inline-flex; align-items: center; justify-content: center; width: auto; min-height: 44px; height: auto; padding: 0 14px; border: 1px solid var(--app-line); border-radius: 6px; background: var(--app-surface); color: var(--app-text); font-size: 14px; font-weight: 600; text-decoration: none; }
+.editor { padding: 0 24px 24px; }
+@media (max-width: 700px) { .editor { padding: 0 16px 24px; } }
+.button.button, .icon.icon { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: auto; min-width: 44px; height: auto; min-height: 44px; padding: 0 16px; border: 1px solid var(--app-line); border-radius: 6px; background: var(--app-surface); color: var(--app-text); font-size: 14px; font-weight: 600; text-decoration: none; }
+.icon.icon { padding: 0; border-color: transparent; }
 .button.button.main { border-color: var(--app-text); background: var(--app-text); color: var(--app-surface); }
 .button.button:disabled { opacity: .5; }
-.search { display: grid; gap: 10px; }
-.search h3 { margin: 0; font-size: 15px; }
-.search ol { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
-.search label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
-.search input { min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--app-line); border-radius: 6px; font-size: 16px; }
+.search { display: grid; gap: 12px; padding-top: 8px; }
+.search h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.search ol { margin: 0; padding-left: 24px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.search label { display: grid; gap: 8px; font-size: 14px; font-weight: 600; }
+.search input { box-sizing: border-box; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--app-line); border-radius: 6px; font-size: 16px; }

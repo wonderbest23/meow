@@ -12,7 +12,7 @@ import {
 import { HOMEPAGE_CARE_PRODUCT_NAME, HOMEPAGE_MAKE_PRODUCT_NAME } from "./domain";
 
 /*
- * 홈페이지 대신 만들기 · 한 달 관리 주문 — 결제된 주문(payment_orders)의 opportunity.work 에 일의 기록을 둔다(새 표 없음).
+ * 홈페이지 제작 · 홈페이지 관리 주문 — 결제된 주문(payment_orders)의 opportunity.work 에 일의 기록을 둔다(새 표 없음).
  *   손님 길: app/api/plan/homepage-work · 운영자 길: app/api/admin/payments/homepage-work · 공개 = 완성: landing/publish 라우트
  *   운영자가 손님 초안을 여는 문은 '결제됐고(환불 안 함) 지금 할 일이 있는 주문'에서만 열린다(homepageDoorOpen).
  * 기록을 바꿀 때는 읽은 때(updated_at)가 그대로일 때만 쓴다 — 손님과 운영자가 동시에 눌러도 한쪽 기록이 사라지지 않게.
@@ -223,7 +223,7 @@ export type HomepageWorkView = {
   offer: boolean;
   make: { state: HomepageMakeState; fixesLeft: number; fixes: HomepageFix[]; address: { domain: string; registered: boolean } | null; /** 지금 주소를 정할 차례 */ addressOpen: boolean } | null;
   care: { until: string; fixesLeft: number; fixes: HomepageFix[] } | null;
-  /** 한 달 관리를 (더) 살 수 있는지 */
+  /** 홈페이지 관리를 (더) 살 수 있는지 */
   careOffer: boolean;
   /** 주소를 정할 차례인데 문의 문자를 받을 번호가 아직 없다 — 그 자리에서 함께 받는다(값에 든 '손님 문의 문자 알림') */
   alertMissing?: boolean;
@@ -277,7 +277,7 @@ export async function homepageWorkSaleBlock(kind: HomepageWorkKind, ownerId: str
   if (!homepageWorkOpen()) return { error: "not_open_yet", message: "아직 받기 전이에요. 열리면 홈페이지 화면에서 바로 맡길 수 있어요.", status: 410 };
   const view = homepageWorkView(await listHomepageWork({ ownerId, planId }), true);
   if (kind === "care") {
-    if (view.make?.state !== "approved") return { error: "make_first", message: "대신 만들기로 만든 홈페이지를 공개한 뒤에 살 수 있어요.", status: 409 };
+    if (view.make?.state !== "approved") return { error: "make_first", message: "홈페이지 제작으로 만든 홈페이지를 공개한 뒤에 살 수 있어요.", status: 409 };
     return view.careOffer ? null : { error: "already_paid", message: `이미 관리받고 있어요(${view.care?.until.slice(0, 10) ?? ""}까지). 끝나기 7일 전부터 이어서 살 수 있어요.`, status: 409 };
   }
   if (view.make) return { error: "already_paid", message: "이미 맡긴 홈페이지예요. 홈페이지 화면에서 진행을 볼 수 있어요.", status: 409 };

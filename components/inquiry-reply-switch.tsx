@@ -43,7 +43,7 @@ export function InquiryReplySwitch({ projectId }: { projectId: string | null }) 
   return <div className={styles.switchBox} data-inquiry-reply-switch="">
     <label className={styles.switchRow}>
       <input type="checkbox" checked={enabled} disabled={busy} onChange={(event) => void toggle(event.target.checked)} />
-      <span><strong>{REPLY_UI.switchTitle}</strong><small>{REPLY_UI.switchLine}</small><small>{REPLY_UI.ownerNotice}</small></span>
+      <span><strong>{REPLY_UI.switchTitle}</strong><small>{REPLY_UI.ownerNotice}</small></span>
     </label>
     {message ? <p className={styles.switchMsg} role="status">{message}</p> : null}
   </div>;

@@ -15,10 +15,10 @@ import { DomainRegistrantFields, NO_REGISTRANT } from "./domain-registrant-field
 import styles from "./homepage-work-card.module.css";
 
 /*
- * 홈페이지 대신 만들기 · 한 달 관리 — 홈페이지 화면의 손님 쪽(2026-12-28 사장님 "이 값으로 시작").
+ * 홈페이지 제작 · 홈페이지 관리 — 홈페이지 화면의 손님 쪽(2026-12-28 사장님 "이 값으로 시작" · "제작이면 그냥 제작이지 뭔 밑에 설명을").
  *   HomepageWorkStatus — 화면 맨 위 한 칸: 만드는 중 → 다 만들었어요(공개 · 고쳐 주세요) → 내 주소 정하기 → 고치는 중
- *   HomepageWorkOffer  — 접는 칸 안: 맡기기 · 한 달 관리(값은 웹에서만. 앱 안에서는 값 · 사는 길을 보이지 않는다)
- * 할 수 있는지는 서버(app/api/plan/homepage-work)가 정하고 화면은 그 답만 그린다.
+ *   HomepageWorkOffer  — 접는 칸 안: 맡기기 · 관리(값은 웹에서만. 앱 안에서는 값 · 사는 길을 보이지 않는다)
+ * 제목 하나 · 설명은 한 줄까지 · 채운 단추 하나(lib/look/tidy.json). 할 수 있는지는 서버(app/api/plan/homepage-work)가 정하고 화면은 그 답만 그린다.
  */
 type T = ReturnType<typeof useT>;
 const won = (t: T, value: number) => t("homepage.work.won", { n: value.toLocaleString("ko-KR") });
@@ -53,7 +53,7 @@ export function useHomepageWork(planId: string | null, publishedAt: string | nul
   return { view, post };
 }
 
-function FixForm({ left, post }: { left?: number; post: Post }) {
+function FixForm({ left, post, onClose }: { left?: number; post: Post; onClose?: () => void }) {
   const t = useT();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -72,7 +72,10 @@ function FixForm({ left, post }: { left?: number; post: Post }) {
       <TextArea rows={4} maxLength={HOMEPAGE_FIX_MAX} placeholder={t("homepage.work.fix.placeholder")} value={text} onChange={event => setText(event.target.value)} aria-invalid={error ? true : undefined} aria-describedby="homepage-fix-help" />
     </FieldLabel>
     {error ? <FieldError id="homepage-fix-help" role="alert">{error}</FieldError> : <FieldHelp id="homepage-fix-help">{t("homepage.work.fix.help")}</FieldHelp>}
-    <AppButton type="submit" variant="primary" className={styles.wide} loading={sending} disabled={text.trim().length < 5}>{t("homepage.work.fix.send")}</AppButton>
+    <div className={styles.actions}>
+      <AppButton type="submit" variant={onClose ? "primary" : "secondary"} loading={sending} disabled={text.trim().length < 5}>{t("homepage.work.send")}</AppButton>
+      {onClose ? <AppButton variant="secondary" disabled={sending} onClick={onClose}>{t("homepage.work.close")}</AppButton> : null}
+    </div>
   </form>;
 }
 
@@ -106,11 +109,28 @@ function AddressForm({ post, alertMissing }: { post: Post; alertMissing: boolean
   </form>;
 }
 
-const Card = ({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) => <section className={styles.card} data-homepage-work>
+/** said — 손님이 적은 글(고칠 곳)을 그대로 보일 때 */
+const Card = ({ title, note, said, children }: { title: string; note?: ReactNode; said?: boolean; children?: ReactNode }) => <section className={styles.status} data-homepage-work>
   <h3 className={styles.title}>{title}</h3>
-  {note ? <p className={styles.note}>{note}</p> : null}
+  {note ? <p className={styles.note} data-said={said ? "" : undefined}>{note}</p> : null}
   {children}
 </section>;
+
+/** 관리에서 고친 뒤 아직 공개하지 않은 것이 있는지 */
+const careFixed = (view: HomepageWorkView | null, publishedAt: string | null) => Boolean(view?.care?.fixes.every(item => item.doneAt) && view.care.fixes.some(item => !publishedAt || Date.parse(item.doneAt!) > Date.parse(publishedAt)));
+
+export type HomepageWorkAsk = "publish" | "answer" | null;
+/**
+ * 맨 위 칸이 지금 맡은 일 — 같은 일을 하는 단추를 한 화면에 둘 두지 않으려고 머리줄이 묻는다.
+ *   publish  공개는 이 칸이 맡는다(만드는 중이라 아직 못 하거나, 여기 공개 단추가 있다) → 머리줄 [공개하기]를 뺀다
+ *   answer   이 칸이 답을 받는다(주소 정하기) → 머리줄 [공개하기]를 채우지 않는다
+ */
+export function homepageWorkAsks(view: HomepageWorkView | null, publishedAt: string | null): HomepageWorkAsk {
+  const make = view?.make;
+  if (make && ["paid", "making", "ready"].includes(make.state)) return "publish";
+  if (make?.addressOpen) return "answer";
+  return careFixed(view, publishedAt) ? "publish" : null;
+}
 
 /** 화면 맨 위 — 지금 손님이 알아야 할 것 하나만. 할 일이 없으면 아무것도 그리지 않는다 */
 export function HomepageWorkStatus({ state, busy, publishedAt, onPublish }: { state: HomepageWorkState; busy: boolean; publishedAt: string | null; onPublish: () => void }) {
@@ -121,20 +141,18 @@ export function HomepageWorkStatus({ state, busy, publishedAt, onPublish }: { st
   if (make?.state === "paid") return <Card title={t("homepage.work.paid.title")} note={t("homepage.work.paid.note")} />;
   if (make?.state === "making") {
     const fix = make.fixes.find(item => !item.doneAt);
-    return fix ? <Card title={t("homepage.work.fixing")} note={fix.text} /> : <Card title={t("homepage.work.making.title")} note={t("homepage.work.making.note")} />;
+    return fix ? <Card title={t("homepage.work.fixing")} note={fix.text} said /> : <Card title={t("homepage.work.making.title")} note={t("homepage.work.making.note")} />;
   }
   if (make?.state === "ready") return <Card title={t(make.fixes.length ? "homepage.work.fixed.title" : "homepage.work.ready.title")} note={t("homepage.work.ready.note")}>
-    <div className={styles.actions}>
+    {asking && make.fixesLeft ? <FixForm left={make.fixesLeft} onClose={() => setAsking(false)} post={async body => { const failed = await post(body); if (!failed) setAsking(false); return failed; }} /> : <div className={styles.actions}>
       <AppButton variant="primary" disabled={busy} onClick={onPublish}>{t("homepage.work.publish")}</AppButton>
-      {make.fixesLeft ? <AppButton variant="secondary" disabled={busy} aria-expanded={asking} onClick={() => setAsking(value => !value)}>{t("homepage.work.fix.send")}</AppButton> : null}
-    </div>
-    {asking && make.fixesLeft ? <FixForm left={make.fixesLeft} post={async body => { const failed = await post(body); if (!failed) setAsking(false); return failed; }} /> : null}
+      {make.fixesLeft ? <AppButton variant="secondary" disabled={busy} onClick={() => setAsking(true)}>{t("homepage.work.fix.send")}</AppButton> : null}
+    </div>}
   </Card>;
-  if (make?.addressOpen) return <Card title={t("homepage.work.address.title")} note={t("homepage.work.address.note")}><AddressForm post={post} alertMissing={Boolean(view?.alertMissing)} /></Card>;
+  if (make?.addressOpen) return <Card title={t("homepage.work.address.title")}><AddressForm post={post} alertMissing={Boolean(view?.alertMissing)} /></Card>;
   const fix = care?.fixes.find(item => !item.doneAt);
-  if (fix) return <Card title={t("homepage.work.fixing")} note={fix.text} />;
-  /* 고친 뒤 아직 공개하지 않은 것 */
-  if (care?.fixes.some(item => item.doneAt && (!publishedAt || Date.parse(item.doneAt) > Date.parse(publishedAt)))) return <Card title={t("homepage.work.fixed.title")} note={t("homepage.work.check")}><div className={styles.actions}><AppButton variant="primary" disabled={busy} onClick={onPublish}>{t("homepage.work.publish")}</AppButton></div></Card>;
+  if (fix) return <Card title={t("homepage.work.fixing")} note={fix.text} said />;
+  if (careFixed(view, publishedAt)) return <Card title={t("homepage.work.fixed.title")} note={t("homepage.work.check")}><div className={styles.actions}><AppButton variant="primary" disabled={busy} onClick={onPublish}>{t("homepage.work.publish")}</AppButton></div></Card>;
   if (make?.address && !make.address.registered) return <Card title={t("homepage.work.address.registering")} note={make.address.domain} />;
   return null;
 }
@@ -161,17 +179,22 @@ export function HomepageWorkOffer({ state, planId, inApp }: { state: HomepageWor
       {view.careOffer && !inApp ? <>
         <p className={styles.price}>{won(t, HOMEPAGE_CARE_PRODUCT_AMOUNT)}<small>{t("homepage.work.care.month")}</small></p>
         <Rows items={[[t("homepage.work.fix"), t("homepage.work.times", { n: HOMEPAGE_CARE_FIX_COUNT })], [t("homepage.work.care.auto"), t("homepage.work.care.none")]]} />
-        <AppButton href={`/plan/pay?product=homepage-care&planId=${encodeURIComponent(planId)}`} variant="primary" className={styles.wide}>{t(care ? "homepage.work.care.more" : "homepage.work.care.buy")}</AppButton>
+        <AppButton href={`/plan/pay?product=homepage-care&planId=${encodeURIComponent(planId)}`} variant="secondary" className={styles.wide}>{t(care ? "homepage.work.care.more" : "homepage.work.care.buy")}</AppButton>
       </> : null}
     </div>;
   }
   return <div className={styles.offer}>
+    <h3 className={styles.look}>{t("homepage.work.make.look")} <small>{t("homepage.work.make.example")}</small></h3>
     <img className={styles.shot} src="/samples/homepage-make.webp" alt={t("homepage.work.make.alt")} width={600} height={480} loading="lazy" />
-    <h3 className={styles.title}>{t("homepage.work.make.title")} <small>{t("homepage.work.make.example")}</small></h3>
     <p className={styles.price}>{won(t, HOMEPAGE_MAKE_PRODUCT_AMOUNT)}<small>{t("homepage.work.make.once")}</small></p>
-    <Rows items={[[t("homepage.work.make.address"), t("homepage.work.make.address.value")], [t("homepage.work.make.search"), t("homepage.work.make.search.value")], [t("homepage.work.make.inquiry"), t("homepage.work.make.inquiry.value")], [t("homepage.work.fix"), t("homepage.work.times", { n: HOMEPAGE_MAKE_FIX_COUNT })]]} />
-    <AppButton href={`/plan/pay?product=homepage-make&planId=${encodeURIComponent(planId)}`} variant="primary" className={styles.wide}>{t("homepage.work.make.buy")}</AppButton>
-    <p className={styles.promise}>{t("homepage.work.make.promise")}</p>
-    <Rows items={[[t("homepage.work.make.next"), t("homepage.work.make.next.value", { price: won(t, HOMEPAGE_MAKE_ADDRESS_AMOUNT) })], [t("homepage.work.care.row", { n: HOMEPAGE_CARE_FIX_COUNT }), t("homepage.work.care.price", { price: won(t, HOMEPAGE_CARE_PRODUCT_AMOUNT) })]]} />
+    <Rows items={[
+      [t("homepage.work.make.address"), t("homepage.work.make.address.value")],
+      [t("homepage.work.make.search"), t("homepage.work.make.search.value")],
+      [t("homepage.work.make.inquiry"), t("homepage.work.make.inquiry.value")],
+      [t("homepage.work.fix"), t("homepage.work.times", { n: HOMEPAGE_MAKE_FIX_COUNT })],
+      [t("homepage.work.make.cancel"), t("homepage.work.make.cancel.value")],
+      [t("homepage.work.make.next"), t("homepage.work.make.next.value", { price: won(t, HOMEPAGE_MAKE_ADDRESS_AMOUNT) })],
+    ]} />
+    <AppButton href={`/plan/pay?product=homepage-make&planId=${encodeURIComponent(planId)}`} variant="secondary" className={styles.wide}>{t("homepage.work.make.buy")}</AppButton>
   </div>;
 }

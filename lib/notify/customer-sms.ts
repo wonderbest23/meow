@@ -82,7 +82,7 @@ export type RelayV4Input = { eventId: string; eventType: RelayV4Event; params: R
 
 /*
  * 중계가 아는 상품 열쇠는 정해져 있다(ops/owner-sms/relay.py PRODUCTS — 모르는 열쇠는 통째로 거절한다). 중계에 이름이 없는 새 상품은 아는 이름으로 보낸다.
- * 홈페이지 대신 만들기 · 한 달 관리(2026-12-28) → "홈페이지". 금액과 주문번호가 함께 가서 어느 것인지 알 수 있다.
+ * 홈페이지 제작 · 홈페이지 관리(2026-12-28) → "홈페이지". 금액과 주문번호가 함께 가서 어느 것인지 알 수 있다.
  */
 const RELAY_PRODUCT: Record<string, string> = { "homepage-make": "homepage", "homepage-care": "homepage" };
 const relayParams = (params: RelayV4Params): RelayV4Params => ("product" in params ? { ...params, product: RELAY_PRODUCT[params.product] ?? params.product } : params);

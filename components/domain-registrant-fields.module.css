@@ -1,9 +1,7 @@
-/* 도메인 명의자 칸 — 자리만 정한다(입력칸 모양은 components/app-field.module.css) */
-.registrant { display: grid; gap: 10px; min-width: 0; margin: 0 0 14px; padding: 14px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); }
-.registrant legend { padding: 0 6px; font-size: .875rem; font-weight: 800; color: var(--app-text); }
-.registrant legend small { font-weight: 500; color: var(--app-muted); }
-.row { display: grid; gap: 6px; }
-/* 라벨 글자는 공통 입력칸 라벨과 같은 규격 — 주소 검색 줄처럼 <label> 이 아닌 칸도 같게 */
-.row > span { font-size: .875rem; font-weight: 600; color: var(--app-text); }
-.row span small { font-weight: 400; color: var(--app-muted); }
-.pair { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; }
+/* 도메인 명의자 칸 — 자리만 정한다(입력칸 모양은 components/app-field.module.css). 상자 없이 칸만 이어진다(lib/look/tidy.json) */
+.registrant { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.registrant legend { margin-bottom: 12px; padding: 0; color: var(--app-text); font-size: 1rem; font-weight: 700; line-height: 1.5; }
+.address { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+/* 묶음 이름 — 공통 입력칸 라벨과 같은 규격 */
+.address > span { color: var(--app-text); font-size: .875rem; font-weight: 600; line-height: 1.5; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }

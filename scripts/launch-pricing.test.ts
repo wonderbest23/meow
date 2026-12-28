@@ -18,7 +18,7 @@ for (const gone of ["REGEN_INCLUDED", "LEGACY_REGEN_INCLUDED", "REGEN_PACK_COUNT
 assert.equal(paymentDomain.REGEN_PACK_NAME, "다시 생성 10회", "예전 주문 이름은 그대로");
 assert.equal(TERMS_VERSION, "2027-01-12-homepage-make");
 assert.equal(PLAN_LAST_SOLD_TERMS_VERSION, "2026-12-07-agent-terms", "계획서를 마지막으로 팔던 약관 판");
-// 2026-12-28 대표 결정 "이 값으로 시작": 홈페이지 대신 만들기 99,000 · 한 달 관리 19,000
+// 2026-12-28 대표 결정 "이 값으로 시작": 홈페이지 제작 99,000 · 홈페이지 관리 19,000
 assert.deepEqual([...SELLABLE_PRODUCTS], ["domain", "domain-purchase", "homepage-make", "homepage-care"]);
 assert.deepEqual([paymentDomain.HOMEPAGE_MAKE_PRODUCT_AMOUNT, paymentDomain.HOMEPAGE_CARE_PRODUCT_AMOUNT], [99_000, 19_000]);
 // 문서 유형마다 값을 매기던 표가 없다 — 어떤 유형도 값이 되살아나지 않는다
@@ -27,7 +27,7 @@ assert.equal(productAmount("domain"), DOMAIN_PRODUCT_AMOUNT);
 // 공개 문서(약관·사업자 정보)의 가격도 같은 값을 쓴다
 const terms = JSON.stringify(createLegalDocument("terms", defaultPlatformLegalSettings));
 for (const text of ["9,900원", "사업계획서 작성·직접 고치기·파일 내려받기: 무료(로그인 필요)", `하루 ${PLAN_FREE_DAILY_LIMIT}편까지`, "만들기·수정·공개: 무료(로그인 필요)", `하루 ${HOMEPAGE_AI_FILL_DAILY_LIMIT}회까지`, "7. 사업계획서 고치기", "작성을 시작한 뒤에는 인공지능으로 본문을 다시 쓰거나, 바꾼 답으로 새로 작성하지 않습니다.", "고친 글은 Word·PDF 내려받기에 그대로 들어갑니다."]) assert.ok(terms.includes(text), text);
-// 19,000원 · 99,000원은 새 상품(2026-12-28 한 달 관리 · 대신 만들기)의 값으로만 나온다 — 그 줄을 빼면 옛 값과 똑같이 없어야 한다
+// 19,000원 · 99,000원은 새 상품(2026-12-28 홈페이지 관리 · 홈페이지 제작)의 값으로만 나온다 — 그 줄을 빼면 옛 값과 똑같이 없어야 한다
 const termsWithoutWork = [`${paymentDomain.HOMEPAGE_MAKE_PRODUCT_NAME}: 99,000원`, `${paymentDomain.HOMEPAGE_CARE_PRODUCT_NAME}: 19,000원`].reduce((text, line) => { assert.ok(text.includes(line), line); return text.replaceAll(line, ""); }, terms);
 for (const stale of ["49,000원", "19,000원", "59,000원", "79,000원", "199,000원", "사업계획서 + 홈페이지:", "같은 사업의 사업계획서를 결제한 경우에만", "다시 생성 10회 추가", "7. 다시 생성 횟수", "69,000원", "99,000원", "4,900원", "무료 체험은 사업자등록", "무료로 써 보는 체험은 제공하지 않습니다", "결제 전에 첫 항목 하나를 먼저 작성해", "회원당 문서 3개까지"]) assert.ok(!termsWithoutWork.includes(stale), stale);
 assert.ok(!terms.includes("149,000원"));

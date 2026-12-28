@@ -1,5 +1,6 @@
 "use client";
 
+import "./homepage-kit.css";
 import { apiMessage, userErrorMessage } from "../lib/client/user-error";
 import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT } from "../lib/payments/domain";
 import {

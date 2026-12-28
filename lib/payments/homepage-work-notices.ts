@@ -27,8 +27,8 @@ export async function mailHomepageReady(order: HomepageWorkOrder, transport?: ty
 
 const OPERATOR_NOTICES = {
   fix: { title: "홈페이지 고쳐 주세요 — 손님 요청", page: "makes" },
-  address: { title: "홈페이지 대신 만들기 — 손님이 주소를 정했습니다", page: "domains" },
-  published: { title: "홈페이지 대신 만들기 — 손님이 공개했습니다", page: "makes" },
+  address: { title: "홈페이지 제작 — 손님이 주소를 정했습니다", page: "domains" },
+  published: { title: "홈페이지 제작 — 손님이 공개했습니다", page: "makes" },
 } as const;
 /** 운영자에게 — 할 일이 생겼을 때만. 손님 이름 · 번호 · 적은 글은 싣지 않는다(처리함에서 본다) */
 export function tellOperator(kind: keyof typeof OPERATOR_NOTICES, orderId: string, domain?: string) {

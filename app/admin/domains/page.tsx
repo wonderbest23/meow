@@ -98,7 +98,7 @@ export default function DomainOrdersAdminPage() {
     finally { setBusy(false); }
   }
 
-  /* 홈페이지 대신 만들기에 든 주소를 못 구했을 때 — 주소 칸을 비워 손님이 다른 주소를 고르게 한다(제작비는 그대로) */
+  /* 홈페이지 제작에 든 주소를 못 구했을 때 — 주소 칸을 비워 손님이 다른 주소를 고르게 한다(제작비는 그대로) */
   async function another(order: Order) {
     if (busy) return;
     if (!await askConfirm({ title: "다른 주소를 받을까요?", message: `${order.domain} 을(를) 비우면 손님 홈페이지 화면에 주소 정하기가 다시 열려요. 손님에게 문자로 알려 주세요.\n\n고객 ${order.customerEmail ?? "-"}`, confirmLabel: "비우기", cancelLabel: "닫기" })) return;

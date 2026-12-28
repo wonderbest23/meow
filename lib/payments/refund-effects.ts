@@ -102,7 +102,7 @@ export async function closeRefundedProduct(order: PaymentOrder, options: { homep
     });
   }
 
-  // 홈페이지 대신 만들기 — 공개 전에 환불하면 담당자가 만든 내용을 걷고 맡기기 전 초안으로 되돌린다(약관 환불 기준)
+  // 홈페이지 제작 — 공개 전에 환불하면 담당자가 만든 내용을 걷고 맡기기 전 초안으로 되돌린다(약관 환불 기준)
   if (product === "homepage-make") await attempt("맡기기 전 홈페이지로 되돌리기", () => restoreHomepageBefore(order.orderId));
 
   // 자동 등록한 .com — 환불하면 Cloudflare 자동 갱신을 끈다(안 끄면 내년에 우리 결제수단으로 갱신된다). 도메인은 사장님 명의로 남는다
