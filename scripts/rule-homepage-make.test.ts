@@ -99,7 +99,7 @@ async function main() {
     for (const line of [`${price.HOMEPAGE_MAKE_PRODUCT_NAME}: ${won(amount)}`, `${price.HOMEPAGE_CARE_PRODUCT_NAME}: ${won(care)}`, "자동 결제 없음", `시행일 ${price.HOMEPAGE_WORK_SALE_FROM}: ${price.HOMEPAGE_MAKE_PRODUCT_NAME}`, "시행일 2027-01-05: 사업계획서를 무료로"]) assert.ok(terms.includes(line), line);
     const checkout = read("app/plan/pay/PlanCheckout.tsx");
     /* 결제 화면은 결제 전에 알아야 하는 한도(전액 · 공개 뒤 제한 · 주소 몫 값)만 짧게 적고, 전문은 그 줄이 여는 환불 기준(/refund — 위에서 본 약관 글)이 맡는다(2026-12-28 사장님 "설명을 주구장창") */
-    for (const line of ["공개 전에는 전액, 공개한 뒤에는 제작비를 빼고 주소 몫 ${HOMEPAGE_MAKE_ADDRESS_AMOUNT.", "쓰지 않은 고치기만큼 환불해요. ${HOMEPAGE_CARE_DAYS}일이 지나면 환불하지 않아요."]) assert.ok(checkout.includes(line), `결제 화면: ${line}`);
+    for (const line of ["공개 전에는 전액, 공개한 뒤에는 제작비를 빼고 주소 몫 ${HOMEPAGE_MAKE_ADDRESS_AMOUNT.", "주소를 등록한 뒤에는 ${DOMAIN_PRODUCT_AMOUNT.toLocaleString(\"ko-KR\")}원까지만 환불해요.", "쓰지 않은 고치기만큼 환불해요. ${HOMEPAGE_CARE_DAYS}일이 지나면 환불하지 않아요."]) assert.ok(checkout.includes(line), `결제 화면: ${line}`);
     assert.match(checkout, /key: "refund", label: "취소·환불 기준 동의", href: "\/refund", note: REFUND\[product\]/, "결제 화면: 한도와 전문 링크가 동의 줄 하나에 있다");
     assert.match(checkout, /personalizedDigitalNoRefund: Boolean\(next\.refund\)/, "결제 화면: 그 줄 하나로 환불 제한 확인까지 받는다(서버는 둘 다 본다)");
   });

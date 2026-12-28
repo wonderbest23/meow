@@ -12,6 +12,7 @@ import { renderToStaticMarkup } from "react-dom/server";
  *   다 '전체동의'는 셋부터 하나만 · 선택이 섞였으면 섞였다고 적는다
  *   라 빠졌을 때는 짧은 표시 한 번 + 빈 필수 칸만 빨갛게(문장 없음 · 선택은 그대로)
  *   마 동의는 공용 목록으로 받는다 — 손으로 그린 동의 칸은 표에 남은 것뿐, 늘지 않는다
+ *   바 설명(환불 한도 · 수집 항목)은 체크에 이어 읽히고, 빠진 칸은 읽는 화면에도 빠졌다고 알린다 · 빠졌다는 표시는 체크 이름에 섞이지 않는다
  * 그린 화면(자리 · 높이 · 색 · 단추 바로 위)은 scripts/ui-rules.d/tidy-screens.mjs 가 잰다.
  */
 const require = createRequire(import.meta.url);
@@ -62,11 +63,19 @@ rule("나 처음부터 체크하지 않는다 · 줄마다 필수/선택", () =>
   assert.deepEqual(rows(html).map(row => row.match(/aria-label="([^"]*)"/)?.[1]), ITEMS.map((item, index) => `${index < ITEMS.length - 1 ? MARKS[0] : MARKS[1]} ${item.label}`), "읽어 주는 이름에도 필수/선택이 먼저");
 });
 
+rule("나-2 결제 · 회원가입 · 주소 정하기의 처음 값은 모두 꺼짐", () => {
+  const agreements = read("app/plan/pay/PlanCheckout.tsx").match(/const NO_AGREEMENTS: Agreements = \{([^}]*)\}/)?.[1] ?? "";
+  assert.ok(agreements.includes("service: false") && !agreements.includes("true"), "결제: 처음부터 켜진 동의가 있다");
+  assert.match(read("app/plan/pay/PlanCheckout.tsx"), /\[sharesRegistrant, setSharesRegistrant\] = useState\(false\)/, "결제: 명의자 정보");
+  for (const name of ["terms", "privacy", "aiNotice", "aiTransfer"]) assert.match(read("components/account-auth-form.tsx"), new RegExp(`\\[${name}, set\\w+\\] = useState\\(false\\)`), `회원가입: ${name}`);
+  assert.match(read("components/homepage-work-card.tsx"), /\[consents, setConsents\] = useState<Record<string, boolean>>\(\{\}\)/, "주소 정하기");
+});
+
 rule("다 '전체동의'는 셋부터 하나", () => {
   assert.equal(CONSENT_ALL_FROM, T.allFrom);
   for (let size = 1; size <= ITEMS.length; size++) assert.equal(count(draw(ITEMS.slice(0, size)), "data-consent-all"), size >= T.allFrom ? 1 : 0, `${size}줄`);
   const mixed = ko["consent.allWithOptional"];
-  assert.equal(count(draw(ITEMS), mixed), 1, "선택이 섞였는데 말하지 않는다");
+  assert.equal(count(draw(ITEMS).replace(/<[^>]+>/g, "|"), mixed), 1, "선택이 섞였는데 보이는 글로 말하지 않는다");
   assert.equal(count(draw(ITEMS.slice(0, T.allFrom)), mixed), 0, "선택이 없는데 섞였다고 한다");
 });
 
@@ -79,6 +88,15 @@ rule("라 빠졌을 때 — 짧은 표시 한 번 · 빈 필수 칸만", () => {
   for (const [values, missing] of [[{}, false], [{ a: true, b: true, c: true }, true]] as const) { const html = draw(ITEMS, values, missing); assert.equal(count(html, flag), 0); assert.ok(!lacking(html).includes(true)); }
   assert.equal(count(draw(ITEMS.slice(0, 1), {}, true), flag), 1, "한 줄짜리도 표시한다");
   assert.match(read("app/plan/pay/PlanCheckout.tsx"), /<ConsentList missing=\{nudge\}/, "결제 화면이 빠진 동의를 알린다");
+});
+
+rule("바 읽어 주는 이름과 설명", () => {
+  const html = draw(ITEMS, { a: true }, true), [first, noted, , optional] = rows(html);
+  const id = noted!.match(/aria-describedby="([^"]+)"/)?.[1];
+  assert.ok(id && noted!.includes(`<small id="${id}">`), "설명이 체크에 이어지지 않는다");
+  assert.doesNotMatch(first!, /aria-describedby/, "설명이 없는데 이었다");
+  assert.deepEqual([first, noted, optional].map(row => row!.includes('aria-invalid="true"')), [false, true, false], "빠진 필수 칸만 빠졌다고 알린다");
+  assert.match(html, new RegExp(`data-consent-all[^>]*><input[^>]*aria-label="${ko["consent.all"]} ${ko["consent.allWithOptional"]}"`), "전체동의의 이름에 '동의 필요'가 섞인다");
 });
 
 rule("마 동의는 공용 목록으로 받는다", () => {

@@ -66,6 +66,8 @@ function loadGoogleScript(): Promise<GoogleAccountsId | null> {
 
 export type AuthMode = "login" | "register" | "recover" | "reset";
 
+/** 필수 동의가 빠졌다 — 문장 대신 동의 목록이 짧은 표시와 빨간 칸으로 알린다 */
+const CONSENT_LACK = "consent";
 const FAILED = "요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.";
 /* fetch 가 TypeError 로 끝나면 연결이 끊긴 것 — 서버 문제처럼 말하지 않는다 */
 const OFFLINE = "인터넷 연결을 확인하고 다시 시도해 주세요.";
@@ -288,7 +290,7 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
     if (mode !== "login" && password.length < 8) return "비밀번호를 8자 이상으로 정해 주세요.";
     if (mode !== "login" && password !== passwordConfirm) return "비밀번호가 서로 달라요. 확인 칸을 다시 입력해 주세요.";
     if (mode === "reset" && !recoveryTokens) return "재설정 링크가 만료됐어요. 메일을 다시 받아 주세요.";
-    if (mode === "register" && !(terms && privacy && aiNotice)) return "필수 항목에 모두 동의해 주세요.";
+    if (mode === "register" && !(terms && privacy && aiNotice)) return CONSENT_LACK;
     return "";
   }, [aiNotice, email, mode, password, passwordConfirm, privacy, recoveryTokens, terms]);
   const valid = !problem;
@@ -349,7 +351,8 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
   const mismatchId = useId();
   const formErrorId = `${titleId ?? "account"}-form-error`;
   /* 확인 칸 아래에 이미 '비밀번호가 서로 달라요'가 떠 있으면 단추 위에 같은 말을 또 쓰지 않는다 */
-  const problemShown = askedProblem && problem && !(mismatch && problem.startsWith("비밀번호가 서로 달라요")) ? problem : "";
+  const consentLack = askedProblem && problem === CONSENT_LACK;
+  const problemShown = askedProblem && problem && !consentLack && !(mismatch && problem.startsWith("비밀번호가 서로 달라요")) ? problem : "";
   const invalid = fieldsInvalid || !!problemShown;
   const passwordField = (label: string, value: string, set: (value: string) => void, autoComplete: string, error?: string) => <PasswordField label={label} value={value} onChange={set} autoComplete={autoComplete} disabled={busy} error={error} />;
 
@@ -406,7 +409,7 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
           {(mode === "register" || mode === "reset") && passwordField("비밀번호 확인", passwordConfirm, setPasswordConfirm, "new-password", mismatch ? mismatchId : undefined)}
         </div>
         {mismatch && <FieldError id={mismatchId} className={styles.fieldError}>비밀번호가 서로 달라요.</FieldError>}
-        {mode === "register" && <ConsentList className={styles.consentList} items={[
+        {mode === "register" && <ConsentList missing={consentLack} className={styles.consentList} items={[
           { key: "terms", label: "이용약관 동의", href: "/terms" },
           { key: "privacy", label: "개인정보 수집·이용 동의", href: "/privacy" },
           { key: "aiNotice", label: "인공지능·국외 처리 안내 확인", href: "/ai-notice" },

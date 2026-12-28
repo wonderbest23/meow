@@ -162,7 +162,10 @@ rule("R3 사업 작업실 — 번짐 판 없음 · 흰 바탕 · 휴대폰 머�
   assert.match(bare(css), /@media \(max-width:1023px\) \{[^@]*\.chatCol \{ background:var\(--ui-card\); \}/, "휴대폰 대화 칸 바탕 = 흰색");
   // 대화 칸 배선 · 머리 표시는 그대로
   assert.match(view, /topBar=\{menu => \(wide \? pcBar\(menu\) : mobileHead\)\}/);
-  assert.match(view, /<button type="button" className=\{styles\.primary44\} onClick=\{\(\) => sendStudioCommand\(primary\.command\)\}>\{primary\.label\}<\/button>/);
+  assert.match(view, /<button type="button" className=\{headPrimary\} onClick=\{\(\) => sendStudioCommand\(primary\.command\)\}>\{panePrimary\[rightTab\]\?\.label \?\? primary\.label\}<\/button>/);
+  // 2026-12-28 — 칸이 이름과 채움을 정한다(다시 공개 · 새 버전 공개). 모양은 여전히 .primary44, 칸에 다른 채운 단추가 있을 때만 테만
+  assert.match(view, /const headPrimary = panePrimary\[rightTab\]\?\.quiet \? `\$\{styles\.primary44\} \$\{styles\.quiet44\}` : styles\.primary44;/);
+  assert.equal(decl(css, ".quiet44, .quiet44:hover:not(:disabled)").background, "var(--app-surface)");
   assert.match(view, /label=\{<><h1 className=\{styles\.bizTitle\}>\{businessTitle\}<\/h1><ChevronDown aria-hidden="true" \/><\/>\}/);
 });
 

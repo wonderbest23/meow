@@ -38,7 +38,7 @@ import frame from "../chat/page.module.css";
 import { ArrowUpToLine, Check, ExternalLink, Globe, Link2, Monitor, Pencil, Rocket, RotateCw, Save, Smartphone } from "lucide-react";
 import { askConfirm } from "../../../components/confirm-dialog";
 import { withRo } from "../../../lib/josa";
-import { useStudioCommand, useStudioDirty, useStudioHeaderActions, useStudioHeaderCenter, useStudioNav, useStudioPane, useStudioPrimaryHold, type StudioEditHandler } from "../studio/StudioContext";
+import { useStudioCommand, useStudioDirty, useStudioHeaderActions, useStudioHeaderCenter, useStudioNav, useStudioPane, useStudioPrimary, type StudioEditHandler } from "../studio/StudioContext";
 import { nativePlatform } from "../../../lib/native-app";
 import { loadBrainwavePage } from "../../../components/brainwave-page";
 import { aiEditChanges, aiEditCostLine, aiEditErrorMessage, aiEditSummary, applyAiEditPatch, undoAiEditPatch } from "../../../lib/landing/ai-edit-proposal";
@@ -972,7 +972,8 @@ export function HomepageScreen() {
     : null;
   /* 맨 위 칸(홈페이지 제작)이 공개를 맡고 있으면 머리줄 [공개하기]를 빼고, 답을 받는 중이면 채우지 않는다 — 같은 일을 하는 단추 · 채운 단추는 한 화면에 하나(lib/look/tidy.json) */
   const [workAsking, setWorkAsking] = useState<HomepageWorkAsk>(null);
-  useStudioPrimaryHold(workAsking !== null);
+  /* 휴대폰 머리도 같은 규칙 — 다만 공개할 수 있는데 공개 단추가 화면에 하나도 없으면 안 된다(주소를 정하기 전에 공개를 멈추면 다시 열 길이 없었다 — 2026-12-28 대조) */
+  useStudioPrimary({ hide: workAsking === "publish" || workAsking === "answer" && liveUpToDate, quiet: workAsking === "answer", label: !editable || sample ? undefined : site?.status === "unpublished" ? "다시 공개" : hasUnpublishedEdits(site, draft ?? undefined) ? "새 버전 공개" : undefined });
   const publishTone = workAsking ? "secondary" as const : "primary" as const;
   const headerActions = kitEditing ? <div className={styles.headerActions}>
     <AppButton variant="secondary" size="small" type="button" aria-label="저장" disabled={busy} onClick={() => void save()}>{action === "saving" ? <Spinner /> : <Save size={15} />}<span>저장</span></AppButton>
@@ -1627,7 +1628,7 @@ export function HomepageScreen() {
       {/* 다음 단계 두 개를 나란히 — 예전엔 화면 끝까지 넓은 띠 두 개라 글씨만 작아 보였다(소유자 지적 2026-10-07) */}
       {/* 다음 단계는 단계 순서(journey.ts)대로 — 개업 준비를 아직 안 했으면 그것부터, 했으면 유지보수(예전엔 4단계를 건너뛰었다) */}
       {phase === "ready" && site?.status === "published" && screenPlanId && !sample && screenNext && <div className={styles.nextRow}>
-        <Link className={styles.nextCare} href={screenNext.href} onClick={() => setActivePlan(screenPlanId)}>
+        <Link className={styles.nextCare} data-quiet={workAsking ? "" : undefined} href={screenNext.href} onClick={() => setActivePlan(screenPlanId)}>
           <span>다음 단계</span>
           <strong className={styles.nextTitle}>{screenNext.title}<ChevronRight size={18} aria-hidden="true" /></strong>
           <small>{screenNext.note}</small>

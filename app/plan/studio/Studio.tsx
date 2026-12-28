@@ -18,7 +18,7 @@ import { useGenerationProgress } from "../GenerationProgress";
 import frame from "../chat/page.module.css";
 import hub from "../BusinessHub.module.css";
 import styles from "./Studio.module.css";
-import { GUEST_NEXT_KEY, sendStudioCommand, StudioNavContext, StudioPaneContext, type StudioCommand, type StudioComposeRequest, type StudioEditHandler, type StudioEditPreviewChapters, type StudioEditTarget, type StudioNav, type StudioPane } from "./StudioContext";
+import { GUEST_NEXT_KEY, sendStudioCommand, StudioNavContext, StudioPaneContext, type StudioCommand, type StudioComposeRequest, type StudioEditHandler, type StudioEditPreviewChapters, type StudioEditTarget, type StudioNav, type StudioPane, type StudioPrimary } from "./StudioContext";
 import { homepageOpensFor } from "../../../lib/landing/from-plan";
 import { hydrateFromServer, isSamplePlan, lastHydrationFailed, loadState, setActivePlan, subscribePlanState, subscribePlanTitle, type Plan } from "../../../lib/plan-builder/plan-store";
 import { journeySteps, launchProgress, JOURNEY_ORDER, WORKSPACE_TAB_EVENT, type JourneyState, type JourneyStepId } from "../../../lib/plan-builder/journey";
@@ -530,9 +530,9 @@ export default function Studio() {
     });
   }, []);
 
-  /* 칸이 할 일을 직접 묻는 동안 — 휴대폰 머리의 주 단추를 비운다(useStudioPrimaryHold) */
-  const [primaryHold, setPrimaryHolds] = useState<Partial<Record<StudioTab, boolean>>>({});
-  const setPrimaryHold = useCallback((target: StudioTab, hold: boolean) => setPrimaryHolds(current => Boolean(current[target]) === hold ? current : { ...current, [target]: hold }), []);
+  /* 휴대폰 머리의 주 단추 — 칸이 지금 상태로 정한다(useStudioPrimary) */
+  const [panePrimary, setPanePrimaries] = useState<Partial<Record<StudioTab, StudioPrimary | null>>>({});
+  const setPanePrimary = useCallback((target: StudioTab, next: StudioPrimary | null) => setPanePrimaries(current => ({ ...current, [target]: next })), []);
 
   /* 가운데 알약(PC 머리줄) — 칸 단추와 같은 방식. 휴대폰에서는 통로를 주지 않아(nav.setHeaderCenter 없음) 칸이 자기 안에 그린다 */
   const [centerNodes, setCenterNodes] = useState<Partial<Record<StudioTab, ReactNode>>>({});
@@ -681,7 +681,7 @@ export default function Studio() {
         else dirty.current.delete(id);
       },
       setHeaderActions,
-      setPrimaryHold,
+      setPanePrimary,
       setHeaderCenter: wide ? setHeaderCenter : undefined,
       markActivity,
       showTab,
@@ -702,7 +702,7 @@ export default function Studio() {
       /* 5단계: 계획서의 장 고르기도 위 막대 가운데 알약으로(칸 위 얇은 줄은 고치는 중일 때만) */
       headerCenterFor: () => true,
     };
-  }, [planId, openTarget, confirmLeave, router, setHeaderActions, setPrimaryHold, wide, setHeaderCenter, markActivity, showTab, setDesignRunning, registerEditHandler, editHandler, composeInChat, onComposeRequest, setEditPreviewChapters, subscribeEditPreviewChapters, editPreviewChapters, setEditChapterList, subscribeEditChapterList, editChapterList]);
+  }, [planId, openTarget, confirmLeave, router, setHeaderActions, setPanePrimary, wide, setHeaderCenter, markActivity, showTab, setDesignRunning, registerEditHandler, editHandler, composeInChat, onComposeRequest, setEditPreviewChapters, subscribeEditPreviewChapters, editPreviewChapters, setEditChapterList, subscribeEditChapterList, editChapterList]);
 
   /*
    * 이 사업의 다른 화면으로 가는 링크는 이동 대신 탭 바꾸기 — 대화·계획서 안의 고정 링크를 하나하나 고치지 않아도 된다.
@@ -916,6 +916,7 @@ export default function Studio() {
   /* 유지보수 칸 앞쪽이 개업 준비인 동안(공개 전 · 준비가 남음)은 주 단추도 개업 준비 다음 단계 — BusinessWorkspace 의 careOpen · launchFront 와 같은 조건 */
   const launchFront = !isSamplePlan(planId) && (homepage !== "published" || launchPending);
   const primary = rightTab === "operations" && launchFront ? LAUNCH_PRIMARY : PRIMARY[rightTab];
+  const headPrimary = panePrimary[rightTab]?.quiet ? `${styles.primary44} ${styles.quiet44}` : styles.primary44;
   /* 한 칸 대화의 왼쪽 좁은 줄(PC) — 메뉴 펴기(전체 메뉴 서랍) · 새 대화 · 내 사업 */
   const focusRail = (menu: ChromeMenu) => <>
     {menu.button(styles.tool, 16)}
@@ -941,14 +942,14 @@ export default function Studio() {
         { key: "tools", heading: "도구", items: toolItems },
       ]} />
     {/* 계획서의 주 단추는 내려받기 하나 — 보기 전환 두 단추는 없앴다(대표 결정 2026-11-30) */}
-    {locks[rightTab] || primaryHold[rightTab] || rightTab === "plan" && !planTools
-      /* 칸이 할 일을 직접 묻는 동안은 자리만 둔다. 아직 쓸 수 없는 주 단추(없는 홈페이지의 '공개하기' · 쓰기 전 계획서의 '내려받기')는 꺼서 보이지 않고 자리만 둔다 — 칸 안 안내가 갈 곳을 말한다 */
+    {locks[rightTab] || panePrimary[rightTab]?.hide || rightTab === "plan" && !planTools
+      /* 칸이 같은 일을 직접 맡는 동안은 자리만 둔다. 아직 쓸 수 없는 주 단추(없는 홈페이지의 '공개하기' · 쓰기 전 계획서의 '내려받기')는 꺼서 보이지 않고 자리만 둔다 — 칸 안 안내가 갈 곳을 말한다 */
       ? <span className={styles.mHeadSpace} aria-hidden="true" />
       /* 공개한 홈페이지의 주 단추는 '공유'(주소 나누기) — 예전엔 공개한 뒤에도 '공개하기' 그대로라 공개가 안 된 줄 알았다(손님 여정 2026-11-30 장면 51).
-         고친 내용을 다시 공개하는 단추는 칸 안 '공개됨' 알약 옆에 따로 있다 */
-      : rightTab === "homepage" && homepage === "published" && publicUrl
-        ? <button type="button" className={styles.primary44} title={shareTitle} onClick={() => void share()}>공유</button>
-        : <button type="button" className={styles.primary44} onClick={() => sendStudioCommand(primary.command)}>{primary.label}</button>}
+         공개한 뒤 고쳤거나 공개를 멈췄으면 칸이 준 이름(새 버전 공개 · 다시 공개)으로 바뀐다 */
+      : rightTab === "homepage" && homepage === "published" && publicUrl && !panePrimary.homepage?.label
+        ? <button type="button" className={headPrimary} title={shareTitle} onClick={() => void share()}>공유</button>
+        : <button type="button" className={headPrimary} onClick={() => sendStudioCommand(primary.command)}>{panePrimary[rightTab]?.label ?? primary.label}</button>}
   </header>;
 
   /* 예시 사업 · 대화 없는 사업의 대화 칸 안내 아래 — 대화 칸(BusinessIntake)이 없어 여기서 같은 말풍선을 그린다 */

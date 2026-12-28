@@ -95,7 +95,8 @@ rule("사 같은 일을 하는 단추는 하나 — 홈페이지 화면", () => 
   for (const [where, source] of [["패널", panel], ["화면", screen]] as const) assert.doesNotMatch(source, /대화로 고치기|디자인 바꾸기|디자인·색|HOMEPAGE_THEMES|themeChip/, `${where}: 같은 일을 하는 길이 또 있다`);
   /* 맨 위 칸이 공개를 맡는 동안 머리줄은 공개 단추를 그리지 않는다 */
   assert.equal(screen.split('workAsking === "publish" ? null : <AppButton').length - 1, 3, "머리줄 공개 단추 세 자리");
-  assert.match(screen, /useStudioPrimaryHold\(workAsking !== null\)/, "휴대폰 머리의 주 단추도 비운다");
+  assert.match(screen, /useStudioPrimary\(\{ hide: workAsking === "publish" \|\| workAsking === "answer" && liveUpToDate, quiet: workAsking === "answer", label: /, "휴대폰 머리도 같은 규칙 — 칸이 공개를 맡을 때만 비우고, 답을 받는 중이면 채우지 않고 남긴다");
+  assert.match(screen, /label: !editable \|\| sample \? undefined : site\?\.status === "unpublished" \? "다시 공개" : hasUnpublishedEdits\(site, draft \?\? undefined\) \? "새 버전 공개" : undefined/, "공개를 멈췄거나 공개한 뒤 고쳤으면 휴대폰 머리에 공개할 단추가 있다");
   const same = new Set((T.actions.same as string[][]).flat());
   for (const word of ["홈페이지 고치기", "공개하기", "이대로 공개하기"]) assert.equal(same.has(word), true, `그린 화면 시험이 ${word}를 센다`);
 });

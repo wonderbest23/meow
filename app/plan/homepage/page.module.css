@@ -306,6 +306,8 @@
 .nextTitle { display:inline-flex; align-items:center; gap:2px; }
 .nextCare small { font-size:.8125rem; opacity:.9; }
 .nextCare:hover { background:var(--left-fill-hover); }
+/* 이 화면이 아직 할 일을 묻는 동안(내 주소 정하기) — 채운 단추는 하나라 여기는 테만 */
+.nextCare[data-quiet], .nextCare[data-quiet]:hover { border:1px solid var(--app-line-strong); background:var(--app-surface); color:var(--app-text); }
 
 /* 다음 단계 두 개를 나란히, 글에 맞는 크기로(소유자 지적 2026-10-07: 띠만 넓고 글씨는 작았다) */
 .nextRow { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; max-width:760px; margin:24px 0 8px; }

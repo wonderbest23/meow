@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { useT } from "../lib/i18n/client";
 import styles from "./consent-list.module.css";
 import { DocLink } from "./doc-sheet";
@@ -45,30 +45,30 @@ export function ConsentList({ items, values, onChange, missing = false, classNam
   missing?: boolean;
   className?: string;
 }) {
-  const t = useT();
+  const t = useT(), id = useId();
   const all = items.length > 0 && items.every((item) => values[item.key]);
   const lacking = (item: ConsentItem) => missing && item.required !== false && !values[item.key];
   const flag = items.some(lacking) ? <b className={styles.flag} role="alert">{t("consent.missing")}</b> : null;
-  const many = items.length >= CONSENT_ALL_FROM;
+  const many = items.length >= CONSENT_ALL_FROM, mixed = items.some((item) => item.required === false);
   const setAll = (checked: boolean) => onChange(Object.fromEntries(items.map((item) => [item.key, checked])));
   return <div className={`${styles.list} ${className ?? ""}`} data-consent-list="">
     {many ? <label className={`${styles.row} ${styles.all}`} data-consent-all="">
-      <input type="checkbox" checked={all} onChange={(event) => setAll(event.target.checked)} />
+      <input type="checkbox" checked={all} aria-label={mixed ? `${t("consent.all")} ${t("consent.allWithOptional")}` : t("consent.all")} onChange={(event) => setAll(event.target.checked)} />
       <span className={styles.check} aria-hidden="true"><Check /></span>
-      <span className={styles.text}><span><strong>{t("consent.all")}</strong>{items.some((item) => item.required === false) ? <> <small>{t("consent.allWithOptional")}</small></> : null}{flag ? <> {flag}</> : null}</span></span>
+      <span className={styles.text}><span><strong>{t("consent.all")}</strong>{mixed ? <> <small>{t("consent.allWithOptional")}</small></> : null}{flag ? <> {flag}</> : null}</span></span>
     </label> : flag}
     <ul>
       {items.map((item) => {
         const [head, tail] = lastWordSplit(item.label), mark = t(item.required === false ? "consent.optional" : "consent.required");
         return <li key={item.key}>
           <label className={styles.row} data-consent-row="" data-lacking={lacking(item) || undefined}>
-            <input type="checkbox" checked={Boolean(values[item.key])} aria-label={`${mark} ${item.label}`} onChange={(event) => onChange({ ...values, [item.key]: event.target.checked })} />
+            <input type="checkbox" checked={Boolean(values[item.key])} aria-label={`${mark} ${item.label}`} aria-describedby={item.note ? `${id}${item.key}` : undefined} aria-invalid={lacking(item) || undefined} onChange={(event) => onChange({ ...values, [item.key]: event.target.checked })} />
             <span className={styles.check} aria-hidden="true"><Check /></span>
             <em className={styles.mark} data-optional={item.required === false || undefined}>{mark}</em>
             <span className={styles.text}>
               {/* 웹은 새 창, 앱 안은 화면 위에 문서를 띄운다 — 앱에서 새 창은 앱 밖으로 나가 동의하던 화면을 잃었다. 줄(label) 안의 링크는 체크를 바꾸지 않는다 */}
               <span data-consent-name="">{head}<span className={styles.keep}>{tail}{item.href ? <DocLink className={styles.view} href={item.href} title={item.label} aria-label={t("consent.view", { name: item.label })}><ChevronRight /></DocLink> : null}</span></span>
-              {item.note ? <small>{item.note}</small> : null}
+              {item.note ? <small id={`${id}${item.key}`}>{item.note}</small> : null}
             </span>
           </label>
           {item.detail ?? null}

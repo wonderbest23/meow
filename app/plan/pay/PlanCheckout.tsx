@@ -72,7 +72,7 @@ export default function PlanCheckout({ receiptByEmail = false, homepageWork = fa
   const REFUND: Record<typeof product, string> = {
     domain: "연결을 완료하기 전이나 연결 완료 후 7일 이내에는 전액 환불하고, 그 뒤에는 남은 개월 수만큼 월할로 환불해요(수수료 없음).",
     "domain-purchase": `등록 전에는 전액, 등록 뒤에는 첫해 등록비 ${DOMAIN_PURCHASE_REGISTRATION_AMOUNT.toLocaleString("ko-KR")}원을 빼고 환불해요. 연결하고 7일이 지나면 남은 개월 수만큼만 환불해요.`,
-    "homepage-make": `공개 전에는 전액, 공개한 뒤에는 제작비를 빼고 주소 몫 ${HOMEPAGE_MAKE_ADDRESS_AMOUNT.toLocaleString("ko-KR")}원까지만 환불해요.`,
+    "homepage-make": `공개 전에는 전액, 공개한 뒤에는 제작비를 빼고 주소 몫 ${HOMEPAGE_MAKE_ADDRESS_AMOUNT.toLocaleString("ko-KR")}원까지, 주소를 등록한 뒤에는 ${DOMAIN_PRODUCT_AMOUNT.toLocaleString("ko-KR")}원까지만 환불해요.`,
     "homepage-care": `쓰지 않은 고치기만큼 환불해요. ${HOMEPAGE_CARE_DAYS}일이 지나면 환불하지 않아요.`,
   };
   const copy = COPY[product];
@@ -88,7 +88,7 @@ export default function PlanCheckout({ receiptByEmail = false, homepageWork = fa
   const [nudge, setNudge] = useState(false);
   // 부드러운 스크롤·다음 그림 기다리기는 화면이 가려진 탭 등에서 멈춘다 — 표시가 들어간 직후 바로 옮긴다.
   // 목록은 아래 단추 바로 위(엄지가 닿는 자리)에 놓는다 — 화면보다 길 때만 맨 윗줄부터 보인다(nearest)
-  const askAgree = () => { setNudge(true); window.setTimeout(() => consentRef.current?.scrollIntoView({ block: "nearest" }), 0); };
+  const askAgree = () => { setNudge(true); window.setTimeout(() => { consentRef.current?.scrollIntoView({ block: "nearest" }); consentRef.current?.querySelector<HTMLInputElement>("input[aria-invalid]")?.focus({ preventScroll: true }); }, 0); };
   const [message, setMessage] = useState<string | null>(null);
   /* 결제를 아직 열지 않아 거절된 경우 — 안내 옆에 고객센터 길을 붙인다(서버 오류 코드는 그대로 둔다) */
   const [paymentsClosed, setPaymentsClosed] = useState(false);
@@ -325,7 +325,7 @@ export default function PlanCheckout({ receiptByEmail = false, homepageWork = fa
               variant="primary"
               className={styles.payBarButton}
               onClick={!agreed ? askAgree : startPayment}
-              disabled={phase === "preparing" || phase === "opening" || (agreed && registrantCheck !== null && !registrantCheck.ok)}
+              disabled={phase === "preparing" || phase === "opening"}
             >
               {phase === "preparing" ? <><Spinner /> 결제 준비 중…</> : phase === "opening" ? <><Spinner /> 결제창을 여는 중…</> : `${copy.price.toLocaleString("ko-KR")}원 카드로 결제하기`}
             </AppButton>

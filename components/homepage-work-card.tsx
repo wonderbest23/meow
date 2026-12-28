@@ -85,15 +85,18 @@ function AddressForm({ post, alertMissing }: { post: Post; alertMissing: boolean
   const [registrant, setRegistrant] = useState(NO_REGISTRANT);
   const [consents, setConsents] = useState<Record<string, boolean>>({});
   const agreed = Boolean(consents.agreed), alerts = Boolean(consents.alerts);
+  const [asked, setAsked] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (sending) return;
+    setAsked(true); setError("");
     const domain = normalizePurchaseDomain(address), who = validateRegistrant(registrant);
     if (!domain) { setError(t("homepage.work.address.invalid")); return; }
     if (!who.ok) { setError(who.message); return; }
-    setSending(true); setError("");
+    if (!agreed) return;
+    setSending(true);
     const failed = await post({ action: "address", domain, registrant: who.value, agreed, ...(alerts ? { alerts } : {}) });
     setSending(false);
     if (failed) setError(failed);
@@ -102,12 +105,12 @@ function AddressForm({ post, alertMissing }: { post: Post; alertMissing: boolean
     <FieldLabel><span>{t("homepage.work.address.label")}</span><TextField inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="mybrand.kr" value={address} onChange={event => setAddress(event.target.value)} /></FieldLabel>
     <DomainRegistrantFields value={registrant} onChange={setRegistrant} />
     {/* 등록기관에 명의자 정보를 넘기는 동의 — 서버도 이 값이 없으면 받지 않는다 */}
-    <ConsentList items={[
+    <ConsentList missing={asked} items={[
       { key: "agreed", label: t("homepage.work.address.agree"), href: "/privacy" },
       ...(alertMissing ? [{ key: "alerts", label: t("homepage.work.address.alerts"), required: false }] : []),
     ]} values={consents} onChange={setConsents} />
     {error ? <FieldError role="alert">{error}</FieldError> : null}
-    <AppButton type="submit" variant="primary" className={styles.wide} loading={sending} disabled={!address.trim() || !agreed}>{t("homepage.work.address.send")}</AppButton>
+    <AppButton type="submit" variant="primary" className={styles.wide} loading={sending}>{t("homepage.work.address.send")}</AppButton>
   </form>;
 }
 

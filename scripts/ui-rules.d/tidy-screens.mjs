@@ -3,6 +3,7 @@
  * 2026-12-28 사장님 "니가준 디자인들 되게 허접한것도많고, AI로 만든것처럼 간격도 너무개판인데 이거 규칙좀세울수없나?"
  *   간격 · 글자 · 모서리는 표의 값만 · 상자 안에 상자 없음 · 줄이 시작하는 자리는 둘까지 · 왼쪽과 오른쪽 여백이 같다 ·
  *   검게 채운 단추는 한 화면에 하나 · 같은 제목 두 번 없음 · 제목 아래 설명은 한 줄 · 외톨이 낱말 없음 · 내부 번호 없음
+ *   공개할 수 있으면 공개하는 단추가 화면에 꼭 하나 — 0개면 할 길이 없고 둘이면 헷갈린다(2026-12-28 대조: 공개를 멈춘 손님이 다시 열 단추가 없었다)
  * 재는 함수는 scripts/ui-rules-tidy.mjs, CSS 쪽 규칙은 scripts/rule-tidy-screens.test.ts. 운영자 처리함은 비밀번호가 있어야 열려 CSS 쪽에서만 본다.
  */
 import { readFileSync } from "node:fs";
@@ -34,6 +35,17 @@ export default async function tidyScreens({ page, BASE, width, mobile, violation
   const consents = async (where, after) => { for (const line of await page.evaluate(measureConsents, { table, after })) bad(where, `동의 · ${line}`); };
   const work = (body) => page.evaluate(async (query) => { await fetch(`/api/dev/synthetic-homepage-work?${query}`); }, new URLSearchParams({ planId, ...body }).toString());
   const HOME = ".hk";
+  /* 휴대폰 작업실(손님이 실제로 쓰는 화면) — 머리의 주 단추와 칸의 단추를 함께 센다 */
+  const studio = async () => { await page.goto(`${BASE}/plan/studio?planId=${planId}&tab=homepage`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null); await sleep(900); };
+  const ways = (words) => page.evaluate((want) => [...document.querySelectorAll("button")].filter((el) => want.includes(el.innerText?.trim()) && el.checkVisibility() && !el.disabled && !el.closest("[inert], [role=dialog]")).map((el) => el.innerText.trim()), words);
+  const PUBLISH = ["공개하기", "이대로 공개하기", "새 버전 공개", "다시 공개"];
+  const publishWay = async (where, want) => {
+    let got = []; for (let turn = 0; turn < 20; turn++) { got = await ways(PUBLISH); if (got.join() === want.join()) break; await sleep(250); }
+    if (got.join() !== want.join()) bad(where, `공개하는 단추 — 있어야 할 것 [${want.join(" · ")}], 화면 [${got.join(" · ")}]`);
+    for (const line of await page.evaluate(measureTidy, { root: HOME, skip: ".hk-preview-body, [inert]", table })) bad(where, line);
+  };
+  const label = (want) => page.evaluate((name) => { const el = [...document.querySelectorAll("button")].find((one) => one.getAttribute("aria-label") === name && one.checkVisibility() && !one.disabled); el?.click(); return !!el; }, want);
+  const confirm = async (want) => { await sleep(500); if (!(await press(want, ":is([role=dialog], [role=alertdialog])"))) bad("준비", `검사 못 함: 확인 창의 ‘${want}’가 없어요`); };
   try {
     await home(); await press("이걸로 할게요"); await sleep(900); await press("직접 할게요"); await sleep(900); await home(); await openWork();
     await judge("맡기기", HOME, "99,000원");
@@ -54,6 +66,16 @@ export default async function tidyScreens({ page, BASE, width, mobile, violation
     await work({ wish: "메뉴 사진을 크게, 전화 단추를 맨 위에" }); await home(); await judge("맡긴 뒤", HOME, "맡기셨어요");
     await work({ step: "ready" }); await home(); await judge("다 만든 뒤", HOME, "다 만들었어요");
     await press("고쳐 주세요"); await judge("고쳐 주세요", HOME, "고칠 곳");
+    /* 작업실에서 실제로 공개 → 멈추기 → 다시 공개 → 고치고 새 버전 공개 */
+    await studio(); await publishWay("작업실 · 다 만든 뒤", ["이대로 공개하기"]);
+    await press("이대로 공개하기"); await confirm("그래도 공개"); await publishWay("작업실 · 공개한 뒤 주소 정하기", []);
+    let stopping = false; for (let turn = 0; turn < 24 && !stopping; turn++) { stopping = await label("공개 멈추기"); if (!stopping) await sleep(250); }
+    if (!stopping) bad("준비", "검사 못 함: ‘공개 멈추기’가 없어요");
+    await confirm("공개 멈추기"); await publishWay("작업실 · 공개를 멈춘 뒤", ["다시 공개"]);
+    await press("다시 공개"); await sleep(300); await press("그래도 공개"); await publishWay("작업실 · 다시 공개한 뒤", []);
+    await page.evaluate(() => { const fold = document.getElementById("hk-contact"); if (fold instanceof HTMLDetailsElement) fold.open = true; }); await sleep(200);
+    await page.evaluate(() => document.querySelector("#hk-contact .hk-switch input")?.click()); await sleep(200); await press("연락 방법 저장", "#hk-contact");
+    await publishWay("작업실 · 공개한 뒤 고침", ["새 버전 공개"]);
     await work({ step: "published" }); await home(); await judge("주소 정하기", HOME, "원하는 주소"); await consents("주소 정하기");
     await openWork(); await judge("공개한 뒤", HOME, "19,000원");
     await work({ kind: "care" }); await home(); await openWork(); await judge("관리 중", HOME, "번 남음");
