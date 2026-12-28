@@ -100,6 +100,8 @@ const LandingVisualBuilder = dynamic(
 
 type Phase = "loading" | "ready" | "blocked";
 type Action = "idle" | "saving" | "saved" | "publishing" | "unpublishing";
+/* 공개 중에 고쳐 저장하면 붙는 말 — 손님에게는 아직 예전 화면이 보인다 */
+const NOT_LIVE_YET = " 손님 화면에는 [새 버전 공개]를 눌러야 반영돼요.";
 
 export function HomepageScreen() {
   const router = useRouter();
@@ -601,7 +603,7 @@ export function HomepageScreen() {
       setSite(saved);
       setDraft(value => value === next ? saved.draft : value);
       setAction("saved");
-      setMessage("저장했어요.");
+      setMessage(`저장했어요.${hasUnpublishedEdits(saved) ? NOT_LIVE_YET : ""}`);
       setSaveTrouble(null);
     } catch (error) {
       if (current()) {
@@ -1269,7 +1271,7 @@ export function HomepageScreen() {
         edit.snapshot = result.snapshot;
         edit.appliedValues = Object.fromEntries(result.applied.map(id => [id, result.texts[id]]));
         if (mounted.current) {
-          setMessage(`대화로 고친 글을 저장했어요${result.conflicts.length ? ` · 직접 고친 ${result.conflicts.length}곳은 그대로 두었어요` : ""}.${published ? " 손님 화면에는 [새 버전 공개]를 눌러야 반영돼요." : ""}`);
+          setMessage(`대화로 고친 글을 저장했어요${result.conflicts.length ? ` · 직접 고친 ${result.conflicts.length}곳은 그대로 두었어요` : ""}.${published ? NOT_LIVE_YET : ""}`);
           setPick(null);
           flashPreview(result.applied);
         }
@@ -1596,7 +1598,7 @@ export function HomepageScreen() {
           previewView={studioHeader ? previewView : undefined}
           studio={studioPro}
           onAsking={setWorkAsking}
-          headShares={Boolean(nav?.toolbarTools) && !hasUnpublishedEdits(site, draft ?? undefined)}
+          headShares={Boolean(nav?.toolbarTools) && workAsking !== "publish" && !hasUnpublishedEdits(site, draft ?? undefined)}
           pick={pick}
           aiFill={projectId && site && !sample ? {
             running: aiFilling,
@@ -1631,7 +1633,7 @@ export function HomepageScreen() {
       {/* 다음 단계 두 개를 나란히 — 예전엔 화면 끝까지 넓은 띠 두 개라 글씨만 작아 보였다(소유자 지적 2026-10-07) */}
       {/* 다음 단계는 단계 순서(journey.ts)대로 — 개업 준비를 아직 안 했으면 그것부터, 했으면 유지보수(예전엔 4단계를 건너뛰었다) */}
       {phase === "ready" && site?.status === "published" && screenPlanId && !sample && screenNext && <div className={styles.nextRow}>
-        <Link className={styles.nextCare} data-quiet={workAsking ? "" : undefined} href={screenNext.href} onClick={() => setActivePlan(screenPlanId)}>
+        <Link className={styles.nextCare} href={screenNext.href} onClick={() => setActivePlan(screenPlanId)}>
           <span>다음 단계</span>
           <strong className={styles.nextTitle}>{screenNext.title}<ChevronRight size={18} aria-hidden="true" /></strong>
           <small>{screenNext.note}</small>

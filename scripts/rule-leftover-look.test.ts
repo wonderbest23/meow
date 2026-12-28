@@ -10,7 +10,7 @@ import { ko } from "../lib/i18n/messages/ko";
  *   L1 홈페이지 편집 화면   화면 뿌리에 강조 · 채움 값 · 어두운 화면 덮개
  *   L2 흰 바탕            회색 작업판(--app-raised 바탕) 대신 흰 바탕
  *   L3 가는 선 카드        카드 · 떠 있는 단추 · 메뉴는 가는 선 테두리, 그림자 없음(파일 전체에 번지는 그림자가 없다)
- *   L4 납작한 검정 단추    [직접 고치기] 큰 단추 · 다음 단계 · 킷의 주 단추 — 검정/브랜드색 채움 대신 검정 채움 · 그림자 없음
+ *   L4 납작한 검정 단추    [직접 고치기] 큰 단추 · 킷의 주 단추 — 검정/브랜드색 채움 대신 검정 채움 · 그림자 없음. 다음 단계는 테만(채운 단추는 한 화면에 하나)
  *   L5 고르는 칩 없음      색 · 디자인 · 연락 방법을 고르던 칩 줄이 없다(2026-12-28 사장님 "색상은 왜 선택하며, 2줄까지왜이어지며") — 고를 것은 고르기 칸으로
  *   L6 안내 띠            단순 안내 = 옅은 기운 · 주의/오류(저장 막힘 · 횟수 모자람) = 주의 색 그대로
  *   L7 고정 색 없음        #hex · rgb() 를 직접 적지 않는다(편집 도구 모양 파일 포함)
@@ -84,13 +84,19 @@ rule("L3 가는 선 카드 — 가는 선 테두리 · 그림자 없음", () => 
   }
 });
 
-rule("L4 납작한 검정 단추 — 큰 단추 · 다음 단계 · 킷의 주 단추", () => {
+rule("L4 납작한 검정 단추 — 큰 단추 · 킷의 주 단추 · 다음 단계는 테만", () => {
   const css = text(PAGE);
   for (const selector of H.flatButtons as string[]) {
     const button = decl(css, selector);
     assert.equal(bg(button), L.fill, `${selector}: 검정 채움`); assert.equal(button.color, L.onFill, `${selector}: 채움 위 글`);
     assert.equal(button["border-radius"], L.button.radius, `${selector}: 모서리`); assert.equal(button["font-weight"], L.button.weight, `${selector}: 굵기`); noShadow(button, selector);
     assert.ok(!/gradient/.test(bg(button)), `${selector}: 그라데이션 없음`);
+  }
+  /* 다음 단계 — 머리의 채운 단추와 한 화면에 있으니 테만 */
+  for (const selector of H.lineLinks.list as string[]) {
+    const link = decl(css, selector);
+    assert.equal(link.border, H.lineLinks.border, `${selector}: 테만`); assert.equal(bg(link), L.white, `${selector}: 채우지 않는다`);
+    assert.equal(link["border-radius"], L.button.radius, `${selector}: 모서리`); assert.equal(link["font-weight"], L.button.weight, `${selector}: 굵기`); noShadow(link, selector);
   }
   /* 편집 도구 — 채운 단추는 공개 하나, 고치기 · 저장은 테만 있는 단추(채운 단추는 한 화면에 하나, lib/look/tidy.json) */
   const kit = text(KIT), main = { ...decl(kit, H.kit.flatButton.base), ...decl(kit, H.kit.flatButton.on) };

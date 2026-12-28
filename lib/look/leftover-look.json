@@ -44,9 +44,15 @@
       ".proPhone"
     ],
     "flatButtons": [
-      ".builderOpen",
-      ".nextCare"
+      ".builderOpen"
     ],
+    "lineLinks": {
+      "_": "다음 단계 — 채운 단추는 머리에 있어(공유 · 새 버전 공개 · 다시 공개) 여기는 테만(채운 단추는 한 화면에 하나, lib/look/tidy.json · 2026-12-28 대조가 스스로 공개한 화면에서 둘을 찾음)",
+      "border": "1px solid var(--app-line-strong)",
+      "list": [
+        ".nextCare"
+      ]
+    },
     "tintNotes": [
       ".aiFillNotice"
     ],
