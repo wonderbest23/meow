@@ -82,6 +82,8 @@ async function main() {
     const amount = price.HOMEPAGE_MAKE_PRODUCT_AMOUNT, now = Date.parse("2027-03-01T00:00:00Z"), DAY = 86_400_000;
     const ready = step("make", empty, start, done), approved = step("make", ready, approve);
     for (const before of [empty, step("make", empty, start), ready]) assert.equal(work.homepageMakeRefund(amount, before, null, now).suggested, amount, "공개 전 전액");
+    const basis = read("lib/payments/refund-basis.ts");
+    assert.match(basis, /const asked = Date\.parse\(request\.createdAt\) \|\| now;/); assert.ok(basis.includes("homepageMakeRefund(order.amount, work, address, asked)") && basis.includes("homepageCareRefund(order.amount, work, term.until, asked)"), "운영자가 늦게 처리해도 요청한 때로 센다");
     assert.equal(work.homepageMakeRefund(amount, approved, null, now).suggested, price.HOMEPAGE_MAKE_ADDRESS_AMOUNT, "공개 뒤 · 주소 전 — 주소 몫");
     const after = (days: number) => work.homepageMakeRefund(amount, approved, { registeredAt: new Date(now - days * DAY).toISOString() }, now).suggested;
     assert.equal(after(1), price.DOMAIN_PRODUCT_AMOUNT, "등록 뒤 7일 이내 — 그 몫 전액(약관의 도메인 연결·호스팅 기준)"); assert.equal(after(8), Math.floor(price.DOMAIN_PRODUCT_AMOUNT * 11 / 12)); assert.equal(after(89), Math.floor(price.DOMAIN_PRODUCT_AMOUNT * 9 / 12)); assert.equal(after(400), 0);
@@ -158,12 +160,25 @@ async function main() {
     assert.equal((await orders.homepageWorkViewFor("someone-else", hash, planId)).make, null, "남에게는 내 주문이 안 보인다");
     const api = read("app/api/plan/homepage-work/route.ts");
     assert.match(api, /await homepageWorkViewFor\(ownerId, ownerHash, planId\)/); assert.equal((api.match(/await view\((?:identity\.userId, identity\.hash|userId, hash), planId\)/g) ?? []).length, 3, "로그인한 사람의 것만 읽는다");
+    /* 동의 없이는 넘기지도 켜지도 않는다 */
+    assert.match(api, /if \(body\.agreed !== true\) return reply\("CONSENT_REQUIRED", 400\);/, "등록기관에 넘기는 동의"); assert.match(api, /if \(body\.alerts === true\) await setHomepageAlertPhone\(/, "문의 문자는 고른 때만");
+    assert.match(read("app/api/payments/plan/prepare/route.ts"), /if \(product === "homepage-make" && !noticePhone\) \{\s*return/, "연락받을 번호 없이는 팔지 않는다");
+    assert.match(read("app/api/projects/[projectId]/landing/publish/route.ts"), /const site = await publishLanding\([\s\S]{0,120}?await approveHomepageMake\(identity\.userId, planId\)/, "공개하면 완성으로 적는다");
+    /* 도메인 처리함의 환불은 제작비까지 돌려주지 않고, 환불한 주소는 다음 해 우리 돈으로 갱신되지 않는다 */
+    assert.match(read("app/api/admin/payments/domain-orders/route.ts"), /if \(order\.homepageMake\) return[\s\S]{0,200}?status: 409[\s\S]{0,20}?;\s*await refundOrderByAdmin\(/);
+    const effects = read("lib/payments/refund-effects.ts");
+    for (const [body, what] of [["const domain = readDomainRequest", "자동 갱신 끄기"], ['await attempt("도메인 연결 종료"', "연결 끊기"]]) {
+      const lines = effects.split("\n"), at = lines.findIndex(line => line.trim().startsWith(body));
+      assert.ok(at > 0 && lines[at - 1].trim().startsWith("if (") && lines[at - 1].includes('product === "homepage-make"'), what);
+    }
     /* 자동 등록이 도는 동안에는 운영자도 비우지 못한다 — 등록은 되고 기록만 사라지지 않게 */
     const [asked] = await orders.listHomepageWork({ orderId: "make-1" });
     for (const state of ["checking", "in_progress"]) {
       orders.seedHomepageWorkRow({ ...asked.row, opportunity: { ...asked.row.opportunity, domainRequest: { ...(asked.row.opportunity!.domainRequest as object), auto: { state, at: "2027-02-01T00:00:00Z" } } } });
       assert.equal(await codeOf(() => orders.clearHomepageAddress("make-1")), "ADDRESS_BUSY", state);
     }
+    orders.seedHomepageWorkRow({ ...asked.row, opportunity: { ...asked.row.opportunity, domainRequest: { ...(asked.row.opportunity!.domainRequest as object), status: "registered", registeredAt: "2027-02-10T00:00:00Z" } } });
+    assert.equal(await codeOf(() => orders.clearHomepageAddress("make-1")), "NOT_FOUND", "등록을 마친 주소는 비우지 않는다");
     orders.seedHomepageWorkRow(asked.row);
     await orders.clearHomepageAddress("make-1");
     assert.equal((await orders.listHomepageWork({ orderId: "make-1" }))[0].address, null);

@@ -131,7 +131,7 @@ export const activeCareTerm = <T extends { from: string; until: string }>(terms:
 /** 이미 산 기간이 많이 남았으면 또 팔지 않는다 — 끝나기 7일 전부터 */
 export const careRenewable = (terms: Array<{ until: string }>, now = Date.now()) => !terms.some(term => Date.parse(term.until) - now > HOMEPAGE_CARE_RENEW_DAYS * DAY);
 
-/** 환불 제안 — 약관(lib/platform-legal/domain.ts HOMEPAGE_WORK_REFUND_ITEMS)과 같은 셈. 카드 취소는 운영자가 확인하고 누른다 */
+/** 환불 제안(now = 손님이 요청한 때) — 약관(lib/platform-legal/domain.ts HOMEPAGE_WORK_REFUND_ITEMS)과 같은 셈. 카드 취소는 운영자가 확인하고 누른다 */
 export function homepageMakeRefund(amount: number, work: HomepageWork, address: { registeredAt?: string } | null, now = Date.now()): { suggested: number; why: string } {
   if (!work.approvedAt) return { suggested: amount, why: "공개 전 — 전액" };
   /* 공개 뒤 — 만든 값은 단순 변심으로 돌려주지 않고, 아직 드리지 않은 주소 몫만(전자상거래법 17조 2항 단서: 나눌 수 있고 아직 제공하지 않은 부분) */
