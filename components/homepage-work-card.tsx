@@ -61,6 +61,8 @@ function FixForm({ left, post, onClose }: { left?: number; post: Post; onClose?:
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (sending) return;
+    /* 단추를 꺼 두지 않는다 — 비운 채 누르면 아래 도움말이 그대로 빨갛게 답한다 */
+    if (text.trim().length < 5) { setError(t("homepage.work.fix.help")); return; }
     setSending(true); setError("");
     const failed = await post({ action: "fix", text });
     setSending(false);
@@ -73,7 +75,7 @@ function FixForm({ left, post, onClose }: { left?: number; post: Post; onClose?:
     </FieldLabel>
     {error ? <FieldError id="homepage-fix-help" role="alert">{error}</FieldError> : <FieldHelp id="homepage-fix-help">{t("homepage.work.fix.help")}</FieldHelp>}
     <div className={styles.actions}>
-      <AppButton type="submit" variant={onClose ? "primary" : "secondary"} loading={sending} disabled={text.trim().length < 5}>{t("homepage.work.send")}</AppButton>
+      <AppButton type="submit" variant={onClose ? "primary" : "secondary"} loading={sending}>{t("homepage.work.send")}</AppButton>
       {onClose ? <AppButton variant="secondary" disabled={sending} onClick={onClose}>{t("homepage.work.close")}</AppButton> : null}
     </div>
   </form>;

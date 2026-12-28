@@ -6,7 +6,7 @@ import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, PauseCircle, Penc
 import { applyContactMethod, CONTACT_METHOD_INFO, CONTACT_METHODS, contactHref, DEFAULT_CONTACT, draftPhone, normalizeWebUrl, quickActions, type LandingContact } from "../lib/landing/contact-method";
 import { landingEmailIssue, landingSlugIssue, privacyPolicyWithContact, type LandingDraft, type LandingSiteRecord } from "../lib/landing/domain";
 import { unansweredCount, useInquiries } from "../app/plan/inquiries/use-inquiries";
-import { hasUnpublishedEdits, isLiveUpToDate } from "../lib/landing/save-contract";
+import { isLiveUpToDate } from "../lib/landing/save-contract";
 import { LandingBlocksRenderer } from "./landing-blocks";
 import { LandingDomainConnector } from "./landing-domain-connector";
 import { HomepageAlertSettings } from "./homepage-alert-settings";
@@ -115,7 +115,10 @@ export function HomepageKitPanel({
   studio = false,
   pick,
   onAsking,
+  headShares = false,
 }: {
+  /** 머리줄에 [공유]가 있다(작업실) — 여기 또 두지 않는다 */
+  headShares?: boolean;
   /** 맨 위 칸이 지금 맡은 일 — 머리줄이 같은 단추를 또 두지 않게 알린다(homepageWorkAsks) */
   onAsking?: (asking: HomepageWorkAsk) => void;
   /** 작업실(PC) 배치 — 미리보기가 카드 끝까지 차고, 아래 '홈페이지 설정' 칸에 접는 줄을 모은다 */
@@ -254,8 +257,6 @@ export function HomepageKitPanel({
     }, 80);
     return () => window.clearTimeout(timer);
   }, [slugFocus]);
-  /* 저장은 됐지만 아직 '새 버전 공개'를 안 누른 고친 내용 — '공개 중'만 보고 손님 화면도 바뀐 줄 알기 쉽다 */
-  const unpublishedEdits = hasUnpublishedEdits(site);
   /* 홈페이지 제작 · 관리를 맡긴 홈페이지의 지금 단계 */
   const publishedAt = site?.versions.find(version => version.version === site.publishedVersion)?.publishedAt ?? null;
   /* 예시 사업 · 아직 저장 안 된 홈페이지에는 맡기기가 없다 */
@@ -312,36 +313,29 @@ export function HomepageKitPanel({
   const missing = homepageMissingInfo(draft, { nameCandidates });
 
   /*
-   * 공개 상태 줄 — 예전 화면은 맨 위에. 작업실(PC)은 카드 맨 위 줄이 주소·공개 상태를 보이므로,
-   * 공개한 뒤에만(주소 복사·공유·공개 멈추기) 미리보기 아래 설정 칸 맨 앞에 둔다.
+   * 손님 주소 줄 — 공개한 뒤에만. 공개 전 · 멈춤 · 고친 내용은 위쪽 단추 이름(공개하기 · 다시 공개 · 새 버전 공개)이 이미 말한다
+   * (2026-12-28 사장님 "아직비공개 공개하면생겨요 이것도 굳이 섹션나뉘어서 보일일이냐고").
    */
-  const top = (
-    <header className="hk-top" data-in-chrome={inChrome || undefined}>
-      {!inChrome && <a href="/plan/overview" className="hk-back" aria-label="플랜 개요로">←</a>}
+  const address = published && publicPath ? <p className="hk-url">
+    <span title={publicUrl}>{publicUrl.replace(/^https?:\/\//, "")}</span>
+    <span className="hk-url-tools">
+      <a className="hk-url-btn" href={publicPath} target="_blank" rel="noreferrer"><ExternalLink size={16} aria-hidden /> 홈페이지 열기</a>
+      <button type="button" className="hk-url-btn" aria-label={copied ? "복사됨" : "주소 복사"} title={copied ? "복사됨" : "주소 복사"} onClick={copyUrl}>{copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}</button>
+      {headShares ? null : <button type="button" className="hk-url-btn" aria-label="공유" title="공유" onClick={shareUrl}><Share2 size={16} aria-hidden /></button>}
+      {onUnpublish ? <button type="button" className="hk-url-btn hk-url-stop" aria-label="공개 멈추기" title="공개 멈추기" disabled={busy} onClick={onUnpublish}>{action === "unpublishing" ? <Spinner /> : <PauseCircle size={16} aria-hidden />}</button> : null}
+    </span>
+  </p> : null;
+  const top = inChrome ? address : (
+    <header className="hk-top">
+      <a href="/plan/overview" className="hk-back" aria-label="플랜 개요로">←</a>
       <div>
-        {!inChrome && <h3>내 사업 홈페이지</h3>}
-        {publicPath ? (
-          <p className="hk-url">
-            {/* 작업실(PC)은 카드 맨 위 주소 줄이 공개 상태를 한 번 보인다 — 여기서 또 적지 않는다(군더더기 점검 r37) */}
-            {!studio && <span>{published ? "공개 중" : stopped ? "공개 멈춤" : "아직 비공개"}</span>}
-            {unpublishedEdits && !studio ? <em className="hk-url-dirty">공개 안 된 수정 있음</em> : null}
-            {/* 공개 뒤에는 주소를 글로도 보여 준다(여정 점검 2026-10-22) — 길면 말줄임. 공개 전 주소는 아직 없어서(404) 한 줄 안내만 */}
-            {published
-              ? <><em className="hk-url-pending" title={publicUrl}>{publicUrl.replace(/^https?:\/\//, "")}</em>
-                <span className="hk-url-tools">
-                  <a className="hk-url-btn" href={publicPath} target="_blank" rel="noreferrer"><ExternalLink size={16} aria-hidden /> 홈페이지 열기</a>
-                  <button type="button" className="hk-url-btn" aria-label={copied ? "복사됨" : "주소 복사"} title={copied ? "복사됨" : "주소 복사"} onClick={copyUrl}>{copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}</button>
-                  <button type="button" className="hk-url-btn" aria-label="공유" title="공유" onClick={shareUrl}><Share2 size={16} aria-hidden /></button>
-                  {onUnpublish ? <button type="button" className="hk-url-btn hk-url-stop" aria-label="공개 멈추기" title="공개 멈추기" disabled={busy} onClick={onUnpublish}>{action === "unpublishing" ? <Spinner /> : <PauseCircle size={16} aria-hidden />}</button> : null}
-                </span></>
-              : <em className="hk-url-pending">{stopped ? "‘다시 공개’하면 같은 주소로 열려요" : "공개하면 주소가 생겨요"}</em>}
-          </p>
-        ) : <p className="hk-url">처음 공개하면 주소가 생겨요</p>}
+        <h3>내 사업 홈페이지</h3>
+        {address}
       </div>
-      {!inChrome && <div className="hk-actions">
+      <div className="hk-actions">
         <button type="button" disabled={busy} onClick={onSave}>{action === "saving" ? <Spinner /> : <Save size={15} />} 저장</button>
         <button type="button" className="hk-primary" data-done={liveUpToDate || undefined} disabled={busy || liveUpToDate} onClick={onPublish}>{action === "publishing" ? <Spinner /> : liveUpToDate ? <Check size={15} /> : <Rocket size={15} />} {liveUpToDate ? "공개됨" : published ? "새 버전 공개" : stopped ? "다시 공개" : "공개하기"}</button>
-      </div>}
+      </div>
     </header>
   );
 
@@ -486,7 +480,7 @@ export function HomepageKitPanel({
       </div>
       {studio ? <div className="hk-studio-settings">
         <p className="hk-studio-settings-head">홈페이지 설정</p>
-        {published || stopped ? top : null}
+        {top}
         {rest}
       </div> : rest}
       </fieldset>

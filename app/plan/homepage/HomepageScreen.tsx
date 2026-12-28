@@ -973,12 +973,14 @@ export function HomepageScreen() {
   /* 맨 위 칸(홈페이지 제작)이 공개를 맡고 있으면 머리줄 [공개하기]를 빼고, 답을 받는 중이면 채우지 않는다 — 같은 일을 하는 단추 · 채운 단추는 한 화면에 하나(lib/look/tidy.json) */
   const [workAsking, setWorkAsking] = useState<HomepageWorkAsk>(null);
   /* 휴대폰 머리도 같은 규칙 — 다만 공개할 수 있는데 공개 단추가 화면에 하나도 없으면 안 된다(주소를 정하기 전에 공개를 멈추면 다시 열 길이 없었다 — 2026-12-28 대조) */
-  useStudioPrimary({ hide: workAsking === "publish" || workAsking === "answer" && liveUpToDate, quiet: workAsking === "answer", label: !editable || sample ? undefined : site?.status === "unpublished" ? "다시 공개" : hasUnpublishedEdits(site, draft ?? undefined) ? "새 버전 공개" : undefined });
+  useStudioPrimary({ hide: workAsking === "publish", quiet: workAsking === "answer", label: !editable || sample ? undefined : site?.status === "unpublished" ? "다시 공개" : hasUnpublishedEdits(site, draft ?? undefined) ? "새 버전 공개" : undefined });
+  /* 킷 홈페이지는 칸 안의 손님 주소 줄이 열기 · 복사 · 공개 멈추기를 맡는다 — 좁은 화면에 '공개됨' 메뉴를 또 두지 않는다 */
+  const kitAddress = Boolean(editable && draft?.pageData?.brainwave);
   const publishTone = workAsking ? "secondary" as const : "primary" as const;
   const headerActions = kitEditing ? <div className={styles.headerActions}>
     <AppButton variant="secondary" size="small" type="button" aria-label="저장" disabled={busy} onClick={() => void save()}>{action === "saving" ? <Spinner /> : <Save size={15} />}<span>저장</span></AppButton>
     {/* 고친 게 없으면 손님 화면과 같다 — '새 버전 공개'를 늘 파랗게 켜 두면 눌러야 하는 줄 안다 */}
-    {publishedMenu(styles.headerPrimary) ?? (workAsking === "publish" ? null : <AppButton type="button" variant={publishTone} size="small" className={styles.headerPrimary} disabled={busy} onClick={() => void publish()}>{action === "publishing" ? <Spinner /> : <Rocket size={15} />}<span>{site?.status === "published" ? "새 버전 공개" : site?.status === "unpublished" ? "다시 공개" : "공개하기"}</span></AppButton>)}
+    {kitAddress && liveUpToDate ? null : publishedMenu(styles.headerPrimary) ?? (workAsking === "publish" ? null : <AppButton type="button" variant={publishTone} size="small" className={styles.headerPrimary} disabled={busy} onClick={() => void publish()}>{action === "publishing" ? <Spinner /> : <Rocket size={15} />}<span>{site?.status === "published" ? "새 버전 공개" : site?.status === "unpublished" ? "다시 공개" : "공개하기"}</span></AppButton>)}
   </div> : undefined;
   /*
    * 작업실 안 — 저장·공개를 칸 위 도구 줄이 아니라 작업실 머리줄 오른쪽으로 올린다(시안: '홈페이지 공개하기'가 오른쪽 위 파란 단추).
@@ -1337,7 +1339,7 @@ export function HomepageScreen() {
     <div className={studioPro ? styles.proCard : styles.frameScroll} inert={pickOpen}>{strip}{floatingTools}<div className={studioPro ? styles.proScroll : styles.frameInner} id={studioPro ? PRO_SCROLL_ID : undefined}>
       {/* 작업실 좁은 화면 — 머리줄 대신 칸 맨 위에 저장·공개(넓은 화면에서는 머리줄 단추가 같은 일을 한다) */}
       {/* lovable 구조 2단계 — 아래 100px 막대(공개하기 · … 안의 저장)가 있는 작업실 휴대폰은 같은 단추를 칸 위에 두지 않는다. 막대에 없는 미리보기 크기 · 공개됨 메뉴(주소 복사 · 공개 멈추기)는 그대로 */}
-      {studioHeader && nav?.toolbarTools ? <div className={`${styles.studioNarrowBar} ${paneHeader.narrowOnly}`}>{previewSwitch}{publishedMenu(styles.headerPrimary)}</div>
+      {studioHeader && nav?.toolbarTools ? <div className={`${styles.studioNarrowBar} ${paneHeader.narrowOnly}`} data-switch-only={kitAddress || undefined}>{previewSwitch}{kitAddress ? null : publishedMenu(styles.headerPrimary)}</div>
         : studioHeader && headerActions && <div className={`${styles.studioNarrowBar} ${paneHeader.narrowOnly}`}>{previewSwitch}{headerActions}</div>}
       {/* 전체 화면 — 방문자가 보는 그대로 */}
       {fullscreen && draft && (
@@ -1594,6 +1596,7 @@ export function HomepageScreen() {
           previewView={studioHeader ? previewView : undefined}
           studio={studioPro}
           onAsking={setWorkAsking}
+          headShares={Boolean(nav?.toolbarTools) && !hasUnpublishedEdits(site, draft ?? undefined)}
           pick={pick}
           aiFill={projectId && site && !sample ? {
             running: aiFilling,

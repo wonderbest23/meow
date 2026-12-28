@@ -338,6 +338,8 @@
 .studioNarrowBar > :first-child { margin-right:auto; }
 /* 휴대폰 손가락 단추 44px(모바일 점검 r37 — 머리줄 단추 모양은 그대로, 높이만) */
 .studioNarrowBar button { min-height:44px; }
+/* 미리보기 크기 고르기만 남은 줄 — 휴대폰에서는 그 단추도 감춰져 빈 줄이 된다 */
+@media (max-width:560px) { .studioNarrowBar[data-switch-only] { display:none; } }
 
 /*
  * 작업실 PC(1024px 이상) 새 배치(data-studio-pro) — 오른쪽 칸이 흰 카드 하나(테두리·둥근 모서리는 작업실이 그린다).

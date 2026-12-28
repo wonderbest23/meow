@@ -102,7 +102,7 @@ export function measureTidy({ root, skip, table }) {
   say("단추 높이가 달라요", all.filter((el) => el.matches("button, a[href]") && !el.querySelector("p, h2, h3, img") && el.getBoundingClientRect().width > W * .3 && (sides(getComputedStyle(el)) >= table.box.sides || alpha(getComputedStyle(el).backgroundColor) > 0)).flatMap((el) => near(el.getBoundingClientRect().height, table.button.height, 1) ? [] : [`${name(el)} ${Math.round(el.getBoundingClientRect().height)}`]));
 
   /* 같은 일을 하는 단추 — 묶음마다 하나 */
-  const words = [...document.querySelectorAll("button, a[href]")].filter((el) => seen(el) && !el.closest("[inert]") && !offscreen(el)).map(text);
+  const words = [...document.querySelectorAll("button, a[href]")].filter((el) => seen(el) && !el.closest("[inert]") && !offscreen(el)).map((el) => text(el) || (el.getAttribute("aria-label") ?? ""));
   for (const same of table.actions.same) { const shown = words.filter((one) => same.includes(one)); if (shown.length > 1) out.push(`같은 일을 하는 단추가 ${shown.length}개 — ${shown.join(" · ")}`); }
 
   /* 나란히 놓고 고르는 단추 — 한 줄까지(위아래로 하나씩 놓인 목록은 아니다) */
@@ -127,6 +127,7 @@ export function measureTidy({ root, skip, table }) {
     if (!before.length || words.length - at > table.words.orphan) return []; const prev = document.createRange(); prev.setStart(node, Math.max(0, lead)); prev.setEnd(node, Math.max(1, at - 1)); const p = [...prev.getClientRects()].at(-1);
     return p && p.top < last.top - last.height * .6 ? [`‘${words.slice(at)}’`] : [];
   }));
+  const said = roots.map((one) => one.innerText).join("\n"); say("단추가 이미 말하는 상태를 글로 또 적었어요", table.state.never.filter((word) => said.includes(word)).map((word) => `‘${word}’`));
   const ids = (roots.map((one) => one.innerText).join("\n").match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}|\b(?:PB|syn|plan|order|biz)[-_][\w-]{6,}/gi) ?? []).filter((one) => !/\.(?:kr|com)$/.test(one));
   say("내부 번호", ids);
   return out;

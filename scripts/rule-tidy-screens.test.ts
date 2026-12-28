@@ -95,8 +95,12 @@ rule("사 같은 일을 하는 단추는 하나 — 홈페이지 화면", () => 
   for (const [where, source] of [["패널", panel], ["화면", screen]] as const) assert.doesNotMatch(source, /대화로 고치기|디자인 바꾸기|디자인·색|HOMEPAGE_THEMES|themeChip/, `${where}: 같은 일을 하는 길이 또 있다`);
   /* 맨 위 칸이 공개를 맡는 동안 머리줄은 공개 단추를 그리지 않는다 */
   assert.equal(screen.split('workAsking === "publish" ? null : <AppButton').length - 1, 3, "머리줄 공개 단추 세 자리");
-  assert.match(screen, /useStudioPrimary\(\{ hide: workAsking === "publish" \|\| workAsking === "answer" && liveUpToDate, quiet: workAsking === "answer", label: /, "휴대폰 머리도 같은 규칙 — 칸이 공개를 맡을 때만 비우고, 답을 받는 중이면 채우지 않고 남긴다");
+  assert.match(screen, /useStudioPrimary\(\{ hide: workAsking === "publish", quiet: workAsking === "answer", label: /, "휴대폰 머리도 같은 규칙 — 칸이 공개를 맡을 때만 비우고, 답을 받는 중이면 채우지 않고 남긴다");
   assert.match(screen, /label: !editable \|\| sample \? undefined : site\?\.status === "unpublished" \? "다시 공개" : hasUnpublishedEdits\(site, draft \?\? undefined\) \? "새 버전 공개" : undefined/, "공개를 멈췄거나 공개한 뒤 고쳤으면 휴대폰 머리에 공개할 단추가 있다");
+  /* 위쪽 단추 이름이 이미 말하는 상태를 글로 또 적지 않는다 */
+  for (const word of T.state.never as string[]) assert.equal(panel.includes(word), false, `패널: ‘${word}’ — 단추가 이미 말한다`);
+  /* 단추를 꺼 두지 않는다 — 일하는 중(보내는 중 · 저장 중)일 때만. 빠진 것이 있으면 눌렀을 때 말한다 */
+  for (const [, when] of read("components/homepage-work-card.tsx").matchAll(/disabled=\{([^}]*)\}/g)) assert.match(when, /^(?:busy|sending)$/, `꺼 둔 단추: ${when}`);
   const same = new Set((T.actions.same as string[][]).flat());
   for (const word of ["홈페이지 고치기", "공개하기", "이대로 공개하기"]) assert.equal(same.has(word), true, `그린 화면 시험이 ${word}를 센다`);
 });
