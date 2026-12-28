@@ -1,4 +1,37 @@
 /*
+ * 동의 받는 줄 재기(표 consent) — 보이는 동의 목록마다: 표시 → 이름 → 체크의 자리 · 체크는 한 줄로 오른쪽 끝 · 줄 높이 · 표시와 이름의 색 ·
+ * 처음엔 빈 칸 · '전체동의'는 셋부터. after 는 동의 없이 다음 단추를 누른 뒤 — 빈 필수 칸이 모두 빨갛고, 짧은 표시는 하나, 목록이 아래 단추에 가리지 않는다.
+ */
+export function measureConsents({ table, after }) {
+  const out = [], near = (a, b) => Math.abs(a - b) <= 1, box = (el) => el?.getBoundingClientRect();
+  const lists = [...document.querySelectorAll("[data-consent-list]")].filter((el) => el.checkVisibility() && box(el).height > 2);
+  if (!lists.length) return ["검사 못 함: 동의 목록이 없어요"];
+  for (const list of lists) {
+    const rows = [...list.querySelectorAll("[data-consent-row]")], all = list.querySelector("[data-consent-all]");
+    if (!rows.length) out.push("검사 못 함: 동의 줄이 없어요");
+    if (Boolean(all) !== rows.length >= table.consent.allFrom) out.push(`동의 ${rows.length}줄인데 '전체동의'가 ${all ? "있어요" : "없어요"}`);
+    const mark = (row) => row.querySelector("[aria-hidden=true]");
+    for (const row of rows) {
+      const tag = row.querySelector("em"), name = row.querySelector("[data-consent-name]"), words = name?.textContent.trim() ?? "?", seen = document.createRange(); if (!tag || !name) { out.push("검사 못 함: 표시나 이름이 없어요"); continue; }
+      seen.selectNodeContents(name); const first = seen.getClientRects()[0];
+      if (!(box(tag).right <= first.left && box(name).right <= box(mark(row)).left + 1)) out.push(`‘${words}’ — 표시 · 이름 · 체크 순서가 아니에요`);
+      if (Math.abs((box(tag).top + box(tag).bottom) / 2 - (first.top + first.bottom) / 2) > 2) out.push(`‘${words}’ — 표시와 이름의 높이가 달라요`);
+      if (getComputedStyle(tag).color === getComputedStyle(name).color) out.push(`‘${words}’ — 표시와 이름이 같은 색이에요`);
+      if (box(row).height < table.consent.height - .5) out.push(`‘${words}’ — 줄 높이 ${Math.round(box(row).height)}`);
+      if (!near(box(mark(row)).right, box(list).right) || !near(box(row).width, box(list).width)) out.push(`‘${words}’ — 체크가 오른쪽 끝이 아니에요`);
+    }
+    if (all && !near(box(mark(all)).right, box(list).right)) out.push("‘전체동의’ 체크가 오른쪽 끝이 아니에요");
+    if (list.querySelector("input:checked")) out.push("처음부터 체크된 동의가 있어요");
+    if (!after) continue;
+    const line = (el) => getComputedStyle(el).borderTopColor, plain = all ? line(mark(all)) : null, need = rows.filter((row) => !row.querySelector("em[data-optional]"));
+    if (need.some((row) => line(mark(row)) === plain)) out.push("빠진 필수 칸이 빨갛지 않아요");
+    if (list.querySelectorAll("[role=alert]").length !== 1) out.push(`빠졌다는 표시가 ${list.querySelectorAll("[role=alert]").length}개`);
+    const bar = box(document.querySelector(after)); if (!bar) out.push("검사 못 함: 아래 단추가 없어요");
+    else if (box(list).bottom > bar.top + 1 || (box(list).height < bar.top - 72 && box(list).top < 0)) out.push(`누른 뒤 동의 목록이 가려요(${Math.round(box(list).top)}~${Math.round(box(list).bottom)}, 단추 ${Math.round(bar.top)})`);
+  }
+  return out;
+}
+/*
  * 가지런한 화면 재기 — 표는 lib/look/tidy.json, 부르는 곳은 scripts/ui-rules.d/tidy-screens.mjs.
  * 창 안에서 도는 함수 하나(page.evaluate 로 넘긴다). 어긴 것을 한국어 한 줄씩 돌려준다.
  *   root  잴 칸(여럿이면 하나로 본다)  ·  skip  재지 않을 칸(손님 홈페이지 미리보기처럼 우리 화면이 아닌 것)

@@ -14,6 +14,24 @@
   "choices": { "_": "나란히 놓고 고르는 단추는 한 줄까지 — 더 많으면 고르기 칸(select)으로(2026-12-28 사장님 \"색상은 왜 선택하며, 2줄까지왜이어지며\")", "rows": 1, "from": 3 },
   "fill": { "_": "검게 채운 단추는 한 화면에 하나 — 지금 할 일", "count": 1 },
   "words": { "_": "제목은 한 번만 · 제목 아래 설명은 한 줄까지 · 한 문단은 세 줄까지 · 마지막 줄에 짧은 낱말 하나만 남기지 않는다", "underTitle": 1, "paragraph": 3, "orphan": 6 },
+  "consent": {
+    "_": "동의 받는 줄은 어느 화면이든 components/consent-list 하나 — [필수/선택] 이름 › …… (체크). 표시는 이름과 다른 색으로 앞에, 체크는 엄지가 닿는 오른쪽 끝, 처음부터 체크하지 않는다(2026-12-28 사장님 \"동의디자인은 이걸 참고해\" — 요즘IT 1174). 시험: scripts/rule-consent-list.test.ts",
+    "order": ["mark", "name", "check"],
+    "allFrom": 3,
+    "height": 44,
+    "handmade": {
+      "app/legacy-project-workspace.tsx": "옛 작업대의 문의 양식 미리보기(누르지 않는 그림)",
+      "app/plan/chat/StageAlertOffer.tsx": "알림 동의 한 줄",
+      "app/plan/explore/open/new/OpenForm.tsx": "공개 글 동의 한 줄 — 칸 잘못 표시와 묶여 있다",
+      "app/plan/proposal/DocumentRefreshPanel.tsx": "AI 전송 확인 한 줄",
+      "app/plan/proposal/SourceUpdatePanel.tsx": "AI 전송 확인 한 줄",
+      "app/plan/settings/preferences/StageAlerts.tsx": "알림 동의 한 줄",
+      "app/plan/talk/TalkApply.tsx": "신청서 시트 — 같은 순서, 접힌 한 줄(화면 규칙 apply-sheet-simple)",
+      "app/plan/workspace/ArtifactUpdatePanel.tsx": "AI 전송 확인 한 줄",
+      "app/plan/workspace/OperatingAnalysisPanel.tsx": "AI 전송 확인 한 줄",
+      "app/sign/[token]/SignView.tsx": "전자서명 동의 한 줄"
+    }
+  },
   "files": {
     "_": "이 규칙을 모두 지키는 화면의 CSS. 새로 만드는 화면은 여기에 더한다",
     "list": ["components/homepage-kit.css", "components/homepage-work-card.module.css", "components/domain-registrant-fields.module.css", "app/plan/pay/PlanCheckout.module.css", "app/admin/makes/makes.module.css"],

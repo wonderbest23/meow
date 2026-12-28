@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { makePlanInPage } from "../ui-rules-make-plan.mjs";
 import { SEEN_TEXT } from "../ui-rules-seen-text.mjs";
-import { measureTidy } from "../ui-rules-tidy.mjs";
+import { measureConsents, measureTidy } from "../ui-rules-tidy.mjs";
 
 const table = JSON.parse(readFileSync(new URL("../../lib/look/tidy.json", import.meta.url), "utf8"));
 const UID = "syn-tidy-screens";
@@ -31,6 +31,7 @@ export default async function tidyScreens({ page, BASE, width, mobile, violation
     if (!got) { bad(where, `검사 못 함: ‘${need}’가 화면에 없어요`); return; }
     for (const line of await page.evaluate(measureTidy, { root, skip: ".hk-preview-body, [inert]", table })) bad(where, line);
   };
+  const consents = async (where, after) => { for (const line of await page.evaluate(measureConsents, { table, after })) bad(where, `동의 · ${line}`); };
   const work = (body) => page.evaluate(async (query) => { await fetch(`/api/dev/synthetic-homepage-work?${query}`); }, new URLSearchParams({ planId, ...body }).toString());
   const HOME = ".hk";
   try {
@@ -46,11 +47,14 @@ export default async function tidyScreens({ page, BASE, width, mobile, violation
     for (const [product, where, need] of [["homepage-make", "결제 · 제작", "99,000원"], ["homepage-care", "결제 · 관리", "19,000원"], ["domain", "결제 · 도메인", "9,900원"], ["domain-purchase&domain=dongne-dosirak.kr", "결제 · 도메인 구매", "29,900원"]]) {
       await page.goto(`${BASE}/plan/pay?product=${product}&planId=${planId}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
       await judge(where, "[data-pay]", need);
+      await consents(where);
+      if (!(await page.evaluate(() => { const go = document.querySelector("[data-pay-bar] button"); go?.click(); return Boolean(go); }))) bad(where, "검사 못 함: 결제 단추가 없어요");
+      await sleep(300); await consents(`${where} · 동의 없이 누름`, "[data-pay-bar]");
     }
     await work({ wish: "메뉴 사진을 크게, 전화 단추를 맨 위에" }); await home(); await judge("맡긴 뒤", HOME, "맡기셨어요");
     await work({ step: "ready" }); await home(); await judge("다 만든 뒤", HOME, "다 만들었어요");
     await press("고쳐 주세요"); await judge("고쳐 주세요", HOME, "고칠 곳");
-    await work({ step: "published" }); await home(); await judge("주소 정하기", HOME, "원하는 주소");
+    await work({ step: "published" }); await home(); await judge("주소 정하기", HOME, "원하는 주소"); await consents("주소 정하기");
     await openWork(); await judge("공개한 뒤", HOME, "19,000원");
     await work({ kind: "care" }); await home(); await openWork(); await judge("관리 중", HOME, "번 남음");
   } finally { await page.removeScriptToEvaluateOnNewDocument(mock.identifier).catch(() => {}); }

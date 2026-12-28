@@ -228,7 +228,7 @@ export function TalkApply({ card }: { card: TalkApplyCard }) {
           </summary>
           {more ? <div className={own.fields}>{groups.more.map(input)}</div> : null}
         </details> : null}
-        {/* 동의 — 접힌 채로는 한 줄이다: [모두 동의](무엇에 동의하는지 옅은 한 줄) + [보기]. '모두 동의'는 표의 동의를 한꺼번에 누르는 길일 뿐이다(제 상태 없음).
+        {/* 동의 — 접힌 채로는 한 줄이다: [모두 동의](무엇에 동의하는지 옅은 한 줄) + [보기] + 오른쪽 끝 체크(앱 공통 동의 목록과 같은 순서). '모두 동의'는 표의 동의를 한꺼번에 누르는 길일 뿐이다(제 상태 없음).
             동의마다 따로 체크 · 해제하는 줄과 자세한 글은 [보기] 안에 있고, 서버로는 동의마다의 값이 간다 */}
         <section className={own.consents} data-apply-group="consent">
           <label className={own.all} data-apply-lack={noAgree ? "" : undefined}>
@@ -245,6 +245,7 @@ export function TalkApply({ card }: { card: TalkApplyCard }) {
                 <label className={own.agree}>
                   <input type="checkbox" checked={agree[name]} onChange={(event) => { setAgree((current) => ({ ...current, [name]: event.target.checked })); setWhy(""); }} data-apply-consent={name} />
                   <span className={own.check} aria-hidden="true"><Check /></span>
+                  <em className={own.mark}>{tr("consent.required")}</em>
                   <span>{consentLine(name)}</span>
                 </label>
                 <p data-apply-consent-detail={name}>{sentences(tr(name === "privacy" ? "apply.consent.privacyDetail" : card.apply === "tax" ? "apply.consent.provideTax" : "apply.consent.provideOffice")).map((line) => <span key={line}>{line}</span>)}</p>

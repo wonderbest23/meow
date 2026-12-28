@@ -86,8 +86,9 @@ export default function PlanCheckout({ receiptByEmail = false, homepageWork = fa
   /* 아래 고정 결제 줄 — 동의 전에 누르면 동의 목록으로 데려가 알려 준다(예전엔 단추가 꺼져 있어 왜 안 눌리는지 몰랐다) */
   const consentRef = useRef<HTMLDivElement | null>(null);
   const [nudge, setNudge] = useState(false);
-  // 부드러운 스크롤·다음 그림 기다리기는 화면이 가려진 탭 등에서 멈춘다 — 안내 글이 들어간 직후 바로 옮긴다
-  const askAgree = () => { setNudge(true); window.setTimeout(() => consentRef.current?.scrollIntoView({ block: "start" }), 0); };
+  // 부드러운 스크롤·다음 그림 기다리기는 화면이 가려진 탭 등에서 멈춘다 — 표시가 들어간 직후 바로 옮긴다.
+  // 목록은 아래 단추 바로 위(엄지가 닿는 자리)에 놓는다 — 화면보다 길 때만 맨 윗줄부터 보인다(nearest)
+  const askAgree = () => { setNudge(true); window.setTimeout(() => consentRef.current?.scrollIntoView({ block: "nearest" }), 0); };
   const [message, setMessage] = useState<string | null>(null);
   /* 결제를 아직 열지 않아 거절된 경우 — 안내 옆에 고객센터 길을 붙인다(서버 오류 코드는 그대로 둔다) */
   const [paymentsClosed, setPaymentsClosed] = useState(false);
@@ -300,9 +301,8 @@ export default function PlanCheckout({ receiptByEmail = false, homepageWork = fa
             {isDomainPurchase ? <DomainRegistrantFields value={registrant} onChange={setRegistrant} /> : null}
           </section>
           <section ref={consentRef} className={styles.terms} aria-label="결제 전 필수 확인">
-            {nudge && !agreed ? <p className={styles.nudge} role="alert">필수 항목에 모두 동의해 주세요</p> : null}
-            {/* 약관 동의 — 공용 동의 목록(동그란 체크·(필수)·›, 대표 요청 2026-10-16) */}
-            <ConsentList allLabel="필수 항목 전체동의" items={[
+            {/* 약관 동의 — 공용 동의 목록. 동의 없이 결제를 누르면 빈 칸이 빨갛게 되고 맨 윗줄에 표시가 뜬다 */}
+            <ConsentList missing={nudge} items={[
               { key: "service", label: "이용약관 동의", href: "/terms" },
               { key: "privacy", label: "개인정보 수집·이용 동의", href: "/privacy" },
               { key: "aiLimitations", label: "인공지능·국외 처리 안내 확인", href: "/ai-notice" },

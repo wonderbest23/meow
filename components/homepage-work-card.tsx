@@ -9,7 +9,7 @@ import { normalizePurchaseDomain, validateRegistrant } from "../lib/landing/doma
 import type { HomepageWorkView } from "../lib/payments/homepage-work-orders";
 import { HOMEPAGE_MAKE_ADDRESS_AMOUNT, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_MAKE_PRODUCT_AMOUNT } from "../lib/payments/domain";
 import { AppButton } from "./app-button";
-import { DocLink } from "./doc-sheet";
+import { ConsentList } from "./consent-list";
 import { FieldError, FieldHelp, FieldLabel, TextArea, TextField } from "./app-field";
 import { DomainRegistrantFields, NO_REGISTRANT } from "./domain-registrant-fields";
 import styles from "./homepage-work-card.module.css";
@@ -83,8 +83,8 @@ function AddressForm({ post, alertMissing }: { post: Post; alertMissing: boolean
   const t = useT();
   const [address, setAddress] = useState("");
   const [registrant, setRegistrant] = useState(NO_REGISTRANT);
-  const [agreed, setAgreed] = useState(false);
-  const [alerts, setAlerts] = useState(false);
+  const [consents, setConsents] = useState<Record<string, boolean>>({});
+  const agreed = Boolean(consents.agreed), alerts = Boolean(consents.alerts);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const submit = async (event: FormEvent) => {
@@ -102,8 +102,10 @@ function AddressForm({ post, alertMissing }: { post: Post; alertMissing: boolean
     <FieldLabel><span>{t("homepage.work.address.label")}</span><TextField inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="mybrand.kr" value={address} onChange={event => setAddress(event.target.value)} /></FieldLabel>
     <DomainRegistrantFields value={registrant} onChange={setRegistrant} />
     {/* 등록기관에 명의자 정보를 넘기는 동의 — 서버도 이 값이 없으면 받지 않는다 */}
-    <label className={styles.agree}><input type="checkbox" checked={agreed} onChange={event => setAgreed(event.target.checked)} /><span>{t("homepage.work.address.agree")} <DocLink href="/privacy" title={t("homepage.photoConsent.policyTitle")}>{t("apply.sheet.view")}</DocLink></span></label>
-    {alertMissing ? <label className={styles.agree}><input type="checkbox" checked={alerts} onChange={event => setAlerts(event.target.checked)} /><span>{t("homepage.work.address.alerts")}</span></label> : null}
+    <ConsentList items={[
+      { key: "agreed", label: t("homepage.work.address.agree"), href: "/privacy" },
+      ...(alertMissing ? [{ key: "alerts", label: t("homepage.work.address.alerts"), required: false }] : []),
+    ]} values={consents} onChange={setConsents} />
     {error ? <FieldError role="alert">{error}</FieldError> : null}
     <AppButton type="submit" variant="primary" className={styles.wide} loading={sending} disabled={!address.trim() || !agreed}>{t("homepage.work.address.send")}</AppButton>
   </form>;
