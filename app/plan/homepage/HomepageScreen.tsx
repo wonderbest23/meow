@@ -100,8 +100,8 @@ const LandingVisualBuilder = dynamic(
 
 type Phase = "loading" | "ready" | "blocked";
 type Action = "idle" | "saving" | "saved" | "publishing" | "unpublishing";
-/* 공개 중에 고쳐 저장하면 붙는 말 — 손님에게는 아직 예전 화면이 보인다 */
-const NOT_LIVE_YET = " 손님 화면에는 [새 버전 공개]를 눌러야 반영돼요.";
+/* 공개 중에 고쳐 저장하면 붙는 말 — 손님에게는 아직 예전 화면이 보인다. 단추 이름은 대지 않는다(제작을 맡긴 동안에는 그 단추가 없다) */
+const NOT_LIVE_YET = " 손님 화면에는 공개한 뒤 반영돼요.";
 
 export function HomepageScreen() {
   const router = useRouter();
@@ -1447,7 +1447,8 @@ export function HomepageScreen() {
             initialView: previewView === "pc" && wideScreen ? "pc" : "mobile",
             onDirtyChange: setBuilderDirty,
           }}
-          onPublish={async () => {
+          /* 맨 위 칸이 공개를 맡는 동안(제작을 맡긴 뒤)에는 편집기도 공개 단추를 두지 않는다 — 환불이 끝나는 공개는 그 칸에서만 */
+          onPublish={workAsking === "publish" ? undefined : async () => {
             const result = await publish();
             if (!result.ok && result.cancelled) return { cancelled: true as const };
             return result.ok ? { url: `${window.location.origin}/launch/${result.site.publishedSlug ?? result.site.slug}` } : { error: result.message };

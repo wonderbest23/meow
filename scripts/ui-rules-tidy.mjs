@@ -128,6 +128,8 @@ export function measureTidy({ root, skip, table }) {
     return p && p.top < last.top - last.height * .6 ? [`‘${words.slice(at)}’`] : [];
   }));
   const said = roots.map((one) => one.innerText).join("\n"); say("단추가 이미 말하는 상태를 글로 또 적었어요", table.state.never.filter((word) => said.includes(word)).map((word) => `‘${word}’`));
+  /* 글이 단추를 대며 누르라고 하면 그 단추가 화면에 있어야 한다 — 제작을 맡긴 동안 없는 [새 버전 공개]를 누르라고 했다(2026-12-28 대조) */
+  say("글이 말한 단추가 화면에 없어요", [...new Set([...said.matchAll(/[[‘'“]([^\]’'”\n]{2,14})[\]’'”]/g)].map(([, one]) => one).filter((one) => table.actions.same.flat().includes(one) && !words.includes(one)))].map((one) => `‘${one}’`));
   const ids = (roots.map((one) => one.innerText).join("\n").match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}|\b(?:PB|syn|plan|order|biz)[-_][\w-]{6,}/gi) ?? []).filter((one) => !/\.(?:kr|com)$/.test(one));
   say("내부 번호", ids);
   return out;

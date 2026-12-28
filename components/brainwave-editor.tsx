@@ -1022,7 +1022,7 @@ export function BrainwaveEditor({
         <div className="bw-save-backdrop" onClick={() => savePopup.phase !== "publishing" && setSavePopup(null)}>
           <div className="bw-save-popup" role="dialog" aria-modal="true" aria-labelledby="bw-save-title" onClick={(event) => event.stopPropagation()}>
             <h2 id="bw-save-title">{savePopup.phase === "live" ? "공개했어요" : savePopup.phase === "publishing" ? "공개하는 중이에요" : savePopup.phase === "error" ? "공개하지 못했어요" : "저장했어요"}</h2>
-            {savePopup.phase === "saved" && <p>{published ? (liveUpToDate ? "손님 화면도 지금 모습 그대로예요." : "방금 고친 내용은 '새 버전 공개'를 눌러야 손님 화면에 보여요.") : "아직 공개 전이에요. 공개하면 손님이 볼 수 있는 주소가 생겨요."}</p>}
+            {savePopup.phase === "saved" && <p>{published ? (liveUpToDate ? "손님 화면도 지금 모습 그대로예요." : "방금 고친 내용은 공개한 뒤 손님 화면에 보여요.") : "아직 공개 전이에요. 공개하면 손님이 볼 수 있는 주소가 생겨요."}</p>}
             {savePopup.phase === "live" && <p>{savePopup.message ?? "새 탭에서 손님이 보는 화면을 열었어요. 주소를 복사해 손님에게 보내 보세요."}</p>}
             {savePopup.phase === "error" && <p role="alert">{savePopup.message}</p>}
             {savePopup.url && savePopup.phase !== "publishing" ? (
@@ -1412,9 +1412,9 @@ export function BrainwaveEditor({
         {previewMode ? <><Eye /> 손님에게 보이는 모습이에요. 맨 아래 문의 양식은 모양만 보여요.</> : <><Pencil /> 글이나 사진을 누르면 고칠 수 있어요. 떠 있는 줄에서 숨기기도 할 수 있어요.</>}
         {changed ? <b> 고친 곳 {changed}개</b> : null}
         {/* 저장 안내 — 예전엔 화면 오른쪽 아래에 떠서 이 안내 줄을 덮었다. 같은 줄 오른쪽에 둔다.
-            공개 중이어도 방금 공개해 손님 화면이 저장본과 같으면 '새 버전 공개 후'라고 하지 않는다 */}
+            공개 중이어도 방금 공개해 손님 화면이 저장본과 같으면 '공개한 뒤'라고 하지 않는다 */}
         {/* 버튼·메뉴 판이 열려 있으면 감춘다 — 휴대폰에서 판의 [적용] 위에 겹쳤다(감사 r36) */}
-        {persistence.savedAt && !persistence.saving && !persistence.error && !btn && !menu ? <span className="bw-editor-saved" role="status">{isSaved ? (published ? (liveUpToDate ? "저장 완료 · 손님 화면에도 반영됐어요" : "저장 완료 · 손님 화면은 ‘새 버전 공개’ 후 바뀌어요") : "저장 완료") : "저장하지 않은 수정"}</span> : null}
+        {persistence.savedAt && !persistence.saving && !persistence.error && !btn && !menu ? <span className="bw-editor-saved" role="status">{isSaved ? (published ? (liveUpToDate ? "저장 완료 · 손님 화면에도 반영됐어요" : "저장 완료 · 손님 화면은 공개한 뒤 바뀌어요") : "저장 완료") : "저장하지 않은 수정"}</span> : null}
       </p>
     </div>
   );

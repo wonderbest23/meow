@@ -49,6 +49,14 @@ export default async function tidyScreens({ page, BASE, width, mobile, violation
     const got = await page.evaluate(() => [...document.querySelectorAll("button")].filter((el) => (el.innerText?.trim() || el.getAttribute("aria-label")) === "공유" && el.checkVisibility() && !el.disabled && !el.closest("[inert], [role=dialog]")).length);
     if (got !== 1) bad(where, `공유 단추가 ${got}개`);
   };
+  /* 공개 중에 고쳐 저장하면 손님에게는 아직 안 보인다고 말한다 */
+  const notLive = async (where) => { if (!(await page.evaluate(`(${SEEN_TEXT})(document.querySelector(".hk-msg")).includes("공개한 뒤 반영")`))) bad(where, "저장 알림이 손님에게 아직 안 보인다고 말하지 않아요"); };
+  const editContact = async () => {
+    await page.evaluate(() => { const fold = document.getElementById("hk-contact"); if (fold instanceof HTMLDetailsElement) fold.open = true; }); await sleep(200);
+    await page.evaluate(() => document.querySelector("#hk-contact .hk-switch input")?.click()); await sleep(200); await press("연락 방법 저장", "#hk-contact");
+    for (let turn = 0; turn < 20; turn++) { if (await page.evaluate(`(${SEEN_TEXT})(document.querySelector(".hk-msg")).includes("저장했어요")`)) return; await sleep(250); }
+    bad("준비", "검사 못 함: 연락 방법이 저장되지 않았어요");
+  };
   const label = (want) => page.evaluate((name) => { const el = [...document.querySelectorAll("button")].find((one) => one.getAttribute("aria-label") === name && one.checkVisibility() && !one.disabled); el?.click(); return !!el; }, want);
   const confirm = async (want) => { await sleep(500); if (!(await press(want, ":is([role=dialog], [role=alertdialog])"))) bad("준비", `검사 못 함: 확인 창의 ‘${want}’가 없어요`); };
   try {
@@ -78,10 +86,9 @@ export default async function tidyScreens({ page, BASE, width, mobile, violation
     if (!stopping) bad("준비", "검사 못 함: ‘공개 멈추기’가 없어요");
     await confirm("공개 멈추기"); await publishWay("작업실 · 공개를 멈춘 뒤", ["다시 공개"]);
     await press("다시 공개"); await sleep(300); await press("그래도 공개"); await publishWay("작업실 · 다시 공개한 뒤", []);
-    await page.evaluate(() => { const fold = document.getElementById("hk-contact"); if (fold instanceof HTMLDetailsElement) fold.open = true; }); await sleep(200);
-    await page.evaluate(() => document.querySelector("#hk-contact .hk-switch input")?.click()); await sleep(200); await press("연락 방법 저장", "#hk-contact");
+    await editContact();
     await publishWay("작업실 · 공개한 뒤 고침", ["새 버전 공개"]); await shareWay("작업실 · 공개한 뒤 고침");
-    if (!(await page.evaluate(`(${SEEN_TEXT})(document.querySelector(".hk-msg")).includes("새 버전 공개")`))) bad("작업실 · 공개한 뒤 고침", "저장 알림이 손님에게 아직 안 보인다고 말하지 않아요");
+    await notLive("작업실 · 공개한 뒤 고침");
     await work({ step: "published" }); await home(); await judge("주소 정하기", HOME, "원하는 주소"); await consents("주소 정하기");
     await openWork(); await judge("공개한 뒤", HOME, "19,000원");
     await work({ kind: "care" }); await home(); await openWork(); await judge("관리 중", HOME, "번 남음");
@@ -93,5 +100,6 @@ export default async function tidyScreens({ page, BASE, width, mobile, violation
     await studio(own.planId); await publishWay("작업실 · 스스로 만든 뒤", ["공개하기"]);
     await press("공개하기"); await confirm("그래도 공개"); await publishWay("작업실 · 스스로 공개한 뒤", []); await shareWay("작업실 · 스스로 공개한 뒤");
     await work({ planId: own.planId }); await studio(own.planId); await publishWay("작업실 · 공개한 뒤 맡김", []); await shareWay("작업실 · 공개한 뒤 맡김");
+    await editContact(); await publishWay("작업실 · 맡긴 뒤 고침", []); await shareWay("작업실 · 맡긴 뒤 고침"); await notLive("작업실 · 맡긴 뒤 고침");
   } finally { await page.removeScriptToEvaluateOnNewDocument(mock.identifier).catch(() => {}); }
 }

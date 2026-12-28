@@ -411,7 +411,7 @@ export function HomepageKitPanel({
           {slugMessage
             ? <FieldError id="hk-slug-help" className="hk-slug-note" role="alert">{slugMessage}</FieldError>
             : <FieldHelp id="hk-slug-help" className="hk-slug-note">{liveSlug && liveSlug !== draft.slug
-              ? `지금 손님 주소는 /launch/${liveSlug} 예요. ‘새 버전 공개’를 누르면 주소가 바뀌고 예전 주소로는 열리지 않아요.`
+              ? `지금 손님 주소는 /launch/${liveSlug} 예요. 공개하면 주소가 바뀌고 예전 주소로는 열리지 않아요.`
               : "영어 소문자·숫자·- 로 3글자 이상"}</FieldHelp>}
         </div>
       </div>
