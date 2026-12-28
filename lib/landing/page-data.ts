@@ -400,7 +400,7 @@ export function createLandingPageData(seed: LandingPageSeed, templateId: string,
   });
   const gallery = block("GallerySection", `gallery-${templateId}`, {
     eyebrow: "둘러보기",
-    heading: "이런 모습입니다",
+    heading: "갤러리",
     /*
      * 첫 화면 사진을 여기 다시 쓰지 않는다.
      *

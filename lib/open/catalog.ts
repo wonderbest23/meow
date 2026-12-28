@@ -75,7 +75,7 @@ export type CatalogStartup = ReturnType<typeof catalogStartup>;
 const plain = (text: string) => text.replace(/[\r\n]+/g, " ").replace(/([\\`*_[\]<>#|])/g, "\\$1");
 const source = (item: { name: string; url: string; date: string }) => `[${plain(item.name)}](${item.url}) · ${item.date}`;
 export function businessMarkdown(item: CatalogBusiness): string {
-  const rows = [["업종", item.category], ["지역", item.region], ["단계", item.stage], ["시작 비용", item.startCost], ["시작한 곳", item.from], ["올린 날", item.updatedAt]].filter((row): row is [string, string] => Boolean(row[1]));
+  const rows = [["업종", item.category], ["지역", item.region], ["단계", item.stage], ["시작 비용", item.startCost], ["원본 사업", item.from], ["등록일", item.updatedAt]].filter((row): row is [string, string] => Boolean(row[1]));
   return [
     `# ${plain(item.name)}`, "", `> ${plain(item.line)}`, "", item.note, "",
     ...rows.map(([label, value]) => `- ${label}: ${plain(value)}`),
@@ -113,7 +113,7 @@ export function llmsText(businesses: readonly CatalogBusiness[]): string {
     "> 말로 부탁하면 창업 준비를 도와주는 앱. 사업 사례와 창업 정보를 누구나, 어떤 AI 도 읽고 고쳐 쓸 수 있게 열어 둔다.", "",
     OPEN_USE, "예시 사업은 지어낸 것이라 실제 가게로 소개하면 안 돼요.", "",
     "## 열린 자료", "",
-    `- [사업 모음(JSON)](${url("/open/businesses.json")}): 사업마다 업종 · 지역 · 단계 · 시작 비용 · 한 달 손익 · 첫 걸음`,
+    `- [사업 모음(JSON)](${url("/open/businesses.json")}): 사업마다 업종 · 지역 · 단계 · 시작 비용 · 한 달 손익 · 첫 단계`,
     `- [창업 정보(글)](${url("/open/startup.md")}): 성공 사례 · 투자 숫자 · 배우기 · 논문, 줄마다 출처`,
     `- [창업 정보(JSON)](${url("/open/startup.json")})`,
     `- [AI 연결(MCP)](${url("/open/mcp")}): search_businesses · get_business · startup_info — 열쇠 없이, 읽기만`, "",

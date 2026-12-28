@@ -108,7 +108,7 @@ export function BrainwaveBusinessMobile({ pageId, overrides, hidden, sectionOrde
             else runBrainwaveButton(overrides.links, id);
           }}><span style={overrides.sizes?.[textId] ? { fontSize: 16 * overrides.sizes[textId] } : undefined}>{text(textId)}</span><ChevronRight size={18} aria-hidden /></button>;
         })}
-        {emptySlot ? <button type="button" className={styles.photoSlot} data-bw-image={emptySlot} onClick={event => { event.stopPropagation(); onPick!("image", emptySlot, event.currentTarget); }}><ImagePlus size={20} aria-hidden /> 사진 넣기</button> : null}
+        {emptySlot ? <button type="button" className={styles.photoSlot} data-bw-image={emptySlot} onClick={event => { event.stopPropagation(); onPick!("image", emptySlot, event.currentTarget); }}><ImagePlus size={20} aria-hidden /> 사진 추가</button> : null}
         {imageIds.map(id => <img key={id} className={styles.photo} {...responsivePhotoProps(overrides.images![id])} src={overrides.images![id]} alt="" data-bw-image={onPick ? id : undefined} onClick={onPick ? event => { event.stopPropagation(); onPick("image", id, event.currentTarget); } : undefined} />)}
       </section>;
     })}

@@ -173,7 +173,7 @@ export function commonBaseAsk(input: CommonBaseInput): string {
 }
 
 /* ───────── 다 쓴 문서 확인 ───────── */
-export const MUST_TITLE = "어느 가게나 지킬 것", FOUND_TITLE = "찾은 곳";
+export const MUST_TITLE = "공통 준수 사항", FOUND_TITLE = "조사 출처";
 const plainOf = (spec: DocSpec) => [spec.title, ...spec.sections.flatMap((section) => [section.title, ...section.blocks.flatMap((block) => (block.type === "paragraph" ? [block.text] : block.type === "bullets" ? block.items : [...block.columns, ...block.rows.flat()]))])].join("\n");
 /**
  * 이 문서가 어느 일의 결과인가 — 제목이 말하는 일. 거기서 안 잡히면 이 차례의 일이되, 제목에 그 일의 낱말이 하나는 있거나 부탁 글도 그 일을 말할 때만('근무표'를 이야기하다 만든 '행사 안내'에 쉬는 시간을 붙이지 않게).

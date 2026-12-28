@@ -1,0 +1,21 @@
+/* 홈페이지 제작 · 관리(손님 화면) — 간격 · 글자 · 모서리는 lib/look/tidy.json, 색은 토큰만. 상자 없이 가는 선으로 나눈다 */
+.status { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding-bottom: 24px; border-bottom: 1px solid var(--ui-hair); }
+.title { margin: 0; color: var(--ui-ink); font-size: 1.125rem; font-weight: 700; line-height: 1.4; word-break: keep-all; }
+.note { margin: 0; color: var(--ui-sub); font-size: .9375rem; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
+.actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.status > .actions { margin-top: 12px; }
+.form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.status > .form { margin-top: 12px; }
+.form small { color: var(--ui-sub); font-size: .8125rem; font-weight: 400; }
+.wide { width: 100%; }
+.offer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.look { margin: 0; color: var(--ui-ink); font-size: .9375rem; font-weight: 600; line-height: 1.5; }
+.look small { color: var(--ui-sub); font-size: .8125rem; font-weight: 400; }
+.shot { display: block; width: 100%; height: auto; border-radius: var(--ui-r); }
+.price { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--ui-ink); font-size: 2rem; font-weight: 700; line-height: 1.2; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.price small { color: var(--ui-sub); font-size: .9375rem; font-weight: 400; letter-spacing: 0; }
+.rows { margin: 0; border-top: 1px solid var(--ui-hair); }
+.rows > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--ui-hair); }
+.rows dt { color: var(--ui-sub); font-size: .9375rem; word-break: keep-all; }
+.rows dd { flex: none; margin: 0; color: var(--ui-ink); font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.until { margin: 0; color: var(--ui-ink); font-size: .9375rem; font-weight: 600; line-height: 1.5; }

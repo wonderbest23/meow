@@ -1,5 +1,6 @@
 "use client";
 
+import "./homepage-kit.css";
 import { apiMessage, userErrorMessage } from "../lib/client/user-error";
 import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT } from "../lib/payments/domain";
 import {
@@ -262,7 +263,7 @@ export function DomainPurchaseForm({ planQuery, price, initial }: { planQuery: s
   };
   return (
     <div className="domain-purchase">
-      <strong>도메인이 없어요 — 대신 사서 연결해 주세요</strong>
+      <strong>도메인 구매 · 연결</strong>
       <p>원하는 주소를 적으면 사장님 명의로 등록하고 연결까지 해 드려요. 첫해 등록비 포함, .com·.kr·.co.kr 주소만 가능해요.</p>
       <form className="domain-connect-form" onSubmit={(event) => { event.preventDefault(); void check(); }}>
         <FieldLabel><span>원하는 주소</span><TextField value={value} onChange={(event) => { setValue(event.target.value); setResult(null); setError(""); }} placeholder="mybrand.co.kr" autoCapitalize="none" autoCorrect="off" inputMode="url" /></FieldLabel>
@@ -277,7 +278,7 @@ export function DomainPurchaseForm({ planQuery, price, initial }: { planQuery: s
         </p>
       ) : null}
       {result && result.availability !== "taken" ? (
-        <a className="domain-buy-cta" href={`${planQuery}&product=domain-purchase&domain=${encodeURIComponent(result.domain)}`}>{price.toLocaleString("ko-KR")}원 · 1년 — {result.domain} 사서 연결하기</a>
+        <a className="domain-buy-cta" href={`${planQuery}&product=domain-purchase&domain=${encodeURIComponent(result.domain)}`}>{price.toLocaleString("ko-KR")}원 · 1년 — {result.domain} 구매 · 연결하기</a>
       ) : null}
     </div>
   );

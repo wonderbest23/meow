@@ -41,7 +41,7 @@ const FILE_KINDS = [
 export const CREATE_LABEL = "만들기";
 export const CREATE_SHEET_TITLE = "어떤 걸 맡길까요?";
 /* 파일 종류 그림 — 선 그림 파일을 틀(mask)로 써서 화면의 파랑을 입힌다. 규칙 시험: scripts/rule-tabs-new-look.test.ts T7 */
-const KIND_LABEL: Record<FileKind, string> = { plan: "문서", homepage: "홈페이지", prep: "실행판" };
+const KIND_LABEL: Record<FileKind, string> = { plan: "문서", homepage: "홈페이지", prep: "실행 계획" };
 const ARTIFACT_ICON: Record<ArtifactKind, typeof FileText> = { document: FileStack, image: ImageIcon, miniapp: LayoutGrid, bundle: FileArchive, capture: Camera };
 
 type Loaded = { plans: Plan[]; homepages: Record<string, HomepageState>; media: MediaItem[]; artifacts: ArtifactFileItem[]; captures: ArtifactMediaItem[] };
@@ -131,7 +131,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
         </div> : empty("아직 사진이 없어요", ImageIcon))}
     </div>
     <TalkSheet name="files" title={CREATE_SHEET_TITLE} open={sheet} onClose={() => setSheet(false)}>
-      <nav className={styles.kinds} aria-label="만들 것" data-files-artifacts={artifacts ? "" : undefined}>
+      <nav className={styles.kinds} aria-label="만들기" data-files-artifacts={artifacts ? "" : undefined}>
         {artifacts && ARTIFACT_SHEET_ROWS.map((row) => { const Icon = ARTIFACT_ICON[row.key], now = (SEND_KEYS as readonly string[]).includes(row.key); return <Link key={row.key} href={now ? "/plan/talk" : talkAskHref(row.key)} onClick={now ? () => queueTalkSend(sessionStore(), row.key) : undefined} className={styles.kind} data-files-kind={row.key}>
           <span className={styles.kindTile} data-files-tile=""><Icon aria-hidden="true" /></span>
           <span className={styles.kindBody}><b className={styles.kindTitle}>{row.title}</b><span className={styles.kindText}>{row.text}</span></span>

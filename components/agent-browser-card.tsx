@@ -55,7 +55,7 @@ export function AgentBrowserCard({ title, emoji, line, thumb, since, live = true
       </div>
     </div>
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    {thumb ? <img className={styles.thumb} src={thumb} alt="일하던 화면" data-agent-browser-thumb="" /> : expired || !live ? null : <span className={styles.thumb} data-agent-browser-thumb="" data-empty="" />}
+    {thumb ? <img className={styles.thumb} src={thumb} alt="작업 화면" data-agent-browser-thumb="" /> : expired || !live ? null : <span className={styles.thumb} data-agent-browser-thumb="" data-empty="" />}
     {ended ? null
       : expired ? <p className={styles.expired} data-agent-browser-expired=""><span>만료됨</span>{onReopen ? <>{"\u00a0·\u00a0"}<button type="button" className={styles.reopen} onClick={reopen} disabled={asked || reopened} data-agent-browser-reopen="">다시 열기</button></> : null}</p>
       : <button type="button" className={styles.open} onClick={onOpen} data-agent-browser-open="">열기</button>}

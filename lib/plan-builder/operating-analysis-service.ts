@@ -56,7 +56,7 @@ export function analysisPayload(title: string, period: OperatingPeriod, baseline
       if (value !== null) payload.evidence.push({ id: `${side}.${metric.key}`, label: `${label} ${metric.label}`, value: metricValue(value, metric.unit), basis: "user" });
     }
     const notes = selection.notes ? ["keep", "change", "nextAction", "successCriterion"] as const : [];
-    const noteLabels = { feedback: "고객 반응", keep: "유지할 점", change: "바꿀 점", nextAction: "기록한 개선 행동", successCriterion: "기록한 확인 기준" };
+    const noteLabels = { feedback: "고객 반응", keep: "유지 사항", change: "개선 사항", nextAction: "기록한 개선 행동", successCriterion: "기록한 확인 기준" };
     for (const key of [...(selection.feedback ? ["feedback" as const] : []), ...notes]) if (p[key]) payload.evidence.push({ id: `${side}.${key}`, label: `${label} ${noteLabels[key]}`, value: p[key], basis: "user" });
   }
   if (!payload.evidence.some(e => e.id.startsWith("current."))) throw new OperatingError("ANALYSIS_INPUT_EMPTY", "이번 기간에 분석할 입력이 없어요. 실적을 입력하거나 고객 반응을 포함해 주세요.", 400);

@@ -17,7 +17,7 @@ export const vaultLogEnabled = (env: Record<string, string | undefined> = proces
 
 /** 행동 종류 → 손님에게 보일 말(R14 의 표 + 저장한 로그인 상태를 연 '사용' — 참고 앱 credential_opened) */
 export const VAULT_LOG_ACTIONS = {
-  read: "읽음", send_mail: "메일 보냄", send_message: "메시지 보냄", payment: "결제", delete: "지움", change: "바꿈", verify: "확인",
+  read: "읽음", send_mail: "메일 전송", send_message: "메시지 전송", payment: "결제", delete: "지움", change: "바꿈", verify: "확인",
   fill: "채움", code: "코드", connect: "연결", disconnect: "끊음", refresh: "로그인 갱신", grant: "허락 갱신", revoke: "허락 철회", use: "사용",
 } as const;
 export type VaultLogAction = keyof typeof VAULT_LOG_ACTIONS;
@@ -41,11 +41,11 @@ export const VAULT_LOG_CONTEXTS = {
   "connect:session": "직접 로그인해 연결",
   "connect:identity": "본인확인 정보 맡기기",
   refresh: "로그인 상태 다시 저장",
-  disconnect: "연결 끊기",
+  disconnect: "연결 해제",
   "mail:send": "메일 보내기",
   "mail:verify": "메일 확인",
   "mail:read": "메일함 읽기",
-  "grant:days": "허락 기간",
+  "grant:days": "허용 기간",
   "grant:off": "접근 끄기",
 } as const;
 export type VaultLogContext = keyof typeof VAULT_LOG_CONTEXTS;

@@ -133,7 +133,7 @@ export default async function peopleFriends({ page, BASE, mobile, check, sleep, 
 
       // 막기 — 확인 한 번 → 막은 사람 → 상대는 요청을 못 보낸다 → 풀기
       await press("[data-friend-sheet] [data-friend-block]");
-      if (!(await until("[data-friend-sheet] [data-friend-block-confirm]", 5000))) { say("[이 사람 막기] 를 눌러도 확인이 없어요"); continue; }
+      if (!(await until("[data-friend-sheet] [data-friend-block-confirm]", 5000))) { say("[이 사람 차단] 를 눌러도 확인이 없어요"); continue; }
       await press("[data-friend-sheet] [data-friend-block-confirm]");
       if (!(await waitRows("friends", "둘째", false))) say("막았는데 친구 줄이 남아 있어요");
       if (await has("[data-friend-sheet]")) say("막은 뒤에도 시트가 열려 있어요");
@@ -149,7 +149,7 @@ export default async function peopleFriends({ page, BASE, mobile, check, sleep, 
       await until("[data-friends][aria-busy=false]");
       await press("[data-friends-blocked-fold]");
       await press('[data-friend="blocked"] [data-friend-unblock]');
-      if (!(await waitRows("blocked", "둘째", false))) say("[막기 풀기] 를 눌러도 막은 사람 줄이 남아 있어요");
+      if (!(await waitRows("blocked", "둘째", false))) say("[차단 해제] 를 눌러도 막은 사람 줄이 남아 있어요");
     } else {
       // 412 — 가짜 요청 수락 → 친구 시트 → 친구 끊기
       await page.evaluate(() => fetch("/api/dev/synthetic-friend-request?n=2", { method: "POST" })).catch(() => undefined);
@@ -162,7 +162,7 @@ export default async function peopleFriends({ page, BASE, mobile, check, sleep, 
       if (!(await until("[data-friend-sheet]", 5000))) { say("친구 줄을 눌러도 시트가 열리지 않아요"); continue; }
       await look("친구 시트", "[data-friend-sheet]");
       await press("[data-friend-sheet] [data-friend-remove]");
-      if (!(await waitRows("friends", "시험 친구 2", false))) say("[친구 끊기] 를 눌러도 친구 줄이 남아 있어요");
+      if (!(await waitRows("friends", "시험 친구 2", false))) say("[친구 삭제] 를 눌러도 친구 줄이 남아 있어요");
     }
   }
   await page.evaluate((c) => { document.cookie = `${c}=; path=/; max-age=0`; }, COOKIE).catch(() => undefined);

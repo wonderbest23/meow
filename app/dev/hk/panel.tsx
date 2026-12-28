@@ -38,7 +38,7 @@ export function DevKitPanel() {
       onPublish={() => {}}
       onOpenEditor={() => setEditor(true)}
       onSiteUpdated={() => {}}
-      aiFill={{ running: filling, run: () => {} }}
+      aiFill={{ running: filling }}
     />
   </>);
 }

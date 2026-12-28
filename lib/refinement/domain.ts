@@ -190,7 +190,7 @@ export function appendRefinementVersion(
   versions.push({
     id: crypto.randomUUID(),
     version: nextVersion,
-    label: source === "restore" ? `${nextVersion}판 · 이전 판 복원` : `${nextVersion}판 · 전체 수정`,
+    label: source === "restore" ? `버전 ${nextVersion} · 이전 버전 복원` : `버전 ${nextVersion} · 전체 수정`,
     input: next,
     changes: changes.map(({ label, before, after }) => ({ label, before, after })),
     source,

@@ -24,9 +24,9 @@ export function DocumentReadHeading({ title, isSample, completed, identity, onDo
   const name = planDisplayName(title, isSample);
   if (studio && pc) return compact ? null : <h2 className={styles.srOnly}>{name}</h2>;
   /* 내려받기는 '작성 완료' 바로 옆에 같은 모양으로 — 아래 단추 줄에 세 개가 나란히 있던 게 어색했다(대표 요청 2026-10-17) */
-  const badges = (completed || onDownload) && <div className={styles.badgeRow}>{completed && <StatusBadge tone="success" done>작성 완료</StatusBadge>}{onDownload && <button type="button" className={`${styles.completedBadge} ${styles.downloadBadge}`} onClick={onDownload}><Download size={14} aria-hidden="true" />내려받기</button>}</div>;
+  const badges = (completed || onDownload) && <div className={styles.badgeRow}>{completed && <StatusBadge tone="success" done>작성 완료</StatusBadge>}{onDownload && <button type="button" className={`${styles.completedBadge} ${styles.downloadBadge}`} onClick={onDownload}><Download size={14} aria-hidden="true" />다운로드</button>}</div>;
   if (studio) {
-    const narrowDownload = onDownload && <div className={`${styles.badgeRow} ${styles.narrowOnly}`}><button type="button" className={`${styles.completedBadge} ${styles.downloadBadge}`} onClick={onDownload}><Download size={14} aria-hidden="true" />내려받기</button></div>;
+    const narrowDownload = onDownload && <div className={`${styles.badgeRow} ${styles.narrowOnly}`}><button type="button" className={`${styles.completedBadge} ${styles.downloadBadge}`} onClick={onDownload}><Download size={14} aria-hidden="true" />다운로드</button></div>;
     if (compact) return narrowDownload ? <div className={`${styles.compactHeading} ${styles.narrowOnly}`}>{narrowDownload}</div> : null;
     /* 사업명은 화면에서 빼되(머리줄에 있다) 낭독기에는 제목으로 남긴다 — 칸 안 제목 순서가 끊기지 않게 */
     /* 계획서 종류('일반 사업계획서') 줄은 읽는 데 필요 없어 뺀다(r37 글 점검) — 예시는 '예시' 표시만 남긴다 */
@@ -51,11 +51,11 @@ export function DocumentReadHeading({ title, isSample, completed, identity, onDo
 export function DocumentChapterHeading({ title, sub, actions, pc = false, lead }: { title: string; sub?: string; actions?: ReactNode; pc?: boolean; lead?: { headline: string; pitch: string } }) {
   const number = partNumber(title), label = partLabel(title), full = `${number ? `${number}. ` : "□ "}${title}`;
   if (pc) return <header className={styles.chapterLead} data-lead={lead ? "" : undefined}>
-    <div className={styles.chapterEyebrow}><span>{lead ? full : sub ?? (number ? `${number}장` : "")}</span>{actions && <div className={styles.chapterActions} role="group" aria-label={`${label} 고치기`}>{actions}</div>}</div>
+    <div className={styles.chapterEyebrow}><span>{lead ? full : sub ?? (number ? `${number}장` : "")}</span>{actions && <div className={styles.chapterActions} role="group" aria-label={`${label} 수정`}>{actions}</div>}</div>
     <h2>{lead ? <><span className={styles.srOnly}>{full} — </span>{lead.headline}</> : full}</h2>
     {lead?.pitch && <p className={styles.chapterPitch}>{lead.pitch}</p>}
   </header>;
-  return <header className={styles.chapterHeading}>{actions ? <div className={styles.chapterHeadingTop}><span>{sub}</span><div className={styles.chapterActions} role="group" aria-label={`${label} 고치기`}>{actions}</div></div> : sub && <span>{sub}</span>}<h2>{full}</h2></header>;
+  return <header className={styles.chapterHeading}>{actions ? <div className={styles.chapterHeadingTop}><span>{sub}</span><div className={styles.chapterActions} role="group" aria-label={`${label} 수정`}>{actions}</div></div> : sub && <span>{sub}</span>}<h2>{full}</h2></header>;
 }
 
 export function DocumentSectionHeading({ number, title }: { number?: string; title: string }) {

@@ -40,7 +40,7 @@ export function ConnectionSettingsDetail({ initial }: { initial: ConnectionSetti
       <span className={styles.protHeadBadge} aria-hidden="true">{view.connection.name.slice(0, 1)}</span>
       <span className={styles.protText}><b className={styles.protHeadTitle}>{view.connection.name}</b><span className={styles.protSub}>{view.connection.summary}</span></span>
     </div>
-    <h2 className={styles.protGroup}>이 연결에서 할 수 있는 일</h2>
+    <h2 className={styles.protGroup}>허용 작업</h2>
     <div className={styles.protList}>
       {view.permissions.map((item) => <button key={item.kind} type="button" className={styles.protItem} onClick={() => setOpen(item.kind)} disabled={busy} data-permission={item.kind} data-mode={item.mode}>
         <ConnectionGlyph name={item.glyph} className={styles.protIcon} />
@@ -50,11 +50,11 @@ export function ConnectionSettingsDetail({ initial }: { initial: ConnectionSetti
       </button>)}
     </div>
     <p className={styles.protNote}>{view.note}</p>
-    <h2 className={styles.protGroup}>다른 사람에게 말하기</h2>
+    <h2 className={styles.protGroup}>공유 설정</h2>
     <div className={styles.protList}>
       <button type="button" className={styles.protItem} onClick={() => setOpen("sharing")} disabled={busy} data-sharing={view.sharing.audience}>
         <ConnectionGlyph name="shield" className={styles.protIcon} />
-        <span className={styles.protName}>알게 된 내용</span>
+        <span className={styles.protName}>학습한 내용</span>
         <span className={styles.protValue}>{audience.label}</span>
         <ChevronRight className={styles.protChev} aria-hidden="true" />
       </button>
@@ -62,6 +62,6 @@ export function ConnectionSettingsDetail({ initial }: { initial: ConnectionSetti
     <p className={styles.protNote}>{view.sharing.note}</p>
     <p className={styles.protSaved} role="status" data-failed={note && note !== "saved" ? "" : undefined}>{note === "saved" ? "저장했어요" : note === "failed" ? "지금은 저장하지 못했어요. 잠시 후 다시 눌러 주세요." : note ?? ""}</p>
     {row ? <ChoiceSheet title={row.label} line={`${view.connection.name}에서 ${row.line}`} options={row.modes} value={row.mode} onPick={(mode) => pickMode(row.kind, mode)} onClose={close} /> : null}
-    {open === "sharing" ? <ChoiceSheet title="알게 된 내용" line={`${view.connection.name}으로 알게 된 내용을 다른 사람에게`} options={view.sharing.options} value={view.sharing.audience} onPick={pickAudience} onClose={close} /> : null}
+    {open === "sharing" ? <ChoiceSheet title="학습한 내용" line={`${view.connection.name}으로 알게 된 내용을 다른 사람에게`} options={view.sharing.options} value={view.sharing.audience} onPick={pickAudience} onClose={close} /> : null}
   </div>;
 }

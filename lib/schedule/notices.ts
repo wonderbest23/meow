@@ -19,7 +19,7 @@ export const ACTIVITY_KINDS: readonly ActivityKind[] = ["schedule_done", "schedu
 /** 종류마다 제목 · 한 줄(이름 자리 {name}). 끌 수 있는 것(owned) = '에이전트가 스스로 한 일' */
 export const ACTIVITY_TEXT: Record<ActivityKind, { title: string; line: string; owned: boolean }> = {
   schedule_done: { title: "예약한 일을 했어요", line: "{name} — 대화에서 결과를 볼 수 있어요.", owned: true },
-  schedule_failed: { title: "예약한 일을 하지 못했어요", line: "{name} — 대화에서 까닭을 볼 수 있어요.", owned: true },
+  schedule_failed: { title: "예약한 일을 하지 못했어요", line: "{name} — 대화에서 이유를 볼 수 있어요.", owned: true },
   schedule_waiting: { title: "예약한 일에 확인이 필요해요", line: "{name} — 대화에서 확인해 주세요.", owned: false },
   schedule_expired: { title: "확인을 기다리다 멈췄어요", line: "{name} — 하루 동안 답이 없어 이번 실행을 멈췄어요.", owned: false },
   schedule_limit: { title: "오늘 예약 실행을 다 썼어요", line: "{name} — 오늘은 더 실행하지 않고 내일 다시 해요.", owned: false },

@@ -34,7 +34,7 @@ async function list(page, base, at, where, violations) {
   await page.goto(`${base}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/plan/explore#showcase")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
   await page.waitForSelector("[data-showcase-card]", { timeout: 30000 }).catch(() => {});
   await page.evaluate(() => document.querySelector("[data-showcase-section]")?.scrollIntoView()); await sleep(200);
-  if (!(await openTune(page))) violations.push(`${where} · X-14 [맞추기]가 안 열려요`); // 고르기 넷은 창 안에 있다(2026-12-25)
+  if (!(await openTune(page))) violations.push(`${where} · X-14 [필터]가 안 열려요`); // 고르기 넷은 창 안에 있다(2026-12-25)
   const got = await page.evaluate((measureSrc) => {
     const m = new Function(`return (${measureSrc})`)();
     const picks = [...document.querySelectorAll("[data-showcase-filter]")].map((el) => { const cs = getComputedStyle(el), select = el.querySelector("select"), r = select?.getBoundingClientRect(); return { id: el.getAttribute("data-showcase-filter"), bg: cs.backgroundColor, border: cs.borderTopWidth, radius: parseFloat(cs.borderTopLeftRadius), h: r?.height ?? 0, w: r?.width ?? 0, size: select ? getComputedStyle(select).fontSize : null, name: select?.getAttribute("aria-label") ?? "" }; });

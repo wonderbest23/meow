@@ -700,7 +700,7 @@ export const GROUP_TITLES: Record<string, string> = { [CHIP_GROUPS.channelCommon
   // 세부 질문의 단계 이름 — 질문 힌트와 같은 말을 쓴다("완료 확인 기준도 함께 고를 수 있어요" → 완료 확인 기준). 빠지면 영어 키가 보였다(전수조사 2026-11-04); scripts/business-intake-ui.test.tsx 가 잡는다
   decision: "결정자", user: "실제 사용하는 담당자", deliverable: "결과물", acceptance: "완료 확인 기준", payment: "지급 방식", extra: "추가 요청 비용", cycle: "과금 주기", free: "무료 플랜",
   menu: "대표 메뉴", order: "주문 방식", window: "반품 기한", shipping: "배송비 부담", status: "확인 상태", type: "인증 종류", area: "서비스 범위", remote: "온라인·비대면",
-  included: "포함되는 것", excluded: "제외되는 것", cancel: "취소 조건", noshow: "노쇼 처리", purpose: "용도", tenure: "공간 확보 상태", permit: "인허가 상태", damage: "파손 대응", range: "구간", schedule: "정기·비정기",
+  included: "포함 항목", excluded: "제외 항목", cancel: "취소 조건", noshow: "노쇼 처리", purpose: "용도", tenure: "공간 확보 상태", permit: "인허가 상태", damage: "파손 대응", range: "구간", schedule: "정기·비정기",
   format: "형식", usage: "사용처", term: "사용 기간", rights: "권리 조건",
 };
 /* 제목이 없는 묶음은 빈 줄 — 영어 키를 그대로 보여 주지 않는다 */

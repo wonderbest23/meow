@@ -11,7 +11,7 @@ type Fake = { no: number; source: StartupSource; title: string; org: string; reg
 
 export const FAKE_STARTUP_NOTICES: readonly Fake[] = [
   { no: 1, source: "kstartup", title: "예비 창업자 사업화 지원 모집", org: "예시창업지원센터", region: "전국", field: "사업화", target: "일반인, 대학생", enyy: "예비창업자", days: 1, summary: "아이디어를 시제품으로 만드는 비용을 최대 5,000만 원까지 지원하고 멘토링을 붙여 주는 예시 공고예요. 자격은 원문에서 확인해 주세요." },
-  { no: 2, source: "kstartup", title: "동네 가게 온라인 판매 첫걸음 교육", org: "예시소상공인재단", region: "서울", field: "멘토링 · 컨설팅 · 교육", target: "일반기업, 1인 창조기업", enyy: "예비창업자,1년미만,2년미만,3년미만", days: 3, summary: "스마트스토어 열기부터 사진 찍기, 상세 페이지 쓰기까지 4주 동안 배우는 예시 교육이에요." },
+  { no: 2, source: "kstartup", title: "동네 가게 온라인 판매 기초 교육", org: "예시소상공인재단", region: "서울", field: "멘토링 · 컨설팅 · 교육", target: "일반기업, 1인 창조기업", enyy: "예비창업자,1년미만,2년미만,3년미만", days: 3, summary: "스마트스토어 열기부터 사진 찍기, 상세 페이지 쓰기까지 4주 동안 배우는 예시 교육이에요." },
   { no: 3, source: "bizinfo", title: "청년 창업 공간 입주 기업 모집", org: "예시청년창업재단", region: "경기", field: "시설 · 공간 · 보육", target: "만 39세 이하 창업자", enyy: "", days: 6, summary: "사무 공간과 회의실을 1년 동안 쓰고, 세무 · 법률 상담을 받을 수 있는 예시 입주 공고예요." },
   { no: 4, source: "kstartup", title: "초기 창업 기업 시제품 제작 지원", org: "예시기술창업원", region: "부산", field: "사업화", target: "제조 분야 창업 기업", enyy: "1년미만,2년미만,3년미만", days: 12, summary: "시제품 설계와 제작비를 최대 3천만 원 지원하는 예시 공고예요. 지원 비율은 원문에서 확인해 주세요." },
   { no: 5, source: "bizinfo", title: "소상공인 정책 자금 융자 안내", org: "예시금융지원센터", region: "전국", field: "금융", target: "소상공인", enyy: "", days: null, summary: "운영 자금과 시설 자금을 1억 원 이내로 빌려주는 예시 안내예요. 예산이 다 쓰이면 먼저 끝날 수 있어요." },

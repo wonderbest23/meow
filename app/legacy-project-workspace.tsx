@@ -464,7 +464,7 @@ function InstantDraftBuilder({
             </div>
 
             <div className="instant-draft-away-notice"><CheckCircle2 /><span><strong>{reconnecting ? "화면 연결이 끊겨도 서버 제작은 중단되지 않습니다" : waitingForAI ? "이 화면에서 기다리거나 다시 시작할 필요가 없습니다" : "화면을 닫아도 제작은 계속됩니다"}</strong><small>{reconnecting ? "자동으로 다시 연결해 최신 진행률이나 완성 결과를 불러옵니다." : waitingForAI ? "서버가 연결 상태를 확인해 자동으로 재개합니다. 같은 브라우저로 돌아오면 최신 진행 상황을 보여드려요." : "같은 브라우저로 다시 들어오면 현재 진행 상황부터 이어서 보여드려요."}</small></span></div>
-            <div className="instant-draft-note">{waitingForAI ? <RefreshCw /> : <Sparkles />}<span><strong>{waitingForAI ? "연결이 가능해지면 서버가 자동으로 재개해요" : "보통 8~15분 정도 걸려요"}</strong><small>{waitingForAI ? "완료 전까지 진행 상태를 안전하게 보관합니다." : "완료되면 바로 수정하고 내려받을 수 있는 결과 화면으로 전환됩니다."}</small></span></div>
+            <div className="instant-draft-note">{waitingForAI ? <RefreshCw /> : <Sparkles />}<span><strong>{waitingForAI ? "연결이 가능해지면 서버가 자동으로 재개해요" : "보통 8~15분 정도 걸려요"}</strong><small>{waitingForAI ? "완료 전까지 진행 상태를 안전하게 보관합니다." : "완료되면 바로 수정하고 다운로드할 수 있는 결과 화면으로 전환됩니다."}</small></span></div>
           </>
         )}
       </section>
@@ -1246,7 +1246,7 @@ function FinalDelivery({
       };
       await persistPresentationDrafts(next);
       setPresentationAssistResult(null);
-      setPresentationEditorMessage("저장했습니다. 내려받는 PPTX에도 같은 내용이 들어갑니다.");
+      setPresentationEditorMessage("저장했습니다. 다운로드하는 PPTX에도 같은 내용이 들어갑니다.");
     } catch (error) {
       setPresentationEditorMessage(error instanceof Error ? error.message : "수정 내용을 저장하지 못했습니다.");
     } finally {
@@ -1542,17 +1542,17 @@ function FinalDelivery({
                 {fundingBreakdownOpen && totalFundingNeed && <section className="funding-breakdown" aria-label="필요 준비자금 세부내역">
                   <header><Calculator /><div><small>계산 근거</small><h4>초기 준비비 + {workingCapitalMonths}개월 운전자금</h4><p>확정 견적이 아니라 입력한 비용으로 계산한 준비 기준입니다. 실제 계약·견적을 입력하면 금액이 다시 계산됩니다.</p></div></header>
                   <div className="funding-formula"><span><small>초기 준비비</small><strong>{initialInvestment.toLocaleString("ko-KR")}원</strong></span><b>+</b><span><small>월 고정비 {monthlyFixedCost.toLocaleString("ko-KR")}원 × {workingCapitalMonths}개월</small><strong>{workingCapital.toLocaleString("ko-KR")}원</strong></span><b>=</b><span className="total"><small>필요 준비자금</small><strong>{totalFundingNeed.toLocaleString("ko-KR")}원</strong></span></div>
-                  <div className="funding-line-groups"><section><h5>처음 한 번 필요한 돈</h5>{initialFundingLines.length ? initialFundingLines.map((item) => <p key={item.label}><span>{item.label}</span><strong>{item.amount.toLocaleString("ko-KR")}원</strong></p>) : <p><span>입력된 세부 비용 없음</span><strong>{initialInvestment.toLocaleString("ko-KR")}원</strong></p>}</section><section><h5>매달 나가는 고정비</h5>{monthlyFundingLines.length ? monthlyFundingLines.map((item) => <p key={item.label}><span>{item.label}</span><strong>{item.amount.toLocaleString("ko-KR")}원</strong></p>) : <p><span>입력된 세부 비용 없음</span><strong>{monthlyFixedCost.toLocaleString("ko-KR")}원</strong></p>}<small>매달 비용을 {workingCapitalMonths}개월 버틸 금액으로 계산했습니다.</small></section></div>
+                  <div className="funding-line-groups"><section><h5>초기 비용</h5>{initialFundingLines.length ? initialFundingLines.map((item) => <p key={item.label}><span>{item.label}</span><strong>{item.amount.toLocaleString("ko-KR")}원</strong></p>) : <p><span>입력된 세부 비용 없음</span><strong>{initialInvestment.toLocaleString("ko-KR")}원</strong></p>}</section><section><h5>매달 나가는 고정비</h5>{monthlyFundingLines.length ? monthlyFundingLines.map((item) => <p key={item.label}><span>{item.label}</span><strong>{item.amount.toLocaleString("ko-KR")}원</strong></p>) : <p><span>입력된 세부 비용 없음</span><strong>{monthlyFixedCost.toLocaleString("ko-KR")}원</strong></p>}<small>매달 비용을 {workingCapitalMonths}개월 버틸 금액으로 계산했습니다.</small></section></div>
                 </section>}
                 <div className="report-table"><div><span>기본형</span><strong>비상 연락망 등록</strong><em>월 19,000원</em></div><div className="recommended"><span>첫 확인 상품</span><strong>30분 내 돌봄 연결</strong><em>{sellingPrice.toLocaleString("ko-KR")}원</em></div><div><span>확장형</span><strong>정기 안심 돌봄</strong><em>월 59,000원</em></div></div>
                 <div className="report-risk"><ShieldCheck /><p><strong>운영 전 확인:</strong> {opportunity.risk}</p></div>
               </>}
               {activeReport === "market" && <>
-                <div className="report-title-row"><Users /><div><small>시장 확인</small><h3>확인된 수요와 아직 모르는 점</h3></div></div>
+                <div className="report-title-row"><Users /><div><small>시장 확인</small><h3>확인된 수요와 미확인 사항</h3></div></div>
                 <p className="report-lead">시장 규모 숫자보다 실제 고객이 최근 어떻게 해결했고 얼마를 지출했는지를 우선 근거로 사용합니다.</p>
                 <div className="evidence-summary"><strong>{verifiedEvidenceCount}</strong><span>검증 근거</span><i /><strong>{opportunity.match}%</strong><span>창업자 적합도</span><i /><strong>{opportunity.feasibility}%</strong><span>실행 가능성</span></div>
                 <section className="market-auto-research"><div><Search /><span><small>공식 원문 자동 연결</small><strong>내 사업에 맞는 시장 근거 찾기</strong><p>통계청·공공데이터·정부기관 원문을 검색해 출처와 함께 저장합니다.</p></span></div><button disabled={marketResearchAction === "researching"} onClick={() => void researchMarketEvidence()}>{marketResearchAction === "researching" ? <><LoaderCircle className="spin" /> 찾는 중</> : <><Search /> 공식 근거 찾기</>}</button>{marketResearchMessage && <footer role="status"><CircleHelp /> {marketResearchMessage}</footer>}</section>
-                <ol className="report-evidence-list"><li><span>01</span><div><strong>반복되는 응급 공백</strong><p>{demo ? "보호자 인터뷰 12명 중 8명이 최근 6개월 안에 급한 돌봄 요청 경험이 있다고 답한 예시입니다." : "저장된 고객 인터뷰와 시장 근거를 결과물에서 확인하세요."}</p></div></li><li><span>02</span><div><strong>현재 대안의 신뢰 문제</strong><p>지인 부탁과 공개 커뮤니티는 빠르지만 신원·책임 범위가 불명확하다는 가설을 우선 검증합니다.</p></div></li><li><span>03</span><div><strong>아직 확인할 것</strong><p>야간 추가요금, 사고 대응 책임, 생활권별 파트너 확보 비용은 실제 유료 연결에서 측정해야 합니다.</p></div></li></ol>
+                <ol className="report-evidence-list"><li><span>01</span><div><strong>반복되는 응급 공백</strong><p>{demo ? "보호자 인터뷰 12명 중 8명이 최근 6개월 안에 급한 돌봄 요청 경험이 있다고 답한 예시입니다." : "저장된 고객 인터뷰와 시장 근거를 결과물에서 확인하세요."}</p></div></li><li><span>02</span><div><strong>현재 대안의 신뢰 문제</strong><p>지인 부탁과 공개 커뮤니티는 빠르지만 신원·책임 범위가 불명확하다는 가설을 우선 검증합니다.</p></div></li><li><span>03</span><div><strong>추가 확인 사항</strong><p>야간 추가요금, 사고 대응 책임, 생활권별 파트너 확보 비용은 실제 유료 연결에서 측정해야 합니다.</p></div></li></ol>
                 <section className="market-source-panel"><header><ExternalLink /><div><small>문장에 사용한 자료</small><h4>출처와 확인 상태</h4></div><em>{marketSources.length}개</em></header>{marketSources.length > 0 ? <div className="market-source-list">{marketSources.map((source, index) => <article key={`${source.title}-${index}`}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{source.title}</strong><p>{source.note}</p><small>{source.source} · {source.date}</small></div><em>{source.status}</em>{source.url ? <a href={source.url} target="_blank" rel="noreferrer" aria-label={`${source.title} 원문 열기`}><ExternalLink /></a> : <i>내부 기록</i>}</article>)}</div> : <div className="market-source-empty"><CircleHelp /><p><strong>아직 저장된 출처가 없습니다.</strong> 위 문장은 가설이며, 시장 자료를 추가하기 전까지 확정 근거로 사용하지 않습니다.</p></div>}</section>
               </>}
       {activeReport === "landing" && <>
@@ -1594,8 +1594,8 @@ function FinalDelivery({
               </>}
               {activeReport === "documents" && <>
                 <section className="delivery-gift-hero"><div className="delivery-gift-mark"><Gift /><i><Sparkles /></i></div><div><small>내 사업 파일 모음</small><h3>{resolvedBrandName}의 사업 시작 파일이 준비되었습니다</h3><p>사업계획서, 홈페이지 글, 발표자료와 수정 가능한 12개월 예상 수익 엑셀을 한곳에 모았습니다.</p><span><CheckCircle2 /> 파일 생성 완료 · 확인할 내용도 함께 표시했어요</span></div><aside><strong>{resultCount}</strong><small>개 파일 준비</small><button disabled={Boolean(documentDownload)} onClick={() => void downloadAllResults()}><Download /> 한 번에 받기</button></aside></section>
-                <div className="delivery-section-heading"><div className="report-title-row"><PackageCheck /><div><small>마지막 단계</small><h3>파일을 열거나 내려받으세요</h3></div></div><div className="delivery-package-actions"><button disabled={Boolean(documentDownload)} onClick={() => void downloadDocuments("pdf")}><FileText /> 전체 PDF</button><button disabled={Boolean(documentDownload)} onClick={() => void downloadDocuments("docx")}><BookOpen /> 전체 워드</button><button disabled={Boolean(documentDownload)} onClick={() => void downloadAllResults()}><Download /> 전체 받기</button></div></div>
-                <p className="report-lead"><strong>여기까지가 핵심 단계예요.</strong> 이어지는 실행 도우미는 사업 시작을 돕는 선택 과정이며, 완료하지 않아도 위 결과물은 그대로 열고 내려받을 수 있습니다.</p>
+                <div className="delivery-section-heading"><div className="report-title-row"><PackageCheck /><div><small>마지막 단계</small><h3>파일을 열거나 다운로드하세요</h3></div></div><div className="delivery-package-actions"><button disabled={Boolean(documentDownload)} onClick={() => void downloadDocuments("pdf")}><FileText /> 전체 PDF</button><button disabled={Boolean(documentDownload)} onClick={() => void downloadDocuments("docx")}><BookOpen /> 전체 워드</button><button disabled={Boolean(documentDownload)} onClick={() => void downloadAllResults()}><Download /> 전체 받기</button></div></div>
+                <p className="report-lead"><strong>여기까지가 핵심 단계예요.</strong> 이어지는 실행 도우미는 사업 시작을 돕는 선택 과정이며, 완료하지 않아도 위 결과물은 그대로 열고 다운로드할 수 있습니다.</p>
                 {deliveryFactSummary && <div className="delivery-fact-summary" aria-label="파일에 사용된 내용 요약"><span><CheckCircle2 /><strong>{deliveryFactSummary.verified + deliveryFactSummary.userInput}</strong> 내가 입력한 내용</span><span><BarChart3 /><strong>{deliveryFactSummary.calculated}</strong> 자동 계산된 숫자</span><span><CircleHelp /><strong>{deliveryFactSummary.assumptions + deliveryFactSummary.needsInput}</strong> 나중에 확인할 내용</span></div>}
                 <div className={`delivery-claim-safety ${deliveryClaimSummary.convertedClaims > 0 ? "changed" : "safe"}`} aria-label="허위 실적 자동 점검 결과">
                   <span><ShieldCheck /></span>
@@ -1603,7 +1603,7 @@ function FinalDelivery({
                   <em>{deliveryClaimSummary.safeDocuments}/{deliveryClaimSummary.checkedDocuments} 문서 이상 없음</em>
                 </div>
                 {deliveryQuality && <details className="delivery-quality-panel conditional">
-                  <summary><span><ShieldCheck /></span><div><small>선택 확인</small><strong>나중에 확인할 점 보기</strong><p>초안 이용과 내려받기에는 영향을 주지 않습니다.</p></div><em>{deliveryQuality.actions.length}개</em></summary>
+                  <summary><span><ShieldCheck /></span><div><small>선택 확인</small><strong>나중에 확인할 점 보기</strong><p>초안 이용과 다운로드에는 영향을 주지 않습니다.</p></div><em>{deliveryQuality.actions.length}개</em></summary>
                   <div>{deliveryQuality.checks.map((check) => <article key={check.id} className={check.passed ? "passed" : "needs-work"}><i>{check.passed ? <Check /> : <CircleHelp />}</i><span><strong>{check.label}</strong><small>{check.detail}</small></span></article>)}</div>
                   {deliveryQuality.actions.length > 0 && <footer><CircleHelp /><p><strong>지금 하지 않아도 됩니다.</strong> 실제 영업이나 공식 제출 전에 한 가지씩 확인하세요.</p></footer>}
                 </details>}

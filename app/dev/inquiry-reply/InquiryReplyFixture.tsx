@@ -26,7 +26,7 @@ export default function InquiryReplyFixture() {
     </div>
     {(["notice", "consent"] as const).map((basis) => <section key={basis} className="public-lead-section" data-reply-fixture={`visitor-${basis}`}>
       <form onSubmit={(event) => event.preventDefault()}>
-        <ConsentList className="public-consent-list" allLabel={REPLY_FIXTURE_PRIVACY.allLabel} items={[{ key: "privacy", label: REPLY_FIXTURE_PRIVACY.label }]} values={{ privacy: privacy[basis] }} onChange={(next) => setPrivacy((current) => ({ ...current, [basis]: Boolean(next.privacy) }))} />
+        <ConsentList className="public-consent-list" items={[{ key: "privacy", label: REPLY_FIXTURE_PRIVACY.label }]} values={{ privacy: privacy[basis] }} onChange={(next) => setPrivacy((current) => ({ ...current, [basis]: Boolean(next.privacy) }))} />
         <PublicReplyNoticeBlock basis={basis} refused={refused[basis]} onChange={(next) => setRefused((current) => ({ ...current, [basis]: next }))} />
       </form>
     </section>)}

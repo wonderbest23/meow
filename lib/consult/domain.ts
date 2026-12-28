@@ -119,7 +119,7 @@ export const CONSULT_INPUT_EXAMPLES = [
 
 /** 서비스 문의 쪽 예시 — 창업 상담이 아니라 결제·환불 같은 것 */
 export const SUPPORT_INPUT_EXAMPLES = [
-  "예) 결제한 문서를 다시 내려받고 싶어요",
+  "예) 결제한 문서를 다시 다운로드하고 싶어요",
   "예) 환불은 어떻게 받나요?",
   "예) 만든 계획서를 Word로 고칠 수 있나요?",
 ] as const;

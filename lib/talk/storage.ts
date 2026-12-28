@@ -285,7 +285,7 @@ export function forgetAllTalk() {
 /** 서류 카드에서 손님이 알려 줄 칸이 남은 서류 — 다음 차례의 AI 가 그 서류 번호로 값을 넘길 수 있게(도구 결과는 차례를 넘어 남지 않는다) */
 const documentsAsk = (card: WorkCard) => {
   const open = card.rows.filter((row) => row.blanks.length).slice(0, 8).map((row) => `${row.id} ${row.name}(빈칸: ${row.blanks.slice(0, 6).join(", ")})`);
-  return open.length ? ` · 알려 주실 것: ${open.join(" / ")}` : "";
+  return open.length ? ` · 필요한 정보: ${open.join(" / ")}` : "";
 };
 
 /** AI 에게 다시 보낼 지난 대화 — 글만. 카드는 '무엇을 보여 줬는지' 한 줄로 적는다(AI 가 같은 카드를 또 내지 않게) */

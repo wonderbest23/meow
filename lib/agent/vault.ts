@@ -137,7 +137,7 @@ export const VAULT_INPUT: Record<VaultKey, { kind: "text" | "date" | "choice"; p
   industry: { kind: "text", placeholder: "예: 반찬 제조 · 온라인 판매" },
   items: { kind: "text", placeholder: "예: 수제 반찬 세트" },
   address: { kind: "text", placeholder: "예: 서울 마포구 ○○로 12, 3층" },
-  premises: { kind: "choice", choices: [{ value: "home", label: "집에서 시작" }, { value: "rent", label: "빌린 곳" }, { value: "own", label: "내 건물" }] },
+  premises: { kind: "choice", choices: [{ value: "home", label: "집에서 시작" }, { value: "rent", label: "임차 사업장" }, { value: "own", label: "내 건물" }] },
   openDate: { kind: "date" },
   taxType: { kind: "choice", choices: [{ value: "간이과세", label: "간이과세" }, { value: "일반과세", label: "일반과세" }, { value: "면세", label: "면세" }] },
   employees: { kind: "text", placeholder: "예: 0명(혼자)" },

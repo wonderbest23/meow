@@ -138,7 +138,7 @@ export function pressedLabel(text: string): string | null {
   return hit ? hit[1] : null;
 }
 /** 결과 차례의 맺음 한 줄 앞말 — 무엇을 눌렀는지('[장바구니 담기]를 눌렀어요.'). 뒤에 결과 한 문장이 붙는다(lib/talk/report.ts) */
-export const pressedSaid = (label: string): string => `[${label.replace(/\s+/g, " ").trim().slice(0, 40)}] 단추를 눌렀어요.`;
+export const pressedSaid = (label: string): string => `[${label.replace(/\s+/g, " ").trim().slice(0, 40)}] 버튼을 눌렀어요.`;
 /** 승인했지만 엔진이 아직 누르기 전에 [멈추기]를 눌렀다 — 손님 말풍선. 무엇을(일 이름) 무엇을 누르지 말라는지(단추 이름) 둘 다 */
 export function approvalCancelSaid(name: string | undefined, title?: string): string {
   const what = title?.replace(/\s+/g, " ").trim().slice(0, 30);

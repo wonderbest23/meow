@@ -13,7 +13,7 @@ const until = (iso: string | null) => { if (!iso) return ""; const at = new Date
 
 export const ACCESS_TEXT = {
   title: "서버 금고 접근",
-  daysLabel: "허락 기간",
+  daysLabel: "허용 기간",
   keepNote: "오늘창업을 열 때마다 기간이 다시 시작돼요.",
   off: "접근 끄기",
   offConfirm: "작업 서버가 서버 금고의 카드 · 연결 정보를 더는 열지 않아요. 다시 켜기 전까지 그 정보가 필요한 일은 멈춰요.",

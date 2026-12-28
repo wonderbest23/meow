@@ -1,6 +1,6 @@
 "use client";
 
-import { capacityDaysDisplay } from "../../../lib/plan-builder/coach-presentation";
+import { capacityDaysDisplay, shownFieldLabel } from "../../../lib/plan-builder/coach-presentation";
 import { useEffect, useRef, useState } from "react";
 import { ListChecks } from "lucide-react";
 import { EmptyIcon } from "../BusinessEmptyState";
@@ -25,9 +25,6 @@ import { StatusBadge } from "../../../components/status-badge";
  * 사업 소개는 큰 제목이 맡는다 — 같은 글을 '사업' 표에 또 두지 않는다.
  */
 const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
-
-/* 좁은 표 칸에서 두 줄로 꺾이던 긴 이름 — 뜻이 같은 짧은 이름으로(r37 점검) */
-const SHORT_LABELS: Record<string, string> = { "일주일에 쓸 수 있는 시간": "일주일 시간" };
 
 export type SummaryRow = { id: string; label: string; value: string; proposal: boolean };
 
@@ -59,7 +56,7 @@ export function intakeSummaryRows(snapshot: IntakeSnapshot): SummaryRow[] {
     const key = normalize(display);
     if (!key || seen.has(key)) continue;
     seen.add(key);
-    rows.push({ id: item.id, label: SHORT_LABELS[item.label] ?? item.label, value: display, proposal: item.basis === "proposal" });
+    rows.push({ id: item.id, label: shownFieldLabel(item.label), value: display, proposal: item.basis === "proposal" });
   }
   return rows;
 }
@@ -76,7 +73,7 @@ export function remainingCoreQuestions(snapshot: IntakeSnapshot): { id: string; 
     || (!!question.fieldKey && snapshot.coach.fields.some(field => field.key === question.fieldKey && field.basis === "user"));
   return snapshot.questions.slice(0, Math.max(0, snapshot.coreTotal))
     .filter(question => !answered(question))
-    .map(question => ({ id: question.id, label: question.label, now: question.id === snapshot.nextQuestion?.id }));
+    .map(question => ({ id: question.id, label: shownFieldLabel(question.label), now: question.id === snapshot.nextQuestion?.id }));
 }
 
 type Stat = { id: string; label: string; value: string; computed?: boolean };
@@ -139,7 +136,7 @@ export default function StudioIntakeSummary({ snapshot, onClose }: { snapshot: I
   const numberRows = rows.filter(row => numeric(row) && !stats.some(stat => stat.id === row.id));
   const remaining = snapshot ? remainingCoreQuestions(snapshot) : [];
   const title = snapshot?.title && normalize(snapshot.title) !== normalize(business?.value ?? "") ? snapshot.title : "";
-  const freshTag = (id: string) => (fresh.includes(id) ? <StatusBadge tone="info">방금 정함</StatusBadge> : null);
+  const freshTag = (id: string) => (fresh.includes(id) ? <StatusBadge tone="info">방금 입력</StatusBadge> : null);
   const summaryRow = (row: SummaryRow) => <div key={row.id} data-row={row.id} data-fresh={fresh.includes(row.id) || undefined}>
     <dt>{row.label}{row.proposal && <StatusBadge tone="neutral">AI 초안</StatusBadge>}</dt><dd>{row.value}</dd>{freshTag(row.id) ?? <span />}
   </div>;

@@ -100,7 +100,7 @@ export async function personProfile(page, base, width, who, violations, check, s
   await tap(page, "[data-person-more]"); await sleep(200);
   const menu = await page.evaluate(() => { const m = document.querySelector("[data-person-menu]"); if (!m) return null; const s = getComputedStyle(m), b = m.getBoundingClientRect(), item = m.querySelector("[data-person-remove]"), first = m.querySelector("button"); return { first: getComputedStyle(first).color.replace(/\s+/g, ""), w: Math.round(b.width), radius: s.borderTopLeftRadius, items: [...m.querySelectorAll("button")].map((el) => el.innerText.trim()), color: getComputedStyle(item).color.replace(/\s+/g, ""), h: Math.round(item.getBoundingClientRect().height), right: Math.round(document.documentElement.clientWidth - b.right) }; });
   if (shot) await shot("12-4-c-메뉴");
-  want(menu && menu.w === 170 && menu.radius === CORNER && menu.h === LOOK.tap && menu.right === 28 && menu.color === W.danger && menu.first === W.menu && JSON.stringify(menu.items) === JSON.stringify(["이름 바꾸기", "차단", "연락처 삭제"]), `⋯ 메뉴 ${JSON.stringify(menu)} ≠ 너비 170 · r20 · 줄 ${LOOK.tap}(누르는 자리 — 잰 값보다 크게) · 오른쪽 28 · 이름 바꾸기 · 차단 · 위험 색(${W.danger}) 연락처 삭제(차례는 실측 12-4-c)`);
+  want(menu && menu.w === 170 && menu.radius === CORNER && menu.h === LOOK.tap && menu.right === 28 && menu.color === W.danger && menu.first === W.menu && JSON.stringify(menu.items) === JSON.stringify(["이름 변경", "차단", "연락처 삭제"]), `⋯ 메뉴 ${JSON.stringify(menu)} ≠ 너비 170 · r20 · 줄 ${LOOK.tap}(누르는 자리 — 잰 값보다 크게) · 오른쪽 28 · 이름 변경 · 차단 · 위험 색(${W.danger}) 연락처 삭제(차례는 실측 12-4-c)`);
   await page.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))); await sleep(150);
   want(!(await page.$("[data-person-menu]")), "Esc 로 메뉴가 닫히지 않아요");
   // 공개 범위 단계
@@ -117,7 +117,7 @@ export async function personProfile(page, base, width, who, violations, check, s
   await check(page, `공개 범위 단계(${who})`, width);
   await tap(page, "[data-person-level-row='3']"); await sleep(200);
   want((await levelLook(page))?.rows[2]?.checked, "셋째 단계를 눌러도 골라지지 않았어요");
-  // '자세히' 시트 — 4단계로 넘겨 보고 [이 단계로 고르기]
+  // '자세히' 시트 — 4단계로 넘겨 보고 [이 단계로 선택]
   await tap(page, "[data-person-level-more='3']");
   await page.waitForSelector("[data-person-level-sheet]", { timeout: 8000 }).catch(() => {});
   await tap(page, "[data-person-level-next]"); await sleep(250);
@@ -125,16 +125,16 @@ export async function personProfile(page, base, width, who, violations, check, s
   if (shot) await shot("12-4-e-자세히");
   want(s && s.title.size === "19px" && s.title.weight >= 700 && s.next && !s.prev, `시트 제목 · 넘기기 ${JSON.stringify(s && { title: s.title, prev: s.prev, next: s.next })} ≠ 19 굵게 · 마지막 단계에서 › 못 누름`);
   want(s && s.examples.bg === W.white && s.examples.border === `1px ${W.hair}` && s.examples.left === 20 && s.examples.right === 20 && s.them === W.bubble && s.mine === W.tint, `예시 상자 · 말풍선 ${JSON.stringify(s && { examples: s.examples, them: s.them, mine: s.mine })} ≠ 흰 바탕 · 가는 선 테두리 좌우 20 · 상대 ${W.bubble} · 내 AI 파란 기운 ${W.tint}`);
-  want(s && s.pick.h === 63 && s.pick.bg === W.fill && s.pick.color === W.onFill && s.pick.radius === CORNER && s.pick.shadow === LOOK.button.shadow && s.pick.left === 20 && s.pick.right === 20, `[이 단계로 고르기] ${JSON.stringify(s?.pick)} ≠ 납작한 파란 단추(${W.fill} · 모서리 ${LOOK.button.radius} · 그림자 없음) 63 · 좌우 20`);
+  want(s && s.pick.h === 63 && s.pick.bg === W.fill && s.pick.color === W.onFill && s.pick.radius === CORNER && s.pick.shadow === LOOK.button.shadow && s.pick.left === 20 && s.pick.right === 20, `[이 단계로 선택] ${JSON.stringify(s?.pick)} ≠ 납작한 파란 단추(${W.fill} · 모서리 ${LOOK.button.radius} · 그림자 없음) 63 · 좌우 20`);
   await check(page, `공개 범위 자세히(${who})`, width);
   await tap(page, "[data-person-level-pick]"); await sleep(250);
-  want(!(await page.$("[data-person-level-sheet]")) && (await levelLook(page))?.rows[3]?.checked, "[이 단계로 고르기]를 눌러도 닫히지 않았거나 넷째 단계가 골라지지 않았어요");
+  want(!(await page.$("[data-person-level-sheet]")) && (await levelLook(page))?.rows[3]?.checked, "[이 단계로 선택]를 눌러도 닫히지 않았거나 넷째 단계가 골라지지 않았어요");
   // 프로필로 돌아가 값 확인 → 지우기
   await tap(page, "[data-person-level-back]");
   await page.waitForSelector("[data-person-ask]", { timeout: 15000 }).catch(() => {});
   await sleep(250);
   want((await profileLook(page))?.dots?.on === "4", "고른 단계(4)가 프로필 값에 보이지 않아요");
-  // 줄 ①③④ · 이름 바꾸기 · 차단 — 고치는 시트(구현(대입) 공개 범위 '자세히' 시트 틀)에서 저장하면 줄 값이 바뀐다
+  // 줄 ①③④ · 이름 변경 · 차단 — 고치는 시트(구현(대입) 공개 범위 '자세히' 시트 틀)에서 저장하면 줄 값이 바뀐다
   const type = (text) => page.evaluate((value) => { const el = document.querySelector("[data-person-edit-input]"); if (!el) return false; const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value); el.dispatchEvent(new Event("input", { bubbles: true })); return true; }, text);
   const rowValue = (id) => page.evaluate((key) => document.querySelector(`[data-person-row=${key}]`)?.querySelectorAll(":scope > span")[1]?.innerText.trim() ?? null, id);
   want((await rowValue("relation")) === "없음" && (await rowValue("note")) === "없음", "적지 않은 관계 · 당부 값이 '없음'이 아니에요");
@@ -159,19 +159,19 @@ export async function personProfile(page, base, width, who, violations, check, s
   want((await rowValue("note")) === "오후에만 연락해 줘", "당부를 저장해도 줄 값이 바뀌지 않아요");
   const renamed = `${who} 님`;
   await tap(page, "[data-person-more]"); await sleep(200); await tap(page, "[data-person-rename]"); await sleep(250);
-  want(await type(renamed), "이름 바꾸기 시트에 글 칸이 없어요");
+  want(await type(renamed), "이름 변경 시트에 글 칸이 없어요");
   const rename = await page.evaluate(() => { const i = document.querySelector("[data-person-edit=name] [data-person-edit-input]"), s = document.querySelector("[data-person-edit=name] [data-person-edit-save]"), c = document.querySelector("[data-person-edit=name] [data-person-edit-cancel]"); if (!i || !s || !c) return null; const cs = (el) => getComputedStyle(el), r = (el) => el.getBoundingClientRect(); return { h: Math.round(r(i).height), bg: cs(i).backgroundColor.replace(/\s+/g, ""), radius: cs(i).borderTopLeftRadius, save: [Math.round(r(s).width) >= 70, Math.round(r(s).height), cs(s).backgroundColor.replace(/\s+/g, ""), cs(s).borderTopLeftRadius], cancel: cs(c).color.replace(/\s+/g, ""), right: r(s).left > r(c).left }; });
-  want(rename && rename.h === 48 && rename.bg === W.field && rename.radius === CORNER && rename.save[0] && rename.save[1] === 48 && rename.save[2] === W.fill && rename.save[3] === CORNER && rename.cancel === W.sub && rename.right, `이름 바꾸기 시트 ${JSON.stringify(rename)} ≠ 칸 ${W.field} 48 r16 · 취소 ${W.sub} · 저장 납작한 파란 단추(${W.fill} · 모서리 ${LOOK.button.radius}) 70×48 오른쪽(크기 · 자리는 실측 12-16-d)`);
+  want(rename && rename.h === 48 && rename.bg === W.field && rename.radius === CORNER && rename.save[0] && rename.save[1] === 48 && rename.save[2] === W.fill && rename.save[3] === CORNER && rename.cancel === W.sub && rename.right, `이름 변경 시트 ${JSON.stringify(rename)} ≠ 칸 ${W.field} 48 r16 · 취소 ${W.sub} · 저장 납작한 파란 단추(${W.fill} · 모서리 ${LOOK.button.radius}) 70×48 오른쪽(크기 · 자리는 실측 12-16-d)`);
   if (shot) await shot("12-16-d-이름바꾸기");
   await tap(page, "[data-person-edit-save]"); await sleep(250);
-  want((await page.evaluate(() => document.querySelector("[data-person-profile] h1")?.innerText.trim())) === renamed, "이름 바꾸기가 프로필 이름에 보이지 않아요");
+  want((await page.evaluate(() => document.querySelector("[data-person-profile] h1")?.innerText.trim())) === renamed, "이름 변경가 프로필 이름에 보이지 않아요");
   await tap(page, "[data-person-more]"); await sleep(200); await tap(page, "[data-person-block]"); await sleep(250);
   want(await page.evaluate(() => Boolean(document.querySelector("[data-person-edit=block]")) && Boolean(document.querySelector("[data-person-ask]"))), "차단은 확인 시트를 먼저 띄워야 해요(앱 코드 confirm_destructive)");
   await tap(page, "[data-person-edit-save]"); await sleep(250);
   want(await page.evaluate(() => Boolean(document.querySelector("[data-person-blocked]")) && !document.querySelector("[data-person-ask]")), "차단해도 [AI에게 부탁하기]가 남아 있어요");
   if (shot) await shot("12-4-h-차단");
   await tap(page, "[data-person-more]"); await sleep(200);
-  want((await page.evaluate(() => document.querySelector("[data-person-block]")?.innerText.trim())) === "차단 풀기", "차단한 뒤 메뉴가 '차단 풀기'가 아니에요");
+  want((await page.evaluate(() => document.querySelector("[data-person-block]")?.innerText.trim())) === "차단 해제", "차단한 뒤 메뉴가 '차단 해제'가 아니에요");
   await tap(page, "[data-person-block]"); await sleep(250);
   want(await page.evaluate(() => Boolean(document.querySelector("[data-person-ask]"))), "차단을 풀어도 [AI에게 부탁하기]가 돌아오지 않아요");
   await check(page, `사람 프로필 고친 뒤(${who})`, width);

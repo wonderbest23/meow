@@ -69,7 +69,7 @@ export type WorkIntake = {
 export type Fact = { label: string; value: string };
 
 export type WorkStatus = "waiting" | "working" | "ready" | "customer" | "failed";
-export const WORK_STATUS_LABEL: Record<WorkStatus, string> = { waiting: "대기", working: "준비 중", ready: "준비됨", customer: "올려 주세요", failed: "못 구함" };
+export const WORK_STATUS_LABEL: Record<WorkStatus, string> = { waiting: "대기", working: "준비 중", ready: "준비됨", customer: "올려 주세요", failed: "준비 실패" };
 
 export type WorkFile = { id: string; name: string; mime: string; bytes: Uint8Array; from: "made" | "customer" };
 export type WorkFileRef = { id: string; name: string; from: "made" | "customer" };

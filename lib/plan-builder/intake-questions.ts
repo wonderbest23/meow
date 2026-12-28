@@ -355,8 +355,8 @@ function hasAnswer(value: string | string[] | number | null | undefined): boolea
 
 export function intakeCandidates(answers: Record<string, string | string[] | number | null>, limit = 3): Array<{ id: string; title: string; description: string; sector: ProposalSector; reasons: string[]; cautions: string[] }> {
   const constraints = [
-    hasAnswer(answers.hoursPerWeek) ? "적어 주신 주당 시간과 실제 준비·영업에 드는 시간을 따로 견줘 봐야 해요." : "주당 쓸 수 있는 시간은 아직 안 적으셨어요. 0시간으로 보지 않아요.",
-    hasAnswer(answers.budget) ? "적어 주신 예산과 실제로 처음 드는 돈·운영비를 따로 견줘 봐야 해요." : "준비 예산은 아직 안 적으셨어요. 0원으로 보지 않아요.",
+    hasAnswer(answers.hoursPerWeek) ? "적어 주신 주당 시간과 실제 준비·영업에 드는 시간을 따로 비교해 봐야 해요." : "주당 쓸 수 있는 시간은 아직 안 적으셨어요. 0시간으로 보지 않아요.",
+    hasAnswer(answers.budget) ? "적어 주신 예산과 실제로 처음 드는 돈·운영비를 따로 비교해 봐야 해요." : "준비 예산은 아직 안 적으셨어요. 0원으로 보지 않아요.",
     "함께 살펴볼 예시예요. 실제로 찾는 사람이 있는지, 돈이 되는지는 아직 알 수 없어요.",
   ];
   const custom = typeof answers.business === "string" && answers.business.trim() ? answers.business : undefined;

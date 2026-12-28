@@ -140,7 +140,7 @@ export function withoutPhotoRecords(data: LandingPageData): LandingPageData {
 }
 
 /**
- * 디자인 바꾸기의 사진 — 디자인을 바꾸는 길 셋(패널 switchHomepageDesign · 편집기 안 switchDesignData · 시안 고르기 draftForOption)이 모두 지나는 한 곳.
+ * 디자인 바꾸기의 사진 — 디자인을 바꾸는 길 둘(편집기 안 switchDesignData · 시안 고르기 draftForOption → switchHomepageDesign)이 모두 지나는 한 곳.
  * from: 바꾸기 전 페이지(옛 디자인의 사진 · 숨김 · 기록) · to: 새 디자인에 글을 옮겨 담은 페이지(사진 기록 없이 — withoutPhotoRecords).
  *   사진        같은 역할 자리로 옮긴다(carryPhotos). 옛 디자인에서 보이던 사진은 새 자리에서도 보인다(새 템플릿이 그 자리를 숨겨 두었어도 연다)
  *   사장님 사진  옮겨 간 자리 이름으로 다시 적는다. 옮길 자리가 없으면 기록도 없다(사진이 없으니)

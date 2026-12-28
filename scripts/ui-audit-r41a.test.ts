@@ -23,7 +23,7 @@ for (const path of ["components/account-auth-form.tsx", "app/account/page.tsx"])
 const checkout = read("app/plan/pay/PlanCheckout.tsx");
 assert.match(checkout, /fetchWithTimeout\(`\/api\/plan\/access/, "결제 여부 확인에 시간 제한이 없다");
 assert.match(checkout, /if \(!r\.ok\) throw new Error\("access"\)/, "결제 여부 오류 응답을 정상 값으로 읽는다(로그인이 필요해요가 뜬다)");
-assert.match(checkout, /\{!inApp && infoFailed && <div className=\{styles\.price\} role="alert">[\s\S]{0,400}다시 확인하기<\/AppButton>/, "결제 정보 확인 실패가 드러나지 않는다");
+assert.match(checkout, /\{!inApp && infoFailed && <div className=\{styles\.failed\} role="alert">[\s\S]{0,400}다시 확인하기<\/AppButton>/, "결제 정보 확인 실패가 드러나지 않는다");
 
 for (const path of ["app/plan/pay/page.tsx", "app/plan/pay/result/page.tsx"]) {
   assert.doesNotMatch(read(path), /fallback=\{null\}/, `${path}: 불러오는 동안 빈 칸이 보인다`);

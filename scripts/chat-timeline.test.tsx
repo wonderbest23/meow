@@ -123,7 +123,7 @@ for (let seed = 1; seed <= 400; seed++) {
   // '이렇게 바꿀게요' 카드가 떠 있으면 다음 할 일은 바꾸기 · 그대로 두기 — 방향 정리 끝 · 계획서 뒤 모두(2026-12-01 사장님)
   assert.equal(pick({ directionShown: true, confirming: true } as Partial<typeof base>), "confirm-change");
   assert.equal(pick({ directionShown: true, documents: true, editable: true, confirming: true } as Partial<typeof base>), "confirm-change");
-  assert.match(composerPlaceholder("confirm-change", true), /바꾸기.*그대로 두기/);
+  assert.match(composerPlaceholder("confirm-change", true), /변경.*그대로 두기/);
   // 바꿀 값 없이 '방향 다시 정리'만 묻는 카드는 단추가 다시 정리하기 · 그대로 두기 — 안내 글도 같은 이름으로
   assert.equal(pick({ directionShown: true, confirming: true, rethinkOnly: true } as Partial<typeof base>), "confirm-rethink");
   assert.match(composerPlaceholder("confirm-rethink", true), /다시 정리하기.*그대로 두기/);

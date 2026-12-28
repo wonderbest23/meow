@@ -104,7 +104,7 @@ const STEPS = [
   ["09", "탭 3 사람", async () => { await tap(named("사람"), "아래 탭 '사람'"); await wait((nodes) => nodes.find((node) => node.text === "사람"), "사람 제목"); }],
   ["10", "탭 4 모음함", async () => { await tap(named("모음함"), "아래 탭 '모음함'"); await wait((nodes) => nodes.find((node) => node.text === "모음함"), "모음함 제목"); }],
   ["11", "탭 5 내 설정", async () => { await tap(named("내 설정"), "아래 탭 '내 설정'"); await wait(containing("오늘 사용량"), "오늘 사용량 카드"); }],
-  ["12", "내 설정 - 얼마나 맡기실래요", async () => { await tap(containing("얼마나 맡기실래요"), "설정 줄 '얼마나 맡기실래요'"); await wait(named("내 설정으로 돌아가기"), "← 내 설정으로 돌아가기"); }],
+  ["12", "내 설정 - 자동 처리 범위", async () => { await tap(containing("자동 처리 범위"), "설정 줄 '자동 처리 범위'"); await wait(named("내 설정으로 돌아가기"), "← 내 설정으로 돌아가기"); }],
   ["13", "설정에서 돌아오기", async () => { await tap(named("내 설정으로 돌아가기"), "← 내 설정으로 돌아가기"); await wait(containing("오늘 사용량"), "내 설정 화면"); }],
   ["14", "넘겨받기 시험 - 서버 브라우저 카드", async () => {
     await tap(named("대화"), "아래 탭 '대화'");

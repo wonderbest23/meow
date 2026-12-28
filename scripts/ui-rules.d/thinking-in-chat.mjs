@@ -102,7 +102,7 @@ export default async function thinkingInChat({ page, BASE, width, violations, sl
   // ⑤ 다섯 상태(대화 카드 확인 화면)
   await page.goto(`${BASE}/api/dev/synthetic-login?uid=syn-1&next=${encodeURIComponent("/dev/talk-cards?thinking=1")}`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
   await until("덩어리 장면", () => page.$("[data-thinking-fixture] [data-talk-thinking]"), 20000).catch(() => null);
-  const heads = { done: DONE_HEAD, stopped: /^멈춤 · (?:\d+분 )?\d+초$/, failed: /^끝내지 못함 · (?:\d+분 )?\d+초$/, waiting: /^생각하는 중$/, live: /^생각하는 중$/ };
+  const heads = { done: DONE_HEAD, stopped: /^멈춤 · (?:\d+분 )?\d+초$/, failed: /^실패 · (?:\d+분 )?\d+초$/, waiting: /^생각하는 중$/, live: /^생각하는 중$/ };
   for (const scene of SAMPLES.scenes) {
     const got = await page.evaluate((fixture) => {
       const turn = document.querySelector(`[data-thinking-fixture="${fixture}"]`), block = turn?.querySelector("[data-talk-thinking]");

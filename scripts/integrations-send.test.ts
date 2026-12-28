@@ -104,7 +104,7 @@ await rule("1) 도구는 카드만 — 업체 보내기 0 · 말한 휴대폰만
   assert.equal(sends(w).length, 0, "도구는 보내지 않는다");
   const card = w.cards[0];
   assert.equal(card.mode, "text"); assert.equal(card.verb, "보내기"); assert.equal(card.site, "솔라피", "업체 이름(주소 줄 자리)");
-  assert.deepEqual(card.rows.map((row) => row.name), ["보내는 번호", "받는 사람", "글", "종류", "요금"]);
+  assert.deepEqual(card.rows.map((row) => row.name), ["발신번호", "받는 사람", "글", "종류", "요금"]);
   assert.equal(card.rows[0].value, "010-9999-0000", "보내는 번호 = 업체에 등록된 발신번호");
   assert.equal(card.rows.find((row) => row.name === "글")?.value, MESSAGE, "글 전문");
   const notSaid = await SEND_TEXT_TOOL.run!(w.context(["문자 보내 줘"]), { to: ["010-1111-2222"], text: MESSAGE }, "call-2") as Record<string, unknown>;
@@ -143,7 +143,7 @@ await rule("3) 종류는 바이트로 · 어림 요금 = 단가 × 사람 수", 
   const solapi = findIntegration("solapi")!;
   const sms = textEstimate(solapi, "SMS", 3)!, lms = textEstimate(solapi, "LMS", 2)!;
   assert.equal(sms.total, solapi.prices!.sms * 3); assert.equal(lms.total, solapi.prices!.lms * 2);
-  assert.match(sms.line, /^어림 /); assert.match(sms.line, /부가세 별도/);
+  assert.match(sms.line, /^예상 /); assert.match(sms.line, /부가세 별도/);
 });
 
 await rule("4) 알림톡 — 업체에서 읽은 검수 템플릿만 · 변수는 코드가 채운다", async () => {
@@ -259,7 +259,7 @@ await rule("10) 서명 — 서버가 보관함에서 · 말한 서명자만 · �
   assert.equal(ok.status, "waiting_for_approval");
   const card = w.cards.at(-1)!;
   assert.equal(card.mode, "sign"); assert.equal(card.verb, "서명 요청 보내기"); assert.equal(card.site, "모두싸인");
-  assert.deepEqual(card.rows.map((row) => [row.name, row.value]), [["문서", "근로계약서"], ["서명할 사람", "김민수"], ["받을 곳", "카카오톡 010-2345-6789"], ["기한", "14일"]], "기한은 14일까지");
+  assert.deepEqual(card.rows.map((row) => [row.name, row.value]), [["문서", "근로계약서"], ["서명할 사람", "김민수"], ["수신처", "카카오톡 010-2345-6789"], ["기한", "14일"]], "기한은 14일까지");
   assert.equal(sends(w).length, 0, "도구는 보내지 않는다");
   const route = read("app/api/talk/outbound/route.ts");
   assert.doesNotMatch(route, /base64|bytes|file/i, "화면이 보낸 파일을 받지 않는다(표만)");
@@ -333,7 +333,7 @@ await rule("13) 알리고 — 문자는 알리고 먼저 · 알림톡은 솔라�
   assert.equal(out.status, "waiting_for_approval");
   const card = w.cards[0];
   assert.equal(card.site, "알리고", "연결이 둘이면 문자는 알리고 먼저");
-  assert.deepEqual(card.rows.map((row) => row.name), ["보내는 번호", "받는 사람", "글", "종류"], "알리고 요금은 확인 못 해 요금 줄 없음");
+  assert.deepEqual(card.rows.map((row) => row.name), ["발신번호", "받는 사람", "글", "종류"], "알리고 요금은 확인 못 해 요금 줄 없음");
   assert.equal(card.rows[0].value, "02-1234-5678", "보내는 번호 = 손님이 적은 번호");
   assert.equal(relaySends().length, 0, "도구는 보내지 않는다");
   const sent = await sendText(OWNER, card.ticket, w.text);

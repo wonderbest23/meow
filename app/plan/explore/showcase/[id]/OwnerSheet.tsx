@@ -28,10 +28,10 @@ export function OwnerSheet({ business, stageLine, onClose }: { business: Showcas
       </div>
       <p className={explore.sheetLine}>가명이에요 · 예시로 만든 사람이에요</p>
       <dl className={`${styles.rows} ${styles.sheetRows}`}>
-        <div><dt>이력</dt><dd>{business.ownerProfile.career}</dd></div>
-        <div><dt>지금까지 한 사업</dt><dd>{business.ownerProfile.ventures}개</dd></div>
-        <div><dt>지금 하는 사업</dt><dd>{business.name} · {showcaseCategoryLabel(business.category)}</dd></div>
-        <div><dt>지금 단계</dt><dd>{stageLine}</dd></div>
+        <div><dt>경력</dt><dd>{business.ownerProfile.career}</dd></div>
+        <div><dt>창업 횟수</dt><dd>{business.ownerProfile.ventures}회</dd></div>
+        <div><dt>현재 사업</dt><dd>{business.name} · {showcaseCategoryLabel(business.category)}</dd></div>
+        <div><dt>현재 단계</dt><dd>{stageLine}</dd></div>
         <div><dt>지역</dt><dd>{business.region}</dd></div>
       </dl>
       <div className={explore.sheetFoot}>

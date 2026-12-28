@@ -15,7 +15,7 @@ const MEASURED = JSON.parse((await import("node:fs")).readFileSync(new URL("../l
  * 화면 글에는 줄바꿈 묶음 글자('알아낸⍽것')가 들어 있다 — 보이는 글(seenText)로 견준다(규칙 시험 scripts/rule-screen-text-seen.test.ts)
  */
 export function callResultSaysFound(text) {
-  return /알아낸 것/.test(seenText(text));
+  return /확인 내용/.test(seenText(text));
 }
 
 export async function voicePhoneRule({ page, BASE, width, check, violations, sleep }) {
@@ -76,7 +76,7 @@ export async function voicePhoneRule({ page, BASE, width, check, violations, sle
     if (card.site !== "02-1234-5678") violations.push(`${at} · 승인 카드 주소 줄에 번호가 없어요(${card.site})`);
     // '상태' 줄은 2026-12-11 사장님 결정('상태는 제목 옆 작은 표')으로 제목 옆 표 '걸기 전'이 됐다
     if (card.pairs.includes("상태")) violations.push(`${at} · 승인 카드에 '상태' 칸이 있어요(상태는 제목 옆 작은 표)`);
-    for (const name of ["상대", "물을 것", "첫마디"]) if (!card.pairs.includes(name)) violations.push(`${at} · 승인 카드에 '${name}' 줄이 없어요(${card.pairs.join(", ")})`);
+    for (const name of ["상대", "문의 내용", "첫 인사말"]) if (!card.pairs.includes(name)) violations.push(`${at} · 승인 카드에 '${name}' 줄이 없어요(${card.pairs.join(", ")})`);
     if (card.yes !== "걸기" || card.no !== "취소") violations.push(`${at} · 승인 카드 단추가 [취소] [걸기]가 아니에요(${card.no} · ${card.yes})`);
     if (card.status !== "걸기 전") violations.push(`${at} · 승인 카드 제목 옆 표가 '걸기 전'이 아니에요(${card.status})`);
     if (!card.question) violations.push(`${at} · 승인 카드 다음 말풍선(질문)이 없어요`);
@@ -97,7 +97,7 @@ export async function voicePhoneRule({ page, BASE, width, check, violations, sle
     else {
       await page.waitForFunction(`![...document.querySelectorAll("[data-talk-thinking][data-state=live] [data-thinking-line]")].some(el => /전화하는 중/.test(el.innerText))`, { timeout: 10000 }).catch(() => {});
       const result = await page.evaluate(`({ text: [...document.querySelectorAll("[data-talk-message=assistant]")].map(el => el.innerText).find(t => /한빛인쇄에 건 전화를 마쳤어요/.test(t)) ?? "", status: [...document.querySelectorAll("[data-talk-thinking][data-state=live] [data-thinking-line]")].map(el => el.innerText).join(" ") + (document.querySelector("[data-talk-head] [data-talk-activity]")?.innerText ?? "") })`);
-      if (!callResultSaysFound(result.text)) violations.push(`${at} · 결과 말풍선에 '알아낸 것'이 없어요`);
+      if (!callResultSaysFound(result.text)) violations.push(`${at} · 결과 말풍선에 '확인 내용'이 없어요`);
       if (/전화하는 중|명령 실행 중/.test(result.status)) violations.push(`${at} · 통화가 끝났는데 진행 줄(전화하는 중)이 남아 있어요`);
       await check(page, "전화 대행(통화 끝 — 결과 말풍선)", width);
       await page.setViewport({ width: 412, height: 915, isMobile: true, hasTouch: true }); await sleep(800);

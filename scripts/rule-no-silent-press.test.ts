@@ -53,9 +53,9 @@ async function main() {
     assert.ok(line && /동의 칸/.test(line) && line.length <= 30, `안내 글은 무엇을 누를지 말한다(${line})`);
   });
 
-  await rule("동그라미(왼쪽 원)를 눌러도 체크된다 — 원은 체크 칸과 같은 <label> 안", () => {
+  await rule("동그라미를 눌러도 체크된다 — 원은 체크 칸과 같은 <label> 안", () => {
     const list = read("components/consent-list.tsx");
-    const rows = list.match(/<label className=\{[^>]*styles\.row[^>]*\}>\s*<input type="checkbox"[^\n]*\/>\s*<span className=\{styles\.check\}/g) ?? [];
+    const rows = list.match(/<label className=\{[^>]*styles\.row[^>]*>\s*<input type="checkbox"[^\n]*\/>\s*<span className=\{styles\.check\}/g) ?? [];
     assert.equal(rows.length, 2, "전체동의 줄 · 항목 줄 모두 원이 label 안에서 체크 칸 바로 뒤");
     const css = read("components/consent-list.module.css");
     assert.doesNotMatch(css, /\.check \{[^}]*pointer-events:\s*none/, "원이 누름을 막지 않는다");

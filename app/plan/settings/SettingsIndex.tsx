@@ -36,7 +36,7 @@ const TITLE = "계정 설정";
 
 const ITEMS: Array<{ href: string; label: string; description: string; icon: LucideIcon; words: string }> = [
   { href: "/plan/me", label: "내 계정", description: "이메일 · 이용 상태 · 내 사업 · 결제 내역", icon: UserRound, words: "이메일 이용 상태 사업 결제 환불 영수증" },
-  { href: "/plan/settings/preferences", label: "환경설정", description: "상담 단추 알림 숫자 · 문의 알림 번호", icon: SlidersHorizontal, words: "알림 문의 문자 번호 상담" },
+  { href: "/plan/settings/preferences", label: "환경설정", description: "상담 버튼 알림 숫자 · 문의 알림 번호", icon: SlidersHorizontal, words: "알림 문의 문자 번호 상담" },
   { href: "/plan/settings/security", label: "보안", description: "로그아웃 · 회원 탈퇴", icon: ShieldCheck, words: "로그아웃 탈퇴 계정 삭제" },
   { href: "/plan/settings/devices", label: "기기 및 앱", description: "지금 쓰는 기기 · 화면 설정", icon: MonitorSmartphone, words: "앱 아이폰 안드로이드 브라우저 화면 글자 크기" },
 ];

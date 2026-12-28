@@ -1,6 +1,6 @@
 /*
  * 사람 탭 · 직원 연결 아이디어(lib/people/ideas.ts · 스위치 PEOPLE_IDEAS_ENABLED) — 375 · 412px. 소스 쪽 규칙: scripts/people-ideas.test.ts
- *   · 모든 카드의 [해 보기] 는 눌리고 그 카드 이름의 첫 화면(시트)이 열린다 — 조각이 하나 이상 · 큰 단추는 대화로 가는 링크(/plan/talk?idea=…)
+ *   · 모든 카드의 [맡기기] 는 눌리고 그 카드 이름의 첫 화면(시트)이 열린다 — 조각이 하나 이상 · 큰 단추는 대화로 가는 링크(/plan/talk?idea=…)
  *     · 고르는 조각(칩 · 켜고 끄기 · 판)을 누르면 큰 단추 주소가 바뀐다 · 맨 아래 단추 줄이 마지막 조각을 가리지 않는다 · [닫기] · 막을 누르면 닫힌다
  *   · (2026-12-08) 첫 카드의 큰 단추를 실제로 눌러 대화로 넘어가 내 말풍선(+ 출처 줄)이 생기고, 주소에서 idea 가 지워지는지 · 뒤로 오면 사람 탭(시트 닫힘)인지
  *   · 목록 · 열린 첫 화면마다 공통 check(가로 넘침 · 대비) · 카드와 시트 안 무엇도 화면 폭을 넘지 않는다
@@ -48,10 +48,10 @@ export default async function peopleIdeas({ page, BASE, mobile, check, sleep, vi
 
     for (const id of ids) {
       const name = await page.evaluate(`(() => { const card = document.querySelector('[data-people-idea="${id}"]'); const button = card?.querySelector("[data-people-idea-open]"); if (!button || button.disabled) return null; button.scrollIntoView({ block: "center" }); button.click(); return card.querySelector("[data-people-idea-name]")?.textContent ?? ""; })()`);
-      if (name === null) { say(`'${id}' 카드에 [해 보기] 가 없거나 눌리지 않아요`); continue; }
+      if (name === null) { say(`'${id}' 카드에 [맡기기] 가 없거나 눌리지 않아요`); continue; }
       await sleep(650);
       const seen = await page.evaluate(`(() => { const sheet = document.querySelector("[data-people-idea-sheet]"); if (!sheet) return null; const first = sheet.querySelector("[data-people-idea-first]"); return { label: sheet.getAttribute("aria-label"), title: sheet.querySelector("h2")?.textContent ?? "", first: first?.getAttribute("data-people-idea-first") ?? "", blocks: sheet.querySelectorAll("[data-idea-block]").length, action: Boolean(sheet.querySelector("[data-people-idea-action]")) }; })()`);
-      if (!seen) { say(`'${name}' [해 보기] 를 눌러도 첫 화면이 열리지 않아요`); continue; }
+      if (!seen) { say(`'${name}' [맡기기] 를 눌러도 첫 화면이 열리지 않아요`); continue; }
       if (seen.title !== name || seen.first !== id) say(`'${name}' 을 눌렀는데 다른 첫 화면이 열렸어요(${seen.title})`);
       if (!seen.blocks || !seen.action) say(`'${name}' 첫 화면이 비었어요(조각 ${seen.blocks} · 단추 ${seen.action})`);
       await check(page, `직원 연결 아이디어(${name} ${width})`, width);

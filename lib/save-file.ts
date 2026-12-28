@@ -44,7 +44,7 @@ export async function saveFile(blob: Blob, filename: string): Promise<SaveResult
   } catch (error) {
     // 파일을 만드는 사이 '누른 직후' 시간이 지났다 — 한 번 더 눌러 공유 창을 연다
     if (!(error instanceof DOMException && error.name === "NotAllowedError")) return "unsupported";
-    await showNotice("파일이 준비됐어요. 아래 단추를 누르면 '파일에 저장'이나 보내기를 고를 수 있어요.", { title: "파일 받기", confirmLabel: "저장하거나 보내기" });
+    await showNotice("파일이 준비됐어요. 아래 버튼을 누르면 '파일에 저장'이나 보내기를 고를 수 있어요.", { title: "파일 받기", confirmLabel: "저장하거나 보내기" });
     try { return await share(file); } catch { return "unsupported"; }
   }
 }

@@ -175,7 +175,7 @@ rule("P7 배선 · 글 그대로 — 누르는 곳 · data-* · 줄 차례", () 
   assert.match(edit, /style=\{restVars\("person"\)\}/, "크기 값은 그대로 표에서");
   assert.match(level, /data-person-level=\{person\.id\} data-screen-bg="white">/);
   assert.match(level, /role="radio" aria-checked=\{chosen === level\.level\} tabIndex=\{chosen === level\.level \? 0 : -1\}/);
-  assert.match(level, /<button type="button" className=\{styles\.pick\} onClick=\{\(\) => \{ choose\(shown\); setShown\(null\); \}\} data-person-level-pick="">이 단계로 고르기<\/button>/);
+  assert.match(level, /<button type="button" className=\{styles\.pick\} onClick=\{\(\) => \{ choose\(shown\); setShown\(null\); \}\} data-person-level-pick="">이 단계로 선택<\/button>/);
   assert.match(level, /<PersonDots on=\{level\.dots\} size=\{10\} \/>/); assert.match(level, /<PersonDots on=\{detail\.dots\} size=\{12\} \/>/);
 });
 

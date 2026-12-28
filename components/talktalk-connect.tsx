@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, Eye, EyeOff, MessageCircle } from "lucide-react";
+import { Check, Copy, Eye, EyeOff } from "lucide-react";
 import { PARTNER_MENU, TALK_CONNECT, fillTalk } from "../lib/cs-talktalk/copy";
 import { talkCodeOf, talkLineOf, talkRequest } from "../lib/cs-talktalk/failure";
 import type { TalkConnectionState } from "../lib/cs-talktalk/server";
@@ -58,12 +58,12 @@ export function TalkTalkConnect({ projectId, fixture }: { projectId: string | nu
   }
 
   if (!state) return null;
-  const head = <p className={styles.title}><MessageCircle size={16} aria-hidden /><strong>{TALK_CONNECT.title}</strong>{state.connected && state.live ? <span className={styles.live} data-talk-live="">{TALK_CONNECT.liveTag}</span> : null}</p>;
+  const head = <p className={styles.title}><strong>{TALK_CONNECT.title}</strong>{state.connected && state.live ? <span className={styles.live} data-talk-live="">{TALK_CONNECT.liveTag}</span> : null}</p>;
 
-  if (!state.connected) return <section className={styles.box} data-talk-connect="off">
+  if (!state.connected) return <section className={`${styles.box} ${styles.row}`} data-talk-connect="off">
     {head}
     <p className={styles.line}>{TALK_CONNECT.line}</p>
-    <button type="button" className={styles.primary} disabled={busy} onClick={() => void run("POST")} data-talk-start="">{TALK_CONNECT.start}</button>
+    <button type="button" className={styles.secondary} disabled={busy} onClick={() => void run("POST")} data-talk-start="">{TALK_CONNECT.start}</button>
     {note ? <p className={styles.note} role="status">{note}</p> : null}
   </section>;
 

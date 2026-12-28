@@ -56,10 +56,12 @@ assert.match(ruleOf(".platform-legal-document > section p, .platform-legal-docum
 
 /* S4 — 작업실 홈페이지 편집 칸(유료·편집 가능 상태)·도메인 연결·주소 찾기·첫 화면 빈 바닥글: 이 이름이 든 전역 규칙에는 px 글자 크기가 없다 */
 const S4_GLOBAL = /^\.(?:hk-(?!mock-url|mock-title)|domain-(?:connect|connected|connection|copy|service|progress|buy|own|purchase|term|managed)|landing-domain-connector|slug-input|address-search|home-footer-empty)/;
-const S4_UNUSED = /hk-(?:themes-label|alerts-agree|card-head|preview-head|edit\b|cta-btn|preview-cover|pick\b)/; // 지금 쓰는 화면이 없는 예전 규칙
-for (const m of globals.matchAll(/(^|\n)([^{}@\n][^{}]*)\{([^{}]*)\}/g)) {
+/* 홈페이지 편집 칸 · 도메인 연결은 2026-12-28 부터 제 파일(components/homepage-kit.css) 하나 — 전역과 함께 본다. 예전에 봐주던 안 쓰는 규칙은 지워서 예외가 없다 */
+const kit = css("components/homepage-kit.css");
+assert.doesNotMatch(globals, /(?:^|[\s,}])\.hk-/, "홈페이지 편집 칸 모양이 globals.css 에 다시 생겼다(components/homepage-kit.css 한 곳)");
+for (const m of `${globals}\n${kit}`.matchAll(/(^|\n)([^{}@\n][^{}]*)\{([^{}]*)\}/g)) {
   const selectors = m[2].trim().split(/,(?![^(]*\))/).map(x => x.trim());
-  if (!selectors.some(sel => S4_GLOBAL.test(sel) && !S4_UNUSED.test(sel))) continue;
+  if (!selectors.some(sel => S4_GLOBAL.test(sel))) continue;
   const hit = m[3].match(/(?:font-size|line-height)\s*:[^;]*\d(?:\.\d+)?px|(?:^|[;\s])font\s*:[^;]*\d(?:\.\d+)?px/);
   assert.equal(hit, null, `globals.css '${m[2].trim().slice(0, 80)}': 글자 크기를 px 로 고정했다(rem 으로): ${hit?.[0]}`);
 }
@@ -71,8 +73,8 @@ for (const path of ["app/global-error.tsx", "components/homepage-lead-notificati
   assert.doesNotMatch(read(path), /fontSize:\s*\d/, `${path}: tsx 안 글자 크기를 숫자(px)로 썼다 — "…rem" 으로`);
 }
 /* 글자를 키웠을 때 편집 칸 입력칸이 칸 밖으로 밀리지 않게(휴대폰 1열은 minmax(0,1fr), 입력칸 min-width:0) */
-assert.match(globals, /@media \(max-width: 640px\) \{ \.hk-grid, \.hk-contact-quick \{ grid-template-columns: minmax\(0, 1fr\); \} \}/, "휴대폰 편집 칸 1열이 1fr 라 글자를 키우면 입력칸이 칸 밖으로 밀린다");
-assert.match(globals, /\n\.hk-grid label, \.hk-grid input:not\(\[type="checkbox"\]\) \{ min-width: 0; \}/, "글자를 키우면 편집 칸 입력칸이 칸 밖으로 밀린다(min-width:0 규칙이 없다)");
+assert.match(kit, /\n\.hk-grid \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/, "휴대폰 편집 칸 1열이 1fr 라 글자를 키우면 입력칸이 칸 밖으로 밀린다");
+assert.match(kit, /\n\.hk-grid label, \.hk-grid input:not\(\[type="checkbox"\]\) \{ min-width: 0; \}/, "글자를 키우면 편집 칸 입력칸이 칸 밖으로 밀린다(min-width:0 규칙이 없다)");
 
 for (const path of ["app/globals.css", "app/release-20260916.css", "app/puck-inter-font.css"]) {
   assert.doesNotMatch(css(path), /(?:^|[\s,}])(?:html|:root|body)\s*\{[^}]*font-size\s*:\s*[\d.]+px/, `${path}: 맨 위에 px 글자 크기 — rem 이 기본 글자 크기를 따르지 않게 된다`);

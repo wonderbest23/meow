@@ -22,7 +22,7 @@ export default function SampleConversation({ planId }: { planId: string }) {
   if (!snapshot) return null;
   const asked = snapshot.coach.messages.filter(message => message.role === "user").length;
   return <section aria-label="이 예시를 만든 대화">
-    <h3>이렇게 대화했어요 <small>직접 답한 것 {asked}개</small></h3>
+    <h3>대화 내용 <small>직접 답변 {asked}개</small></h3>
     <div className={`${intake.page} ${chatUi.theme}`} data-coach="" data-embedded=""><ConversationHistory snapshot={snapshot} onEdit={() => {}} readOnly /></div>
   </section>;
 }

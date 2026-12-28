@@ -12,7 +12,7 @@
     "documents": [
       { "id": "form", "name": "사업자등록신청서", "who": "write", "where": { "name": "홈택스", "url": "https://www.hometax.go.kr" }, "online": true, "caution": "사업자 본인이 직접 서명해요." },
       { "id": "lease", "name": "임대차계약서 사본", "who": "own", "where": { "name": "가게를 빌릴 때 받은 계약서" }, "online": null, "condition": "사업장을 빌린 경우만" },
-      { "id": "permit", "name": "허가·등록·신고증 사본", "who": "own", "where": { "name": "허가·신고를 받은 기관에서 받은 것" }, "online": null, "condition": "인허가 업종만", "caution": "허가 전에 등록하면 허가 신청서 사본이나 사업계획서를 내요." },
+      { "id": "permit", "name": "허가·등록·신고증 사본", "who": "own", "where": { "name": "허가·신고 기관" }, "online": null, "condition": "인허가 업종만", "caution": "허가 전에 등록하면 허가 신청서 사본이나 사업계획서를 내요." },
       { "id": "partners", "name": "동업계약서", "who": "own", "where": { "name": "동업자와 쓴 계약서" }, "online": null, "condition": "공동사업자인 경우만" },
       { "id": "funds", "name": "자금출처 명세서", "who": "write", "where": { "name": "홈택스", "url": "https://www.hometax.go.kr" }, "online": true, "condition": "금지금 · 연료 도소매, 재사용 재료 수집 · 판매, 과세유흥장소만" },
       { "id": "id-card", "name": "신분증", "who": "own", "where": { "name": "내 신분증" }, "online": null, "condition": "대리인이 신청할 때(대리인 · 본인 것 모두)", "caution": "이 앱에 올리지 않아도 돼요. 올린다면 주민등록번호 뒷자리를 가려 주세요." }
@@ -32,7 +32,7 @@
       { "id": "form", "name": "법인설립신고 및 사업자등록신청서", "who": "write", "where": { "name": "홈택스", "url": "https://www.hometax.go.kr" }, "online": true },
       { "id": "lease", "name": "임대차계약서 사본(법인 이름)", "who": "own", "where": { "name": "사무실을 빌릴 때 받은 계약서" }, "online": null, "condition": "사업장을 빌린 경우만" },
       { "id": "shareholders", "name": "주주 또는 출자자명세서", "who": "write", "where": { "name": "홈택스", "url": "https://www.hometax.go.kr" }, "online": true },
-      { "id": "permit", "name": "사업허가·등록·신고필증 사본", "who": "own", "where": { "name": "허가·신고를 받은 기관에서 받은 것" }, "online": null, "condition": "인허가 업종만", "caution": "허가 전에 등록하면 허가 신청서 사본이나 사업계획서를 내요." },
+      { "id": "permit", "name": "사업허가·등록·신고필증 사본", "who": "own", "where": { "name": "허가·신고 기관" }, "online": null, "condition": "인허가 업종만", "caution": "허가 전에 등록하면 허가 신청서 사본이나 사업계획서를 내요." },
       { "id": "in-kind", "name": "현물출자명세서", "who": "write", "where": { "name": "홈택스", "url": "https://www.hometax.go.kr" }, "online": true, "condition": "현물출자법인만" },
       { "id": "funds", "name": "자금출처 명세서", "who": "write", "where": { "name": "홈택스", "url": "https://www.hometax.go.kr" }, "online": true, "condition": "금지금 · 연료 도소매, 재생용 재료 수집 · 판매, 과세유흥장소만" },
       { "id": "branches", "name": "종된 사업장 명세서", "who": "write", "where": { "name": "홈택스", "url": "https://www.hometax.go.kr" }, "online": true, "condition": "사업자단위과세를 신청한 경우만" }
@@ -50,7 +50,7 @@
     "recheckBy": "2027-06-08",
     "documents": [
       { "id": "form", "name": "통신판매업 신고서", "who": "write", "where": { "name": "정부24", "url": "https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=11300000006" }, "online": true, "evidence": "통신판매업 신고를 해요" },
-      { "id": "escrow", "name": "구매안전서비스 이용 확인증", "who": "own", "where": { "name": "구매안전서비스를 맺은 곳에서 받은 것" }, "online": null, "condition": "선지급식으로 팔 때만", "evidence": "구매안전서비스 이용 확인증" },
+      { "id": "escrow", "name": "구매안전서비스 이용 확인증", "who": "own", "where": { "name": "구매안전서비스 제공 업체" }, "online": null, "condition": "선지급식으로 팔 때만", "evidence": "구매안전서비스 이용 확인증" },
       { "id": "registration", "name": "사업자등록증명", "who": "official", "where": { "name": "정부24", "url": "https://www.gov.kr/mw/AA020InfoCappView.do?CappBizCD=12100000016" }, "online": true, "evidence": "사업자등록증명은 담당 공무원이 확인해요" }
     ]
   },
@@ -148,9 +148,9 @@
     "documents": [
       { "id": "form", "name": "식품 영업 신고서", "who": "write", "where": { "name": "정부24", "url": "https://www.gov.kr/mw/AA020InfoCappView.do?HighCtgCD=A09006&CappBizCD=14600000021&tp_seq=02" }, "online": true, "evidence": "식품 영업 신고서" },
       { "id": "education", "name": "위생교육 이수증", "who": "issue", "where": { "name": "식품안전나라", "url": "https://www.foodsafetykorea.go.kr/portal/board/boardDetail.do?menu_no=3504&menu_grp=MENU_NEW04&bbs_no=bbs1021" }, "online": true, "condition": "미리 위생교육을 받았으면", "evidence": "교육이수증" },
-      { "id": "recipe", "name": "제조방법설명서", "who": "write", "where": { "name": "직접 써요", "url": "https://www.gov.kr/mw/AA020InfoCappView.do?HighCtgCD=A09006&CappBizCD=14600000021&tp_seq=02" }, "online": true, "condition": "즉석판매제조 · 가공업만", "evidence": "제조방법설명서" },
-      { "id": "water", "name": "수질검사성적서", "who": "own", "where": { "name": "수질검사를 맡긴 기관에서 받은 것" }, "online": null, "condition": "수돗물이 아닌 물(지하수 등)을 쓸 때만", "evidence": "수질검사성적서" },
-      { "id": "safety", "name": "안전시설등 완비증명서", "who": "own", "where": { "name": "발급받은 기관에서 받은 것" }, "online": null, "condition": "다중이용업소 발급 대상만", "evidence": "완비증명서" },
+      { "id": "recipe", "name": "제조방법설명서", "who": "write", "where": { "name": "직접 작성", "url": "https://www.gov.kr/mw/AA020InfoCappView.do?HighCtgCD=A09006&CappBizCD=14600000021&tp_seq=02" }, "online": true, "condition": "즉석판매제조 · 가공업만", "evidence": "제조방법설명서" },
+      { "id": "water", "name": "수질검사성적서", "who": "own", "where": { "name": "수질검사 기관" }, "online": null, "condition": "수돗물이 아닌 물(지하수 등)을 쓸 때만", "evidence": "수질검사성적서" },
+      { "id": "safety", "name": "안전시설등 완비증명서", "who": "own", "where": { "name": "발급 기관" }, "online": null, "condition": "다중이용업소 발급 대상만", "evidence": "완비증명서" },
       { "id": "building", "name": "건축물대장 · 토지이용계획확인서 · 건강진단결과서", "who": "official", "where": { "name": "정부24", "url": "https://www.gov.kr/mw/AA020InfoCappView.do?HighCtgCD=A09006&CappBizCD=14600000021&tp_seq=02" }, "online": true, "caution": "정보 이용에 동의하면 공무원이 확인해요. 동의하지 않으면 직접 내요.", "evidence": "정보 이용에 동의하면 담당 공무원이 확인" }
     ]
   }

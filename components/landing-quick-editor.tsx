@@ -1,5 +1,6 @@
 "use client";
 
+import "./homepage-kit.css";
 import { DOMAIN_PRODUCT_AMOUNT } from "../lib/payments/domain";
 import {
   Check,
@@ -110,14 +111,14 @@ export function LandingQuickEditor({
       {message && <div className={`landing-report-message ${action}`} role="status">{message}</div>}
 
       <nav className="landing-easy-steps" aria-label="홈페이지 편집 단계">
-        <button className={step === "design" ? "active" : ""} onClick={() => setStep("design")}><span>1</span><b>디자인 선택</b><small>틀·사진·로고</small></button>
+        <button className={step === "design" ? "active" : ""} onClick={() => setStep("design")}><span>1</span><b>디자인 선택</b><small>템플릿·사진·로고</small></button>
         <button className={step === "content" ? "active" : ""} onClick={() => setStep("content")}><span>2</span><b>내용 확인</b><small>문구·가격·혜택</small></button>
         <button className={step === "business" ? "active" : ""} onClick={() => setStep("business")}><span>3</span><b>사업자·도메인</b><small>하단 정보·주소</small></button>
       </nav>
 
       {step === "design" && (
         <div className="landing-easy-panel">
-          <header><small>업종에 맞는 틀</small><h4>마음에 드는 디자인 하나만 고르세요</h4><p>문구는 그대로 두고 배치, 대표색과 기본 사진을 한 번에 바꿔요.</p></header>
+          <header><small>업종별 템플릿</small><h4>마음에 드는 디자인 하나만 고르세요</h4><p>문구는 그대로 두고 배치, 대표색과 기본 사진을 한 번에 바꿔요.</p></header>
           <div className="landing-template-grid">
             {landingTemplateOptions.map((template) => (
               <button key={template.id} className={draft.templateId === template.id ? "active" : ""} onClick={() => onChange(applyLandingTemplate(draft, template.id))}>
@@ -130,8 +131,8 @@ export function LandingQuickEditor({
           <section className="landing-advanced-edit-callout">
             <span><PanelsTopLeft /></span>
             {draft.pageData?.brainwave
-              ? <div><small>페이지 위에서 바로 고치기</small><strong>글을 누르면 그 자리에서 고치고, 사진을 누르면 바꿔요</strong><p>다른 디자인으로 바꿀 수도 있어요.</p></div>
-              : <div><small>더 자유롭게 만들기</small><strong>구역을 직접 넣고 순서를 바꿔 보세요</strong><p>첫 화면, 장점, 사진, 이용 과정, 상품과 신청 안내를 끌어다 놓고 선택한 글과 이미지만 바꿀 수 있어요.</p></div>}
+              ? <div><small>페이지 위에서 바로 수정</small><strong>글을 누르면 그 자리에서 고치고, 사진을 누르면 바꿔요</strong><p>다른 디자인으로 바꿀 수도 있어요.</p></div>
+              : <div><small>자유 편집</small><strong>구역을 직접 넣고 순서를 바꿔 보세요</strong><p>첫 화면, 장점, 사진, 이용 과정, 상품과 신청 안내를 끌어다 놓고 선택한 글과 이미지만 바꿀 수 있어요.</p></div>}
             <button type="button" onClick={() => (onOpenEditor ? onOpenEditor() : setBuilderOpen(true))}>자유 편집 열기 <PanelsTopLeft /></button>
           </section>
           <div className="landing-media-grid">
@@ -151,7 +152,7 @@ export function LandingQuickEditor({
           </div>
           <section className="landing-advanced-edit-callout">
             <span><PanelsTopLeft /></span>
-            <div><small>페이지 위에서 바로 고치기</small><strong>글을 누르면 그 자리에서 고치고, 사진을 누르면 바꿔요</strong></div>
+            <div><small>페이지 위에서 바로 수정</small><strong>글을 누르면 그 자리에서 고치고, 사진을 누르면 바꿔요</strong></div>
             <button type="button" onClick={() => (onOpenEditor ? onOpenEditor() : setBuilderOpen(true))}>자유 편집 열기 <PanelsTopLeft /></button>
           </section>
         </div>
@@ -164,7 +165,7 @@ export function LandingQuickEditor({
             <label><span>사업 이름</span><input value={draft.businessName} maxLength={120} onChange={(event) => update({ businessName: event.target.value })} /></label>
             <label><span>버튼 문구</span><input value={draft.ctaLabel} maxLength={40} onChange={(event) => update({ ctaLabel: event.target.value })} /></label>
             <label className="wide"><span>첫 화면 큰 문구</span><textarea value={draft.headline} maxLength={120} onChange={(event) => update({ headline: event.target.value })} /></label>
-            <label className="wide"><span>큰 문구 아래 설명</span><textarea value={draft.subheadline} maxLength={300} onChange={(event) => update({ subheadline: event.target.value })} /></label>
+            <label className="wide"><span>첫 화면 설명</span><textarea value={draft.subheadline} maxLength={300} onChange={(event) => update({ subheadline: event.target.value })} /></label>
             <label><span>첫 상품 이름</span><input value={draft.offerTitle} maxLength={120} onChange={(event) => update({ offerTitle: event.target.value })} /></label>
             <label><span>가격</span><input value={draft.priceLabel} maxLength={100} onChange={(event) => update({ priceLabel: event.target.value })} /></label>
             <label className="wide"><span>첫 상품 설명</span><textarea value={draft.offerDescription} maxLength={1000} onChange={(event) => update({ offerDescription: event.target.value })} /></label>
@@ -193,7 +194,7 @@ export function LandingQuickEditor({
             {draft.leadCaptureEnabled && <label><span>개인정보 문의</span><input value={draft.privacyContact} onChange={(event) => update({ privacyContact: event.target.value })} placeholder="이메일 또는 전화번호" /></label>}
             {draft.pageMode === "transaction" && <label className="wide"><span>교환·환불 조건</span><textarea value={draft.refundPolicy} onChange={(event) => update({ refundPolicy: event.target.value })} placeholder="취소 가능 시점, 환불 금액과 처리 기간" /></label>}
             {draft.pageMode === "transaction" && <label className="wide"><span>이용약관 주소</span><input type="url" value={draft.termsUrl} onChange={(event) => update({ termsUrl: event.target.value })} placeholder="https://로 시작하는 약관 주소" /></label>}
-            <label className="wide"><span>무료 주소 끝부분</span><div className="slug-input"><em>/launch/</em><input value={draft.slug} onChange={(event) => update({ slug: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") })} /></div></label>
+            <label className="wide"><span>무료 주소</span><div className="slug-input"><em>/launch/</em><input value={draft.slug} onChange={(event) => update({ slug: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") })} /></div></label>
           </div>
           <LandingDomainConnector
             projectId={projectId}

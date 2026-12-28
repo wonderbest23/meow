@@ -22,9 +22,9 @@ export const connectionSettingsEnabled = (env: Record<string, string | undefined
 
 export type ConnectionMode = "auto" | "ask" | "off";
 export const CONNECTION_MODES: ReadonlyArray<{ id: ConnectionMode; label: string; line: string }> = [
-  { id: "auto", label: "바로 하기", line: "묻지 않고 해요." },
-  { id: "ask", label: "먼저 묻기", line: "하기 전에 먼저 물어요." },
-  { id: "off", label: "하지 않기", line: "이 연결에서는 하지 않아요." },
+  { id: "auto", label: "허용", line: "묻지 않고 해요." },
+  { id: "ask", label: "항상 확인", line: "하기 전에 먼저 물어요." },
+  { id: "off", label: "허용 안 함", line: "이 연결에서는 하지 않아요." },
 ];
 /**
  * 저장된 값이 틀렸을 때 닫는 쪽. 빈칸(손님이 정하지 않은 칸)은 여기로 오지 않는다 —
@@ -32,7 +32,7 @@ export const CONNECTION_MODES: ReadonlyArray<{ id: ConnectionMode; label: string
  */
 export const CONNECTION_MODE_DEFAULT: ConnectionMode = "ask";
 /** 화면에서 빈칸에 보이는 이름 */
-export const UNSET_LABEL = "고른 단계대로";
+export const UNSET_LABEL = "기본 설정";
 export const modeLabel = (mode: ConnectionMode) => CONNECTION_MODES.find((item) => item.id === mode)!.label;
 
 /**
@@ -41,29 +41,29 @@ export const modeLabel = (mode: ConnectionMode) => CONNECTION_MODES.find((item) 
  */
 export type ConnectionKind = Extract<ActionKind, "look" | "fill" | "save" | "send" | "book" | "pay" | "transfer" | "submit_final" | "delete">;
 export const CONNECTION_KINDS: ReadonlyArray<{ id: ConnectionKind; label: string; glyph: "search" | "checklist" | "box" | "reply" | "hand" | "card" | "shield" | "bell-off" }> = [
-  { id: "look", label: "찾아보기 · 읽기", glyph: "search" },
-  { id: "fill", label: "칸 채우기", glyph: "checklist" },
-  { id: "save", label: "저장 · 고치기", glyph: "box" },
-  { id: "send", label: "보내기 · 올리기", glyph: "reply" },
+  { id: "look", label: "검색 · 조회", glyph: "search" },
+  { id: "fill", label: "정보 입력", glyph: "checklist" },
+  { id: "save", label: "저장 · 수정", glyph: "box" },
+  { id: "send", label: "발송 · 게시", glyph: "reply" },
   { id: "book", label: "예약", glyph: "hand" },
   { id: "pay", label: "결제", glyph: "card" },
   { id: "transfer", label: "송금 · 이체", glyph: "card" },
   { id: "submit_final", label: "최종 제출", glyph: "shield" },
-  { id: "delete", label: "지우기 · 해지", glyph: "bell-off" },
+  { id: "delete", label: "삭제 · 해지", glyph: "bell-off" },
 ];
 const KIND_IDS = new Set<string>(CONNECTION_KINDS.map((item) => item.id));
 export const isConnectionKind = (value: unknown): value is ConnectionKind => typeof value === "string" && KIND_IDS.has(value);
 /* ───────── 권한 묶음 — 읽기 · 쓰기와 지우기(한 표) ───────── */
 export type ConnectionGroup = "read" | "write";
 export const CONNECTION_GROUPS: ReadonlyArray<{ id: ConnectionGroup; label: string; line: string; glyph: "search" | "checklist"; kinds: readonly ConnectionKind[] }> = [
-  { id: "read", label: "읽기", line: "찾아보고 읽기만 하는 일", glyph: "search", kinds: ["look"] },
-  { id: "write", label: "쓰기 · 지우기", line: "칸 채우기 · 저장 · 보내기 · 예약 · 결제 · 지우기처럼 무언가를 바꾸는 일", glyph: "checklist", kinds: ["fill", "save", "send", "book", "pay", "transfer", "submit_final", "delete"] },
+  { id: "read", label: "읽기", line: "검색하고 조회만 하는 일", glyph: "search", kinds: ["look"] },
+  { id: "write", label: "쓰기 · 삭제", line: "정보 입력 · 저장 · 발송 · 예약 · 결제 · 삭제처럼 무언가를 바꾸는 일", glyph: "checklist", kinds: ["fill", "save", "send", "book", "pay", "transfer", "submit_final", "delete"] },
 ];
 /**
  * 쓰기 묶음을 '바로 하기'로 두어도 늘 먼저 묻는 것 — 어느 단계에서도 묻는 행동(ACTION_KINDS.auto 가 null).
  * 누가 누르나는 되돌리기 어려운 상태 변경 표(run/guard.ts)와 같게: 최종 제출 · 지우기는 먼저 묻고, 결제 · 송금은 손님이 직접(hand)
  */
-export const ALWAYS_ASK_NOTE = "정하지 않은 일은 '어디까지 알아서 할까요'에서 고른 단계대로 해요. 최종 제출 · 지우기는 '바로 하기'여도 늘 먼저 묻고, 결제 · 송금은 직접 누르시게 넘겨요.";
+export const ALWAYS_ASK_NOTE = "정하지 않은 일은 '자동 처리 범위' 설정을 따라요. 최종 제출 · 삭제는 '허용'이어도 늘 먼저 묻고, 결제 · 송금은 직접 누르시게 넘겨요.";
 const GROUP_IDS = new Set<string>(CONNECTION_GROUPS.map((item) => item.id));
 export const isConnectionGroup = (value: unknown): value is ConnectionGroup => typeof value === "string" && GROUP_IDS.has(value);
 export const groupOf = (kind: ConnectionKind): ConnectionGroup => CONNECTION_GROUPS.find((item) => item.kinds.includes(kind))!.id;
@@ -106,9 +106,9 @@ export function cleanPermission(connectionId: unknown, raw: unknown): { connecti
   const connection = findConnection(connectionId);
   if (!connection) return "모르는 연결이에요.";
   const body = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
-  if (!isConnectionGroup(body.kind)) return "읽기 · 쓰기와 지우기 가운데 하나를 골라 주세요.";
+  if (!isConnectionGroup(body.kind)) return "읽기 · 쓰기와 삭제 가운데 하나를 골라 주세요.";
   const mode = body.mode;
-  if (mode !== "auto" && mode !== "ask" && mode !== "off") return "바로 하기 · 먼저 묻기 · 하지 않기 가운데 하나를 골라 주세요.";
+  if (mode !== "auto" && mode !== "ask" && mode !== "off") return "허용 · 항상 확인 · 허용 안 함 가운데 하나를 골라 주세요.";
   return { connection, group: body.kind, mode };
 }
 /** 작업 서버 쪽 칸 하나 검사(행동 종류 × 모드) — 고를 수 없는 '알아서'는 거절 */
@@ -152,7 +152,7 @@ export function connectionModeAt(table: ConnectionPermissionTable, url: string, 
 /* ───────── 공유(연결한 앱에서 알게 된 내용을 남에게) ───────── */
 export type ConnectionAudience = "none" | "by_level";
 export const CONNECTION_AUDIENCES: ReadonlyArray<{ id: ConnectionAudience; label: string; line: string }> = [
-  { id: "none", label: "말하지 않음", line: "이 앱으로 알게 된 내용은 누구에게도 말하지 않아요." },
+  { id: "none", label: "공유 안 함", line: "이 앱으로 알게 된 내용은 누구에게도 말하지 않아요." },
   { id: "by_level", label: "공개 범위에 따라", line: "그 사람의 공개 범위 안에서만 말해요. '용건만'인 사람에겐 말하지 않아요." },
 ];
 /** 기본값(R26) */
@@ -181,10 +181,10 @@ export const AI_FORBIDDEN_SETTING_ACTIONS = [
 
 export type SettingsTarget = "connection" | "sharing" | "vault" | "people_level" | "protection";
 export const SETTINGS_TARGETS: Readonly<Record<SettingsTarget, { title: string; line: string; href: string }>> = {
-  connection: { title: "연결 권한", line: "연결마다 읽기 · 쓰기와 지우기를 바로 하기 · 먼저 묻기 · 하지 않기 가운데 직접 골라 주세요.", href: "/plan/my/connection-settings" },
+  connection: { title: "연결 권한", line: "연결마다 읽기 · 쓰기와 삭제를 허용 · 항상 확인 · 허용 안 함 가운데 직접 골라 주세요.", href: "/plan/my/connection-settings" },
   sharing: { title: "연결한 앱 공유", line: "연결한 앱으로 알게 된 내용을 누구에게 말할지는 직접 골라 주세요.", href: "/plan/my/connection-settings" },
   vault: { title: "맡긴 로그인 · 금고", line: "맡긴 로그인은 직접 보고 지울 수 있어요.", href: APPS_HREF },
-  people_level: { title: "말해도 되는 범위", line: "사람마다 어디까지 말할지는 직접 골라 주세요.", href: "/plan/people" },
+  people_level: { title: "공개 범위", line: "사람마다 어디까지 말할지는 직접 골라 주세요.", href: "/plan/people" },
   protection: { title: "계정 보호", line: "2단계 인증 · 로그인된 기기는 직접 바꿔 주세요.", href: "/plan/my/protection" },
 };
 export const isSettingsTarget = (value: unknown): value is SettingsTarget => typeof value === "string" && Object.prototype.hasOwnProperty.call(SETTINGS_TARGETS, value);

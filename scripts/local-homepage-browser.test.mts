@@ -121,12 +121,9 @@ try {
   await publish(); checks.push("mobile publish reaches the version-checked API");
   await page.locator("#hk-leads > summary").click();
   await page.locator("#hk-leads .hk-inquiries-link").waitFor();
-  const toolbarVisible = await page.locator(".hk-mock-actions").evaluate((element: HTMLElement) => {
-    const frame = element.closest(".hk-mock")!.getBoundingClientRect();
-    return [...element.querySelectorAll("button")].every(button => {
-      const bounds = button.getBoundingClientRect();
-      return bounds.left >= frame.left && bounds.right <= frame.right && bounds.height >= 40;
-    });
+  const toolbarVisible = await page.locator(".hk-mock-edit").evaluate((element: HTMLElement) => {
+    const frame = element.closest(".hk")!.getBoundingClientRect(), bounds = element.getBoundingClientRect();
+    return bounds.left >= frame.left && bounds.right <= frame.right && bounds.height >= 44;
   });
   assert(toolbarVisible, "Mobile editor toolbar buttons must fit inside the preview frame");
   checks.push("mobile editor actions are fully visible with accessible tap heights");

@@ -11,7 +11,7 @@ import { CARD_LEAD } from "../talk/card-text";
  * 시각 계산 · 검사는 코드(lib/schedule/rule.ts · service.ts)가 한다. 규칙 시험: scripts/talk-schedules.test.ts
  */
 export const SCHEDULE_CONFIRM = { id: "confirm", label: "예약하기" } as const;
-export const SCHEDULE_CANCEL = { id: "cancel", label: "그만두기" } as const;
+export const SCHEDULE_CANCEL = { id: "cancel", label: "취소" } as const;
 export type ScheduleCard = Extract<TalkCard, { kind: "schedule" }>;
 export type ScheduleToolDeps = {
   /** 초안 저장 — 이름 · 할 일 · 하는 때를 검사하고 draft 로 둔다. 실패면 AI 에게 돌려줄 까닭 */

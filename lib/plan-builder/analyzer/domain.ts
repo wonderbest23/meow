@@ -258,7 +258,7 @@ export function readAnalysisRecord(answers: Record<string, Record<string, unknow
 export const VERIFY_FIELDS: Array<{ key: keyof BusinessAnalysis; label: string }> = [
   { key: "primary", label: "사업 유형" },
   { key: "customer", label: "고객" },
-  { key: "solution", label: "제공하는 것" },
+  { key: "solution", label: "제공 상품" },
   { key: "deliveryModel", label: "운영 형태" },
   { key: "revenueModel", label: "수익 구조" },
   { key: "acquisitionChannels", label: "고객 유입" },

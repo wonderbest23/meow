@@ -5,17 +5,17 @@ import type { Cadence, DelegateLevel, EvidenceKind, GapHint, GapKind, PeopleKind
  * 일 지도 화면 글 — 한 곳. 화면(app/plan/people/work-map/WorkMap.tsx)과 코드가 짓는 이름(scan.ts)이 여기서 읽는다.
  */
 export const WORK_MAP_TEXT = {
-  title: "일 지도",
+  title: "업무 지도",
   back: "사람으로 돌아가기",
-  entryTitle: "일 지도 만들기",
+  entryTitle: "업무 지도 만들기",
   entryLine: "구글 드라이브와 메일을 한 번 훑어 되풀이하는 일을 찾아요.",
-  entryButton: "일 지도",
+  entryButton: "업무 지도",
   connectTitle: "드라이브 · 메일을 한 번 훑어요",
   connectRows: [
-    { label: "읽는 것", value: "최근 90일 파일 이름 · 종류 · 날짜, 메일 제목 · 주고받은 곳" },
-    { label: "AI가 읽는 것", value: "묶음마다 대표 자료 2개의 앞부분(주소 · 전화는 가린 뒤)" },
-    { label: "남는 것", value: "일 이름 · 횟수 · 주기만, 이 기기에" },
-    { label: "받지 않는 권한", value: "쓰기 · 보내기 · 지우기" },
+    { label: "수집 항목", value: "최근 90일 파일 이름 · 종류 · 날짜, 메일 제목 · 상대" },
+    { label: "AI 분석 항목", value: "묶음마다 대표 자료 2개의 앞부분(주소 · 전화는 가린 뒤)" },
+    { label: "저장 항목", value: "일 이름 · 횟수 · 주기만, 이 기기에" },
+    { label: "요청하지 않는 권한", value: "쓰기 · 보내기 · 삭제" },
   ],
   connectNote: "훑고 나면 구글 접근 권한을 바로 돌려줘요.",
   google: "구글 연결",
@@ -34,12 +34,12 @@ export const WORK_MAP_TEXT = {
   template: "서식",
   people: "관련",
   signals: "알림에서 찾은 신호",
-  signalsLine: "알림은 일 지도에 넣지 않고 신호로만 써요.",
+  signalsLine: "알림은 업무 지도에 넣지 않고 신호로만 써요.",
   gaps: "더 채우려면",
   /** 빈 상태 = 제목 + 사실 줄(훑은 수) — 설명 줄('이 계정에는 되풀이 자료가 적어요. 아래를 더 연결하면 채워져요.')은 제목 · 아래 '더 채우려면'이 말한다(scripts/rule-card-text-plain.test.ts 16) */
   emptyTitle: "되풀이 일이 아직 적게 보여요",
   rescan: "다시 훑기",
-  clear: "지우기",
+  clear: "삭제",
   cleared: "이 기기에서 지웠어요.",
   failed: "훑지 못했어요. 잠시 뒤 다시 해 주세요.",
 } as const;

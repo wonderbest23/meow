@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_NAME, PLAN_FREE_DAILY_LIMIT, TERMS_VERSION } from "../lib/payments/domain";
+import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_NAME, PLAN_FREE_DAILY_LIMIT, TERMS_VERSION, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_CARE_PRODUCT_NAME, HOMEPAGE_MAKE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_PRODUCT_NAME } from "../lib/payments/domain";
 const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
 import { readFileSync } from "node:fs";
 import { applyCurrentPlatformPolicy, countryNamesKo, createLegalDocument, defaultPlatformLegalSettings, evaluatePlatformLaunchReadiness, formatRoadAddress, platformLegalSettingsSchema } from "../lib/platform-legal/domain";
@@ -54,7 +54,9 @@ assert.ok(business.sections.some((section) => section.items?.some((item) => item
 const businessText = JSON.stringify(business);
 assert.ok(!businessText.includes("카카오뱅크 계좌이체"), "받지 않는 결제 수단을 안내하지 않는다");
 for (const expected of ["신용·체크카드", "나이스페이먼츠", won(DOMAIN_PRODUCT_AMOUNT), "만들기·수정·공개: 무료"]) assert.ok(businessText.includes(expected), expected);
-for (const gone of ["사업계획서 + 홈페이지:", "49,000원", "19,000원", "59,000원"]) assert.ok(!businessText.includes(gone), `판매를 마친 값 ${gone}`);
+// 19,000원은 홈페이지 관리(2026-12-28)의 값으로만 — 그 줄을 빼면 예전 홈페이지 상품 값은 없다
+for (const line of [`${HOMEPAGE_MAKE_PRODUCT_NAME}: ${won(HOMEPAGE_MAKE_PRODUCT_AMOUNT)}`, `${HOMEPAGE_CARE_PRODUCT_NAME}: ${won(HOMEPAGE_CARE_PRODUCT_AMOUNT)}`]) assert.ok(businessText.includes(line), line);
+for (const gone of ["사업계획서 + 홈페이지:", "49,000원", "19,000원", "59,000원"]) assert.ok(!businessText.replaceAll(`${HOMEPAGE_CARE_PRODUCT_NAME}: ${won(HOMEPAGE_CARE_PRODUCT_AMOUNT)}`, "").includes(gone), `판매를 마친 값 ${gone}`);
 // 다시 생성 10회 추가는 2026-11-30 판매를 마쳤다 — 판매 목록 · 환불 확인 문장에 없다
 for (const gone of ["다시 생성 10회 추가", "다시 생성 추가 횟수는 남은"]) assert.ok(!businessText.includes(gone), gone);
 // 오픈 범위(2026-10-08): 팔지 않는 상품(AI 수정 토큰·맞춤 홈페이지 제작)은 판매 목록에 없다. 토큰 묶음은 이름으로 본다
@@ -74,8 +76,8 @@ for (const expected of ["충전일부터 1년", "도메인 등록(구매)은 이
 // 약관 4항에 AI 수정 토큰 가격이 있다(새로 팔지 않는 상품이라 이미 충전한 토큰의 기준으로) — 사업자 정보의 판매 목록에는 없다
 assert.ok(terms.includes("AI 수정 토큰: 지금은 새로 판매하지 않습니다. 이미 충전한 토큰은 20만 토큰 9,900원(부가세 포함) 기준"), "terms state the token price");
 // 사업계획서 고치기(2026-11-30 대표 승인 · 2026-12-27 무료가 된 뒤에도 AI 로 다시 쓰지 않는다) — 표대로, 코드로 확인한 사실만
-for (const text of ["7. 사업계획서 고치기", "작성을 시작한 뒤에는 인공지능으로 본문을 다시 쓰거나, 바꾼 답으로 새로 작성하지 않습니다.", "고친 글은 Word·PDF 내려받기에 그대로 들어갑니다.", "고친 문장이 그대로 옮겨지지 않을 수 있습니다.", "따로 산 추가 횟수 중 쓰지 않은 횟수는 그만큼 환불을 요청할 수 있습니다."]) assert.ok(terms.includes(text), text);
-assert.ok(!terms.includes("7. 다시 생성 횟수") && !terms.includes("Word·PDF·PPT 내려받기에 그대로"), "PPT 에 고친 문장이 그대로 들어간다고 약속하지 않는다");
+for (const text of ["7. 사업계획서 수정", "작성을 시작한 뒤에는 인공지능으로 본문을 다시 쓰거나, 바꾼 답으로 새로 작성하지 않습니다.", "고친 글은 Word·PDF 다운로드에 그대로 들어갑니다.", "고친 문장이 그대로 옮겨지지 않을 수 있습니다.", "따로 산 추가 횟수 중 쓰지 않은 횟수는 그만큼 환불을 요청할 수 있습니다."]) assert.ok(terms.includes(text), text);
+assert.ok(!terms.includes("7. 다시 생성 횟수") && !terms.includes("Word·PDF·PPT 다운로드에 그대로"), "PPT 에 고친 문장이 그대로 들어간다고 약속하지 않는다");
 {
   const refundText = JSON.stringify(createLegalDocument("refund", complete));
   assert.ok(refundText.includes("6. 예전에 산 다시 생성 추가 횟수") && refundText.includes("다시 생성 추가 횟수는 2026년 11월 30일에 판매를 마쳤습니다."));
@@ -96,10 +98,10 @@ assert.ok(refund.sections.some((section) => section.paragraphs?.some((paragraph)
 const refundText = JSON.stringify(refund);
 for (const expected of ["reportaproblem.apple.com", won(Math.floor((DOMAIN_PRODUCT_AMOUNT * 9) / 12)), "5,940원", "연결을 완료한 날부터 7일 이내", "충전일부터 1년", "승인 취소", "3영업일 이내"]) assert.ok(refundText.includes(expected), expected);
 const upgradedPolicy = applyCurrentPlatformPolicy({ ...complete, policyEffectiveDate: "2026-07-19", refundAfterSupply: "이전 기준" });
-assert.equal(upgradedPolicy.policyEffectiveDate, "2027-01-05", "시행일 2027-01-05(사업계획서 무료)");
+assert.equal(upgradedPolicy.policyEffectiveDate, "2027-01-12", "시행일 2027-01-12(홈페이지 제작 · 홈페이지 관리)");
 // 16조 — 바뀐 내용은 시행 전에 이 글에서 알린다. 약관 판 이름도 같은 날짜다
-assert.ok(terms.includes("17. 이번에 바뀐 내용") && terms.includes("시행일 2027-01-05: 사업계획서를 무료로 바꾸고"), "무엇이 언제 바뀌는지 약관에 적는다");
-assert.ok(TERMS_VERSION.startsWith("2027-01-05"), "결제 때 남기는 약관 판도 같은 날짜");
+assert.ok(terms.includes("17. 이번에 바뀐 내용") && terms.includes("시행일 2027-01-12: 홈페이지 제작") && terms.includes("시행일 2027-01-05: 사업계획서를 무료로 바꾸고"), "무엇이 언제 바뀌는지 약관에 적는다");
+assert.ok(TERMS_VERSION.startsWith("2027-01-12"), "결제 때 남기는 약관 판도 같은 날짜");
 assert.match(upgradedPolicy.serviceSupplyTiming, /NicePay/);
 assert.match(upgradedPolicy.refundAfterSupply, /단순 변심/);
 

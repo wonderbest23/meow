@@ -2,7 +2,7 @@
  * 화면 규칙(폴더 scripts/ui-rules.d/safe-area.mjs) — 앱의 위 상태 표시줄 · 아래 홈 막대 자리 색 = 화면 바탕(scripts/ui-rules.d/safe-area.mjs 가 부른다. 소스 쪽은 scripts/screen-backdrop.test.ts).
  *   아이폰 앱은 그 자리를 웹 문서(html) 바탕으로 칠한다(AppDelegate · underPageBackgroundColor). 그래서 손님 화면마다 계산된 html 바탕이
  *   그 화면 맨 바깥(data-screen-bg)의 계산된 바탕과 같아야 한다 — 2026-12-04 앱 캡처에서 흰 · 회색 화면 위아래가 연보라 #F6F5FF 였다.
- *   화면: 대화 · 찾아보기 · 사람 · 모음함 · 내 설정 · 내 설정 하위(얼마나 맡기실래요). 값은 실측(대화 · 찾아보기 · 모음함 흰 / 사람 · 나 회색 #F7F7F7).
+ *   화면: 대화 · 찾아보기 · 사람 · 모음함 · 내 설정 · 내 설정 하위(자동 처리 범위). 값은 실측(대화 · 찾아보기 · 모음함 흰 / 사람 · 나 회색 #F7F7F7).
  */
 import { tlRgb } from "../lib/look/toss.mjs";
 
@@ -13,7 +13,7 @@ const SCREENS = [
   ["사람", "/plan/people", "rgb(255, 255, 255)"], // 새 모양(2026-12-16 lib/look/tabs-look.json) — 흰 바탕
   ["모음함", "/plan/files", "rgb(255, 255, 255)"],
   ["내 설정", "/plan/my", "rgb(255, 255, 255)"], // 새 모양 — 흰 바탕
-  ["얼마나 맡기실래요", "/plan/my/autonomy", "rgb(255, 255, 255)"], // 2차 시안(사장님 2026-12-17 남은 화면 맞추기 · lib/look/sub-v2-rest-my.json) — 하위 화면도 흰 바탕
+  ["자동 처리 범위", "/plan/my/autonomy", "rgb(255, 255, 255)"], // 2차 시안(사장님 2026-12-17 남은 화면 맞추기 · lib/look/sub-v2-rest-my.json) — 하위 화면도 흰 바탕
 ];
 
 export async function safeAreaRule({ page, BASE, width, violations, sleep }) {

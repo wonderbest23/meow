@@ -400,7 +400,7 @@ export function partLabel(title: string): string {
   return `${number ? `${number}장 ` : ""}${title.replace(/ \([A-Za-z-]+\)$/, "")}`;
 }
 /** 이미 운영하는 사업은 '창업 아이템'이 아니다 */
-const OPERATING_SUBS = ["", "지금 상황과 개선할 점", "개선 실행 계획", "매출 확대 전략", "대표자 및 팀원 구성 계획"];
+const OPERATING_SUBS = ["", "현재 상황과 개선점", "개선 실행 계획", "매출 확대 전략", "대표자 및 팀원 구성 계획"];
 
 export function documentArrangement(planType?: string): DocumentArrangement[] {
   return planType === "사업 운영·개선 계획서" ? FORM_PARTS.map((part, at) => ({ ...part, sub: OPERATING_SUBS[at] || undefined })) : FORM_PARTS;

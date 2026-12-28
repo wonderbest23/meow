@@ -83,7 +83,7 @@ li button{background:#f4f4f4;color:#111}p{color:#7a7a7a}</style></head><body>
 <script>
 var KEY="items";function load(){try{return JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){return[]}}
 function save(items){localStorage.setItem(KEY,JSON.stringify(items))}
-function draw(){var items=load(),list=document.getElementById("list");list.innerHTML="";items.forEach(function(item,i){var li=document.createElement("li");var span=document.createElement("span");span.textContent=item;var b=document.createElement("button");b.type="button";b.textContent="지우기";b.onclick=function(){items.splice(i,1);save(items);draw()};li.appendChild(span);li.appendChild(b);list.appendChild(li)});document.getElementById("count").textContent=items.length+"개"}
+function draw(){var items=load(),list=document.getElementById("list");list.innerHTML="";items.forEach(function(item,i){var li=document.createElement("li");var span=document.createElement("span");span.textContent=item;var b=document.createElement("button");b.type="button";b.textContent="삭제";b.onclick=function(){items.splice(i,1);save(items);draw()};li.appendChild(span);li.appendChild(b);list.appendChild(li)});document.getElementById("count").textContent=items.length+"개"}
 document.getElementById("add").addEventListener("submit",function(e){e.preventDefault();var t=document.getElementById("text");if(!t.value.trim())return;var items=load();items.push(t.value.trim());save(items);t.value="";draw()});draw();
 </script></body></html>`;
 

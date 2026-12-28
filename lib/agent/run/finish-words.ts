@@ -32,7 +32,7 @@ export const INTERNAL_TALK: readonly InternalTalk[] = [
   { id: "browser", mode: "sentence", pattern: /(?:브라우저|browser)[^.!?]*(?:닫|열려|열어\s*두|그대로)|(?:창|탭)(?:을|를|은|는)?\s*닫는\s*(?:기능|도구|방법)/i, examples: ["브라우저를 닫는 기능이 없어서 창은 그대로 열려 있어요.", "브라우저 창은 열어 두었어요.", "탭을 닫는 기능이 없어요."] },
   { id: "own_tools", mode: "sentence", pattern: /(?:도구|툴)(?:이|가|은|는)?\s*없|(?:제게|저에게|저한테|저는|제가)[^.!?]*(?:기능|도구|권한)(?:이|가|은|는)?\s*없/, examples: ["그 일을 할 도구가 없어서 멈췄어요.", "제게는 창을 닫는 기능이 없어요."] },
   { id: "screenshot", mode: "sentence", pattern: /스크린\s*샷|screenshot|화면\s*(?:그림|캡처|이미지)(?:을|를|이|가)?\s*(?:받|찍|볼|못)/i, examples: ["스크린샷을 다시 받아 확인했어요.", "화면 그림을 받지 못했어요."] },
-  { id: "coordinates", mode: "sentence", pattern: /좌표|coordinate/i, examples: ["좌표로 단추를 눌렀어요."] },
+  { id: "coordinates", mode: "sentence", pattern: /좌표|coordinate/i, examples: ["좌표로 버튼을 눌렀어요."] },
 ];
 
 /** 거르지 않아야 하는 끝말 — 사이트 · 손님 일에 대한 말(시험이 그대로 남는지 본다) */

@@ -161,12 +161,12 @@ async function main() {
     const odd: Row[] = [{ name: "상표 갑 기본형", price: "합계 90,000원", url: "https://odd.example.kr/p", unit: "한 분류 출원 비용" }, marks[1]!];
     const t14 = tools.priceTail(trademark, odd, [], "", { label: "상표 출원 비용" });
     // 16차 13: 기준을 모르는 줄은 아는 줄 뒤에 선다 — 더 낮아 보이면 '뒤에 두었어요'라고 말한다(예전 기대 '가장 낮은 값은 상표 갑 기본형…'을 바꿈: 다른 기준의 숫자를 '가장 낮은 값'이라 하지 않는다)
-    assert.ok(t14.includes("부가세 기준이 적힌 곳 중 가장 낮은 값은 마크인포 간편출원(문자상표 총 94,400원, 부가세 포함)이에요. 상표 갑 기본형(합계 90,000원)은 더 낮지만 부가세가 들어간 값인지 적혀 있지 않아 뒤에 두었어요. 함께 견줘 보세요."), t14);
+    assert.ok(t14.includes("부가세 기준이 적힌 곳 중 가장 낮은 값은 마크인포 간편출원(문자상표 총 94,400원, 부가세 포함)이에요. 상표 갑 기본형(합계 90,000원)은 더 낮지만 부가세가 들어간 값인지 적혀 있지 않아 뒤에 두었어요. 함께 비교해 보세요."), t14);
     assert.deepEqual(tools.priceCompareCard(trademark, "상표 출원 비용", "", odd, "c14o")!.compare.items.map((item) => item.name), ["마크인포 간편출원", "상표 갑 기본형"], "기준을 아는 줄이 먼저");
     assert.ok(!tools.priceCompareCard(trademark, "상표 출원 비용", "", odd, "c14b")!.compare.items.some((item) => item.pick), "모름 · 알약 없음");
     const odd2: Row[] = [{ name: "포함 업체", price: "합계 90,000원(부가세 포함)", url: "https://in.example.kr/p", unit: "한 분류 출원 비용" }, { name: "모름 업체", price: "합계 95,000원", url: "https://odd.example.kr/q", unit: "한 분류 출원 비용" }];
     const t14b = tools.priceTail(trademark, odd2, [], "", { label: "상표 출원 비용" });
-    assert.ok(t14b.includes("가장 낮은 값은 포함 업체(합계 90,000원, 부가세 포함)예요. 모름 업체(합계 95,000원)는 부가세가 들어간 값인지 적혀 있지 않아, 함께 견줘 보세요."), t14b);
+    assert.ok(t14b.includes("가장 낮은 값은 포함 업체(합계 90,000원, 부가세 포함)예요. 모름 업체(합계 95,000원)는 부가세가 들어간 값인지 적혀 있지 않아, 함께 비교해 보세요."), t14b);
     // 8 — 25차 8: 후기 1개 대 0개도 픽(이유는 그 수 그대로 — 예전 기대 '알약 없음 · 세 곳이 같아요 · 후기는 아직 거의 없어요'를 바꿈)
     const t8rows: Row[] = [
       { name: "김시현세무회계(김시현 세무사)", price: "월 88,000원", url: "https://www.findsemusa.com/user/1", unit: "월 기장료", count: "places", reviews: 1 },
@@ -356,8 +356,8 @@ async function main() {
     const other = PRICED_SERVICES.find((service) => service.id === "other")!;
     const tm = tools.priceTail(other, mixed, [], "", { label: "공유 사무실" });
     assert.equal(guideCount(kinds(tm), 0), 1, tm);
-    // 17차 13: '맨 위 줄의' · '그대로 견주기는 어려워요'(예전 기대 '함께 보여 드려요'를 바꿈)
-    assert.ok(/같은 기준으로 견줄 값을 공개한 곳은 맨 위 줄의 (가|나) 사무실 한 곳\((월 50,000원|1년 400,000원)\)이에요\. 다른 줄은 기간이나 종류가 달라 그대로 견주기는 어려워요\./.test(tm), tm);
+    // 17차 13: '맨 위 줄의' · '그대로 비교하기는 어려워요'(예전 기대 '함께 보여 드려요'를 바꿈)
+    assert.ok(/같은 기준으로 비교할 값을 공개한 곳은 맨 위 줄의 (가|나) 사무실 한 곳\((월 50,000원|1년 400,000원)\)이에요\. 다른 줄은 기간이나 종류가 달라 그대로 비교하기는 어려워요\./.test(tm), tm);
     assert.ok(!tools.priceCompareCard(other, "공유 사무실", "", mixed, "m")!.compare.items.some((item) => item.pick), "알약 없음");
     // 한 곳의 요금제 둘 — 찾은 수 문장이 '한 곳만'이라 했으니 가장 낮은 값만
     const plans: Row[] = [{ name: "상표맨 기본형", price: "합계 90,000원(관납료 포함)", url: "https://mark-up.kr/a", unit: "한 분류 출원 비용" }, { name: "상표맨 절약형", price: "합계 156,000원(관납료 포함)", url: "https://mark-up.kr/b", unit: "한 분류 출원 비용" }];
@@ -550,7 +550,7 @@ async function main() {
 
   /*
    * 13) 2026-12-10 점검 17차 13 · 19 — 카드에 서로 다른 종류의 값 줄이 섞이면(주식회사 설립 · 등기만 · 유한회사 · 설립 + 주소 / 업체 값 줄 + 한 사이트의 시세 줄)
-   *     (가) 길잡이 문장이 그 차이를 말한다 — 종류가 섞였으면 '그대로 견주기는 어려워요'와 다른 종류의 '… 값'을 모두, 하나(single) 문장이면 견줄 줄이 '맨 위 줄'이라고
+   *     (가) 길잡이 문장이 그 차이를 말한다 — 종류가 섞였으면 '그대로 비교하기는 어려워요'와 다른 종류의 '… 값'을 모두, 하나(single) 문장이면 견줄 줄이 '맨 위 줄'이라고
    *     (나) 시세 · 범위 줄(한 업체 값이 아님)이 업체 값 줄과 함께면 그 줄 이름과 '안내하는 시세'를 말하는 한 문장 — 정확히 한 번. 알약 '가장 저렴해요'가 시세 줄의 더 낮은 숫자 위에 서도 그 문장이 있다
    *     (다) 값 줄이 둘 이상인 카드에 알약도 길잡이 문장도 없는 일은 없다
    *     칸: 종류가 여럿인 모든 서비스 × 물은 종류 × (다른 종류 줄 있음 · 없음) × (시세 줄 있음 · 없음) + 17차 실제 줄(13 · 19)
@@ -623,7 +623,7 @@ async function main() {
     ];
     const { tail: t19, card: c19 } = check(logo, r19, "17차 19");
     assert.equal(c19.compare.items.at(-1)!.name, kmong.name, "시세 줄은 견줄 줄 뒤");
-    assert.ok(t19.includes(`${kmong.name} 줄은 한 업체 값이 아니라 그 사이트가 안내하는 시세라, 견주지 않고 따로 보여 드려요.`), t19);
+    assert.ok(t19.includes(`${kmong.name} 줄은 한 업체 값이 아니라 그 사이트가 안내하는 시세라, 비교하지 않고 따로 보여 드려요.`), t19);
     // 범위 줄('5만~10만 원')도 한 업체 값이 아니다
     const range: Row[] = [...r19.slice(0, 2), { name: "다라 디자인 범위", price: "5만~10만 원", url: "https://dara.example.kr/p", unit: "디자인 값" }];
     assert.ok(tools.priceTail(logo, range, [], "", { label: logo.label }).includes("다라 디자인 범위 줄은 한 업체 값이 아니라"), "범위 줄");

@@ -1,231 +1,62 @@
 /*
- * 결제 시작·결과 화면.
- * 새 모양(사장님 2026-12-17 남은 화면 맞추기 — 우리가 정한 값 lib/look/frame-v2.json · 규칙 시험 scripts/rule-frame-v2.test.ts):
- *   흰 바탕 · 카드는 가는 테두리(그림자 없음) · 아이콘 칸은 파란 기운 · 아래 결제 줄은 가는 선(그림자 없음) · 고정 색 없이 토큰만.
- *   결제 단추는 공통 주 단추 그대로 — 틀(AppChrome.module.css .surface[data-frame]) 안에서 납작한 파랑이 된다. 결제 흐름 · 금액 · 문구는 건드리지 않는다.
+ * 결제 시작·결과 화면 — 간격 · 글자 · 모서리는 lib/look/tidy.json, 색은 토큰만.
+ *   .checkout  결제(적고 고르는 화면) — 상자 없이 왼쪽 줄 하나. 옆 여백 16 은 아래 고정 단추와 같은 줄이다
+ *   .card      안내 · 결과(할 일이 하나뿐인 화면) — 가운데. 규칙 시험 scripts/rule-frame-v2.test.ts F8
+ * 결제 단추는 공통 주 단추 그대로.
  */
 .page { --frame-accent: var(--ui-accent); --frame-tint: var(--ui-tint); }
 :global(html[data-app-theme="dark"]) .page { --frame-accent: var(--ui-accent); }
 
-.page {
-  min-height: 100vh;
-  background: var(--ui-card);
-  display: grid;
-  place-items: center;
-  padding: 40px 20px;
-}
+.page { box-sizing: border-box; min-height: 100%; background: var(--ui-card); display: grid; grid-template-columns: minmax(0, 1fr); place-items: safe center; padding: 32px 16px 48px; }
+/* 부모(작업 틀 안쪽)는 min-height 만 있어 100% 가 먹지 않는다 — 부모를 한 칸 그리드로 바꿔 .page 가 부모 높이만큼 늘어나게 한다 */
+*:has(> .page) { display: grid; grid-template-columns: minmax(0, 1fr); }
 
-.card {
-  background: var(--ui-card);
-  border: 1px solid var(--ui-hair);
-  border-radius: var(--ui-r);
-  box-shadow: none;
-  padding: 44px 34px 34px;
-  max-width: 460px;
-  width: 100%;
-  text-align: center;
-}
+/* ── 결제 ── */
+/* 아래 고정 단추 줄의 높이(위아래 12 + 단추 44 + 가는 선)만큼 비워 마지막 줄이 가리지 않게 한다 */
+.page.form { --pay-bar: 69px; place-items: start center; padding: 24px 16px calc(32px + var(--pay-bar) + env(safe-area-inset-bottom)); }
+.checkout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; width: 100%; max-width: 480px; }
+.summary { display: grid; gap: 4px; }
+.heading { margin: 0; color: var(--ui-ink); font-size: 1.375rem; font-weight: 700; line-height: 1.35; word-break: keep-all; }
+.price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin: 0; color: var(--ui-ink); font-size: 2rem; font-weight: 700; line-height: 1.3; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.price small { color: var(--ui-sub); font-size: .9375rem; font-weight: 400; letter-spacing: 0; }
+.rows { margin: 0; border-top: 1px solid var(--ui-hair); }
+.rows > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--ui-hair); }
+.rows dt { flex: none; color: var(--ui-sub); font-size: .9375rem; }
+.rows dd { min-width: 0; margin: 0; color: var(--ui-ink); font-size: .9375rem; font-weight: 600; text-align: right; word-break: keep-all; overflow-wrap: anywhere; }
+.fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.fields small { color: var(--ui-sub); font-size: .8125rem; font-weight: 400; }
+.phone { display: grid; gap: 8px; }
+.terms { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; scroll-margin: 72px 0 calc(var(--pay-bar) + env(safe-area-inset-bottom)); }
+.infoLink { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; color: var(--ui-sub); font-size: .8125rem; text-decoration: underline; text-underline-offset: 2px; }
+.failed { display: grid; gap: 12px; }
+.failed p, .notice { margin: 0; color: var(--ui-ink); font-size: .9375rem; line-height: 1.5; }
+.retry { width: 100%; }
 
-/* 안내 아이콘 — 앱 공통 빈 화면 아이콘과 같은 모양(둥근 네모 60px · 아이콘 28px, BusinessEmptyState.module.css) */
-.icon {
-  box-sizing: border-box;
-  width: 60px;
-  height: 60px;
-  margin: 0 auto 16px;
-  border-radius: var(--ui-r);
-  display: grid;
-  place-items: center;
-  background: var(--frame-tint);
-  color: var(--frame-accent);
-}
-.icon svg { width: 28px; height: 28px; }
-
-.title {
-  margin: 0 0 8px;
-  text-wrap: balance;
-  font-size: var(--app-state-title);
-  font-weight: 700;
-  letter-spacing: 0;
-  color: var(--text-strong, var(--app-text));
-}
-
-.desc {
-  margin: 0 0 24px;
-  text-wrap: pretty;
-  font-size: .875rem;
-  line-height: 1.75;
-  color: var(--text-body, var(--app-body));
-}
-
-.price {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 1.625rem;
-  font-weight: 800;
-  letter-spacing: 0;
-  color: var(--text-strong, var(--app-text));
-  background: var(--ui-soft);
-  border-radius: var(--ui-r);
-  padding: 18px;
-  margin-bottom: 22px;
-  font-variant-numeric: tabular-nums;
-}
-.price span {
-  font-size: .8125rem;
-  font-weight: 600;
-  color: var(--text-muted, var(--app-muted));
-  letter-spacing: 0;
-}
-
-.primary { width: 100%; }
-/* 안내·결과 카드(동의 항목 없는 카드)의 파란 단추는 앱 공통 너비 — 빈 화면과 같은 규격(workspace-theme --app-state-button) */
-.card:not(:has(> .terms)) .primary { width: var(--app-state-button); max-width: 100%; }
-
-/* 결제 정보를 다시 불러오는 단추 — 결제 단추(주 버튼)와 헷갈리지 않게 보조 버튼 */
-.retry { width: 100%; margin-top: 12px; }
-
-/* 다른 화면으로 가는 큰 단추 — 끝에 '>' 그림(대표 규칙 2026-10-24: 가는 단추는 단추로 읽히게) */
-.nav svg { flex: none; }
-
-.notice {
-  margin: 0;
-  font-size: .8125rem;
-  line-height: 1.7;
-  color: var(--app-warning);
-  background: var(--app-warning-bg);
-  border: 1px solid color-mix(in srgb, var(--app-warning) 30%, transparent);
-  border-radius: var(--ui-r);
-  padding: 13px;
-}
-
-.error {
-  margin: 14px 0 0;
-  font-size: .8125rem;
-  line-height: 1.6;
-  color: var(--app-danger);
-}
-
-.note {
-  margin: 18px 0 0;
-  font-size: .8125rem;
-  line-height: 1.65;
-  color: var(--text-muted, var(--app-muted));
-}
-
-/* '← 나중에 하기' 같은 돌아가는 길 — 글자 버튼(누르는 자리 44px) */
-.back { margin-top: 4px; }
-
-/* 결제 전 필수 확인: 제공 시점·동의·면책(계좌이체 결제 화면과 같은 항목) */
-.terms { margin: 4px 0 18px; text-align: left; display: grid; gap: 10px; }
-.supply { margin: 0; padding: 12px 14px; border-radius: var(--ui-r); background: var(--surface-muted, var(--app-raised)); color: var(--text-body, var(--app-body)); font-size: .8125rem; line-height: 1.6; }
-.supply strong { display: block; margin-bottom: 2px; font-size: .75rem; color: var(--text-strong, var(--app-text)); }
-.agreeAll, .agreeList label { display: flex; gap: 10px; align-items: flex-start; font-size: .8125rem; line-height: 1.55; color: var(--text-body, var(--app-body)); cursor: pointer; }
-.agreeAll { padding: 12px 14px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); }
-.agreeAll strong, .noRefund strong { display: block; color: var(--text-strong, var(--app-text)); font-weight: 700; }
-.agreeAll small, .noRefund small { display: block; margin-top: 2px; font-size: .75rem; color: var(--text-muted, var(--app-muted)); }
-.agreeList { display: grid; gap: 9px; padding: 0 4px; }
-.agreeList input, .agreeAll input { width: 18px; height: 18px; margin-top: 1px; flex: none; accent-color: var(--ui-accent); }
-.agreeList a, .disclaimer a { color: var(--frame-accent); text-decoration: underline; text-underline-offset: 2px; }
-.noRefund { padding: 10px 12px; border-radius: var(--ui-r); background: var(--app-warning-bg); }
-.disclaimer { margin: 0; font-size: .75rem; line-height: 1.6; color: var(--text-muted, var(--app-muted)); }
-.help { margin: 8px 0 0; font-size: .75rem; color: var(--text-muted, var(--app-muted)); }
-
-/* 계획서 결제 화면에서 묶음으로 넘어가는 링크 */
-.upsell { display: inline-flex; align-items: center; justify-content: center; gap: 2px; flex-wrap: wrap; margin-top: 8px; font-size: .875rem; font-weight: 700; color: var(--frame-accent); text-decoration: none; }
-.upsell small { margin-left: 4px; font-weight: 500; color: var(--app-muted); }
-/* '따로 사면 …원 ›' 은 한 덩어리로 줄을 바꾼다 — 좁은 화면에서 화살표만 다음 줄로 떨어졌다 */
-.upsellTail { display: inline-flex; align-items: center; white-space: nowrap; }
-
-/* 결제 안내 받을 휴대폰(선택) */
-.phone { display: grid; gap: 6px; }
-/* 라벨 글자는 공통 입력칸 라벨(components/app-field)과 같은 규격 — 주소 검색 줄처럼 <label> 이 아닌 칸도 같게 */
-.phone > span { font-size: .875rem; font-weight: 600; color: var(--app-text); }
-.phone span small { font-weight: 400; color: var(--app-muted); }
-/* 도메인 명의자 — 결제 전에 받는다 */
-.registrant { display: grid; gap: 10px; margin: 0 0 14px; padding: 14px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); }
-.registrant legend { padding: 0 6px; font-size: .875rem; font-weight: 800; color: var(--text-strong, var(--app-text)); }
-.registrant legend small { font-weight: 500; color: var(--app-muted); }
-.registrantRow { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; }
-
-/* 휴대폰 — 회색 바탕에 떠 있던 카드를 걷고 흰 바탕에 바로 놓는다. 100vh 로 잡으면 머리말(68px)
-   만큼 가운데가 아래로 밀려 처져 보였으므로, 머리말을 뺀 높이 안에서 가운데(아래 여백을 더 줘서
-   눈높이로 살짝 위)에 둔다. 내용이 길면 그냥 위에서부터 이어진다. 아이콘은 PC와 같은 둥근 네모(2026-11-27). */
-@media (max-width: 640px) {
-  .page {
-    min-height: calc(100svh - 68px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    place-items: center stretch;
-    padding: 24px 20px 140px;
-    background: var(--ui-card);
-  }
-  .card {
-    max-width: none;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-  }
-}
-
-/* 약관 동의 — 공용 동의 목록 */
-.consentList { margin: 6px 0 4px; }
-
-/* ── 아래 고정 결제 줄(네이버페이처럼) — 동의 줄 수·가격이 적힌 결제 단추가 화면 아래에 늘 보인다 ── */
-.page:has(.payBar) { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
-.payBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--ui-hair); background: var(--ui-card); box-shadow: none; }
-/* PC 에서 왼쪽 메뉴가 보이면 본문 쪽에만 — 메뉴 폭은 AppChrome(.side) 256px, 예전 틀 PlanShell 은 --app-rail-w 로 208px 를 알린다 */
+/* 아래 고정 결제 줄(네이버페이처럼) — 가격이 적힌 결제 단추가 화면 아래에 늘 보인다 */
+.payBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; justify-items: center; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--ui-hair); background: var(--ui-card); box-shadow: none; }
+/* PC 에서 왼쪽 메뉴가 보이면 본문 쪽에만 — 메뉴 폭은 AppChrome(.side) 가 --app-rail-w 로 알린다 */
 @media (min-width: 901px) { :global(body:has([data-app-rail]):not(:has([data-rail-hidden]))) .payBar { left: var(--app-rail-w, 272px); } }
-.payBarInner { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 920px; margin: 0 auto; }
-.payBarNote { margin: 0; color: var(--text-muted, var(--app-muted)); font-size: .875rem; line-height: 1.5; }
-.payBarButton { flex: 0 1 380px; }
-@media (max-width: 640px) {
-  .payBarInner { flex-direction: column; align-items: stretch; gap: 8px; }
-  .payBarNote { text-align: center; font-size: .8125rem; }
-  .payBarButton { flex: none; width: 100%; }
-}
-/* 동의 전에 결제를 누르면 데려가는 곳 */
-.consentAnchor { scroll-margin-top: 96px; }
-.nudge { margin: 0 0 4px; padding: 10px 12px; border-radius: var(--ui-r); background: var(--app-danger-bg); color: var(--app-danger); font-size: .8125rem; font-weight: 700; }
-
-/* 결제를 시작하지 못한 이유 — 아래 고정 결제 줄 안, 단추 바로 위 */
-.payBarError { max-width: 920px; margin: 0 auto 8px; color: var(--app-danger); font-size: .8125rem; font-weight: 600; line-height: 1.5; text-align: center; }
+.payBarButton { width: 100%; max-width: 480px; }
+.payBarError { width: 100%; max-width: 480px; margin: 0; color: var(--app-danger); font-size: .875rem; font-weight: 600; line-height: 1.5; }
 /* 결제를 아직 열지 않았을 때 붙는 고객센터 길 */
-.payBarError a,
-.notice a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-/* 결제할 수 없을 때 — 안내 아래 돌아가기 */
-.blockedBack { margin-top: 14px; }
-/* 판매자·사업자 정보 — 글줄 안 링크, 누르는 자리만 위아래로 넓힌다 */
-.disclaimer .infoLink { display: inline-block; padding: 12px 4px; margin: -12px -4px; }
+.payBarError a, .notice a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 
+/* ── 안내 · 결과 ── */
+.card { box-sizing: border-box; width: 100%; max-width: 460px; padding: 48px 32px; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); box-shadow: none; text-align: center; }
+/* 안내 아이콘 — 앱 공통 빈 화면 아이콘과 같은 모양(BusinessEmptyState.module.css) */
+.icon { box-sizing: border-box; display: grid; place-items: center; width: 60px; height: 60px; margin: 0 auto 16px; border-radius: var(--ui-r); background: var(--frame-tint); color: var(--frame-accent); }
+.icon svg { width: 28px; height: 28px; }
+.title { margin: 0 0 8px; color: var(--app-text); font-size: 1.375rem; font-weight: 700; line-height: 1.35; text-wrap: balance; word-break: keep-all; }
+.desc { margin: 0 0 24px; color: var(--app-body); font-size: .9375rem; line-height: 1.5; text-wrap: pretty; word-break: keep-all; }
+.primary { width: 100%; }
+/* 안내 · 결과 카드의 단추는 앱 공통 너비 — 빈 화면과 같은 규격(workspace-theme --app-state-button) */
+.card .primary { width: var(--app-state-button); max-width: 100%; }
+.nav svg { flex: none; }
 /* 결제 완료 뒤 자동 이동 안내 — 단추 아래 옅은 한 줄 */
-.autoNote { margin:10px 0 0; text-align:center; font-size:.8125rem; line-height:1.6; color:var(--text-muted, var(--app-muted)); }
-
-/* ── 두 칸 배치 ──
-   .summary 는 무엇을 사는지 · 값 · 제공 시점 · 안내 휴대폰. 휴대폰·태블릿에서는 상자 없이(display: contents) 예전처럼 한 줄로 쌓인다.
-   제공 시점과 휴대폰은 예전에 .terms(왼쪽 정렬) 안에 있었으므로 왼쪽 정렬과 아래 간격을 그대로 준다. */
-.summary { display: contents; }
-.summary > .supply, .noticePhone { text-align: left; margin-bottom: 10px; }
-/* PC(901px~) 결제 · 결제 결과 공통 — 본문 판 안의 스크롤 칸에서 100vh 를 최소 높이로 잡으면 머리줄(약 96px)만큼 늘 넘쳐
-   내용이 짧아도 스크롤이 생겼다(1280×800 · 1440×900 실측, 대표 지적 2026-11-27). 칸 높이만큼만 채우고, 넘치면 위에서부터 보이게(safe) 가운데 둔다. */
-@media (min-width: 901px) {
-  .page { box-sizing: border-box; min-height: 100%; place-items: safe center; }
-  /* 부모(작업 틀 안쪽)는 min-height 만 있어 100% 가 먹지 않았다 — 짧은 화면(결과 · 사업 없음)에서 회색 바탕이 중간에 끊기고 카드가 위에 붙었다(2026-11-27 점검).
-     부모를 한 칸 그리드로 바꿔 .page 가 부모 높이만큼 늘어나게 한다 */
-  *:has(> .page) { display: grid; }
-}
-/* PC(901px~): 왼쪽 요약 · 오른쪽 동의 두 칸으로 한 화면(1280×800)에 — 한 줄로 쌓으면 결제 화면도 아래로 내려야 했다(대표 지적 2026-11-27) */
-@media (min-width: 901px) {
-  .page:has(> .card > .terms) { padding: 20px 32px calc(84px + env(safe-area-inset-bottom)); }
-  .card:has(> .terms) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); grid-template-rows: auto 1fr; column-gap: 40px; align-items: start; max-width: 940px; padding: 30px 34px; text-align: left; }
-  .card:has(> .terms) > .summary { display: block; grid-column: 1; grid-row: 1; }
-  .card:has(> .terms) > .terms { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
-  .card:has(> .terms) > .note, .card:has(> .terms) > .back { grid-column: 1; justify-self: start; }
-  .card:has(> .terms) .icon { width: 48px; height: 48px; margin: 0 0 12px; }
-  .card:has(> .terms) .icon svg { width: 24px; height: 24px; }
-  .card:has(> .terms) .desc { margin-bottom: 16px; line-height: 1.65; }
-  .card:has(> .terms) .price { margin-bottom: 12px; padding: 14px 16px; }
-  .card:has(> .terms) .upsell { justify-content: flex-start; }
-  .card:has(> .terms) .consentList { margin: 0; }
+.autoNote { margin: 12px 0 0; color: var(--app-muted); font-size: .8125rem; line-height: 1.5; }
+@media (max-width: 640px) {
+  .page:not(.form) { min-height: calc(100svh - 68px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); place-items: center stretch; }
+  .card { max-width: none; padding: 0; border: 0; border-radius: 0; }
 }
 
 /* 아이콘 '띠링': 상자가 통 튀어 오르고 → 테두리 물결이 한 번 퍼지고 → 그림이 종처럼 살짝 흔들린다 */
@@ -236,4 +67,3 @@
 .card .icon::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--frame-accent); border-radius: inherit; opacity: 0; pointer-events: none; animation: state-icon-ring .7s ease-out .3s; }
 .card .icon > svg { transform-origin: 50% 15%; animation: state-icon-ding .65s ease-in-out .35s both; }
 @media (prefers-reduced-motion: reduce) { .card .icon, .card .icon::after, .card .icon > svg { animation: none; } }
-

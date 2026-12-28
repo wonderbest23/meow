@@ -30,7 +30,7 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /** 누가 떼나 — write 내가 써요 · issue 기관에서 떼요 · own 이미 가진 것(계약서 · 신분증 …) · official 담당 공무원이 확인해요(동의하면 안 내도 된다) */
 export const DOC_WHO = ["write", "issue", "own", "official"] as const;
 export type DocWho = typeof DOC_WHO[number];
-export const DOC_WHO_LABEL: Record<DocWho, string> = { write: "직접 써요", issue: "떼요", own: "가진 것", official: "공무원 확인" };
+export const DOC_WHO_LABEL: Record<DocWho, string> = { write: "직접 작성", issue: "발급", own: "보유", official: "공무원 확인" };
 const WHO_SOURCE: Record<DocWho, WorkSource> = { write: "make", issue: "issue", own: "own", official: "check" };
 
 const documentSchema = z.object({
@@ -86,8 +86,8 @@ export function checkRequirements(input: unknown, today: string, facts: readonly
     for (const doc of row.documents) {
       if (docIds.has(doc.id)) problems.push(`같은 서류 id: ${doc.id}`);
       docIds.add(doc.id);
-      if (doc.who !== "own" && !doc.where.url) problems.push(`${doc.name}: 떼는 곳 주소가 없어요`);
-      if (doc.where.url && !isPublicSource(doc.where.url)) problems.push(`${doc.name}: 떼는 곳이 공식 주소가 아니에요: ${doc.where.url}`);
+      if (doc.who !== "own" && !doc.where.url) problems.push(`${doc.name}: 발급처 주소가 없어요`);
+      if (doc.where.url && !isPublicSource(doc.where.url)) problems.push(`${doc.name}: 발급처가 공식 주소가 아니에요: ${doc.where.url}`);
       if (doc.evidence && !linked.some((fact) => fact && normalizeFactText(fact.answer).includes(normalizeFactText(doc.evidence!)))) problems.push(`${doc.name}: 근거 말이 가리킨 사실 답에 없어요: ${doc.evidence}`);
     }
     if (problems.length) { issues.push({ id: row.id, message: problems.join(" · ") }); continue; }

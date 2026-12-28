@@ -35,7 +35,7 @@ const COFFEE_PERIODS: Array<{ id: string; at: string; input: PeriodInput }> = [
       feedback: "웹 주문을 연 뒤 앱 없이 첫 주문하는 손님이 늘었어요. 추운 날 아침에는 픽업 대기 시간을 묻는 문의가 많았어요.",
       keep: "웹 주문 첫 화면과 8시 전 픽업 시간대",
       change: "추운 날 건수가 줄어요. 단골에게 구독을 먼저 안내해 볼게요.",
-      nextAction: "웹 주문 완료 화면에 원두 구독 안내 넣기",
+      nextAction: "웹 주문 완료 화면에 원두 구독 안내 추가",
       successCriterion: "2월 구독 가입 120명 이상",
     },
   },

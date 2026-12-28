@@ -146,28 +146,28 @@ async function main() {
     const sign = { id: "s", name: "request_signature", input: { document: "latest", signer_name: "김민지" } };
     const fields = { insurance: { value: "가입하지 않음", said: ["4대보험은 가입 안 해요."] }, extra: { value: "식대 지급(주말만)", said: ["특약은 식대 지급.", "주말만요"] } };
     const make = (more: Record<string, unknown> = {}) => ({ id: "m", name: "make_document", input: { title: "김민지 근로계약서", format: "docx", request: "근로계약서", ...more } });
-    const has = async (store: InstanceType<typeof MemoryArtifactStore>, id: string) => follow.documentText(await specOf(store, id)).match(/(?:4대 보험|그 밖의 약속): [^\n]*?(?= (?:그 밖의 약속|서명)|$)/g) ?? [];
+    const has = async (store: InstanceType<typeof MemoryArtifactStore>, id: string) => follow.documentText(await specOf(store, id)).match(/(?:4대 보험|특약 사항): [^\n]*?(?= (?:특약 사항|서명)|$)/g) ?? [];
     for (const older of [true, false]) {
       // AI 가 문서 없이 서명부터 불렀다 — 한 번 돌려보내고, AI 가 읽어 넘기면 그 약속이 든 문서에 서명
       const a = await world(older), one = await a.turn(message, history, [{ calls: [sign] }, { calls: [make({ fields })] }, {}]);
       assert.equal(one.tickets.length, 1, `예전 ${older}: 서명 카드 하나 — ${one.final}`);
       const text = follow.documentText(await specOf(a.store, one.tickets[0]!.artifactId));
-      assert.ok(text.includes("4대 보험: 가입하지 않음") && text.includes("그 밖의 약속: 식대 지급(주말만)"), text);
-      assert.ok(one.final.includes("- 4대 보험: 가입하지 않음\n- 그 밖의 약속: 식대 지급(주말만)\n다르면 말해 주세요."), one.final);
+      assert.ok(text.includes("4대 보험: 가입하지 않음") && text.includes("특약 사항: 식대 지급(주말만)"), text);
+      assert.ok(one.final.includes("- 4대 보험: 가입하지 않음\n- 특약 사항: 식대 지급(주말만)\n다르면 말해 주세요."), one.final);
       // 돌려보냈는데도 서명만 다시 불렀다 — 맴돌지 않고 문서를 만들되, 적지 않았다고 먼저 보여 준다. 말한 약속이 빠진 계약서로 서명 카드가 같은 차례에 나가지 않는다(2026-12-28)
       const b = await world(older), two = await b.turn(message, history, [{ calls: [sign] }, { calls: [{ ...sign, id: "s2" }] }, {}]);
       assert.equal(two.tickets.length, 0, two.final); assert.ok(two.final.includes("이대로 서명 받아 줘"), two.final);
       const past: typeof history = [...history, { role: "user", text: message }, { role: "assistant", text: two.final }], go = await b.turn("이대로 서명 받아 줘", past, [{ calls: [sign] }, {}]);
       assert.equal(go.tickets.length, 1, go.final); assert.ok(!go.final.includes("적지 않았어요"), go.final);
       assert.deepEqual(await has(b.store, go.tickets[0]!.artifactId), []);
-      assert.ok(two.final.includes("4대 보험은 아직 적지 않았어요") && two.final.includes("그 밖의 약속은 아직 적지 않았어요"), two.final);
+      assert.ok(two.final.includes("4대 보험은 아직 적지 않았어요") && two.final.includes("특약 사항은 아직 적지 않았어요"), two.final);
       // 약속을 빼고 make_document 를 불렀다
       const c = await world(older), three = await c.turn(message, history, [{ calls: [make()] }, {}]);
       assert.ok(three.final.includes("4대 보험은 아직 적지 않았어요"), three.final); assert.equal(three.tickets.length, 0, three.final);
       // 값에 손님이 하지 않은 말을 붙여 넘겼다(코드가 받지 않는다) — 약속이 빠진 채 카드가 나가지 않는다. 앞 차례에 한 말이어도 같다
       for (const [words, before] of [[message, history], [T2, [...history.slice(0, 0), { role: "user" as const, text: `${T1} ${PROMISES}` }, history[1]!]]] as const) {
         const f = await world(older), bad = { insurance: { value: "가입하지 않음(프리랜서 계약으로 처리)", said: ["4대보험은 가입 안 해요."] }, extra: fields.extra }, out = await f.turn(words, [...before], [{ calls: [make({ fields: bad })] }, {}]);
-        assert.equal(out.tickets.length, 0, out.final); assert.ok(out.final.includes("4대 보험은 아직 적지 않았어요") && out.final.includes("- 그 밖의 약속: 식대 지급(주말만)") && out.final.includes("이대로 서명 받아 줘"), out.final);
+        assert.equal(out.tickets.length, 0, out.final); assert.ok(out.final.includes("4대 보험은 아직 적지 않았어요") && out.final.includes("- 특약 사항: 식대 지급(주말만)") && out.final.includes("이대로 서명 받아 줘"), out.final);
       }
       // 손님이 꺼내지 않은 약속을 AI 가 지어냈다 — 적지 않고, 보통 손님의 카드는 그대로 나간다
       const g = await world(older), plain = await g.turn(T2, history, [{ calls: [make({ fields: { insurance: { value: "가입하지 않음", said: ["쉬는 시간 없음."] } } })] }, {}]);
@@ -231,8 +231,8 @@ async function main() {
     const sign = { id: "s", name: "request_signature", input: { document: "latest", signer_name: "김민지" } }, again = { ...sign, id: "s2" };
     const make = (more: Record<string, unknown> = {}) => ({ id: "m", name: "make_document", input: { title: "김민지 근로계약서", format: "docx", request: "근로계약서", ...more } });
     const starts: Array<[string, Record<string, { value: string; said: string[] }>, string, string[]]> = [
-      ["교통비도 월 5만원 지원해요.", { extra: { value: "교통비 월 5만원 지원", said: ["교통비도 월 5만원 지원해요."] } }, "- 그 밖의 약속: 교통비 월 5만원 지원", ["교통비 빼고 서명 받아 주세요", "그건 없던 걸로 하고 서명 받아 주세요", "시급은 12,000원으로 바꿔서 서명 받아 주세요"]],
-      ["그리고 밥값도 매일 주기로 했어요.", { extra: { value: "밥값 매일 지급", said: ["그리고 밥값도 매일 주기로 했어요."] } }, "- 그 밖의 약속: 밥값 매일 지급", ["아 밥값은 빼고 서명 받아 주세요"]],
+      ["교통비도 월 5만원 지원해요.", { extra: { value: "교통비 월 5만원 지원", said: ["교통비도 월 5만원 지원해요."] } }, "- 특약 사항: 교통비 월 5만원 지원", ["교통비 빼고 서명 받아 주세요", "그건 없던 걸로 하고 서명 받아 주세요", "시급은 12,000원으로 바꿔서 서명 받아 주세요"]],
+      ["그리고 밥값도 매일 주기로 했어요.", { extra: { value: "밥값 매일 지급", said: ["그리고 밥값도 매일 주기로 했어요."] } }, "- 특약 사항: 밥값 매일 지급", ["아 밥값은 빼고 서명 받아 주세요"]],
       ["고용이랑 산재만 들어 줄 거예요.", { insurance: { value: "고용 · 산재만", said: ["고용이랑 산재만 들어 줄 거예요."] } }, "- 4대 보험: 고용 · 산재만", ["아 그냥 다 들어 주는 걸로 바꿔서 서명 받아 주세요"]],
     ];
     for (const [words, fields, row, asksAgain] of starts) for (const change of asksAgain) {
@@ -288,7 +288,7 @@ async function main() {
       assert.equal(out.tickets.length, 1, out.final);
       const text = follow.documentText(await specOf(w.store, out.tickets[0]!.artifactId));
       assert.ok(/4대 보험: 가입(?!하지)/.test(text) && text.includes("밥값 매일 지급"), text);
-      assert.ok(out.final.includes("- 4대 보험: 가입\n- 그 밖의 약속: 밥값 매일 지급"), out.final);
+      assert.ok(out.final.includes("- 4대 보험: 가입\n- 특약 사항: 밥값 매일 지급"), out.final);
       assert.equal((await w.store.list("o".repeat(64))).length, 1, "같은 사람 계약서는 새 판으로");
     }
     // 다른 사람의 새 계약서 — 앞 사람의 약속은 들어가지도, 그 사람 계약서로 서명 카드가 나가지도 않는다
@@ -368,7 +368,7 @@ async function main() {
       call("이수진", { fields: { ...full, worker_name: "이수진", insurance: { value: "가입하지 않음", said: ["이수진은 4대보험 가입 안 해요."] } } }, "m2")] }, {}]);
     assert.equal(pair.tickets.length, 2, pair.final);
     const [kimPart, leePart] = [pair.final.slice(pair.final.indexOf("(김민지)"), pair.final.indexOf("(이수진)")), pair.final.slice(pair.final.indexOf("(이수진)"))];
-    assert.ok(kimPart.includes("- 4대 보험: 가입\n") && kimPart.includes("- 그 밖의 약속: 교통비 월 5만원 지급"), pair.final);
+    assert.ok(kimPart.includes("- 4대 보험: 가입\n") && kimPart.includes("- 특약 사항: 교통비 월 5만원 지급"), pair.final);
     assert.ok(leePart.includes("- 4대 보험: 가입하지 않음") && !leePart.includes("교통비 월"), pair.final);
     // ② 이름을 댄 말은 그 사람 계약서로 — AI 가 맨 위 문서 · 다른 이름을 넘겨도
     for (const words of ["김민지 계약서는 4대보험 가입으로 바꿔서 서명 받아 주세요", "민지 계약서 보험 가입으로 고쳐서 서명 받아 줘", "김민지 씨 계약서 4대보험 가입으로 바꿔서 서명 받아 주세요"]) for (const signer of ["김민지", "이수진"]) {
@@ -500,12 +500,12 @@ async function main() {
       const lee = (await w.rows()).find((row) => row.title.includes("이수진"))!.id;
       const out = await w.say(words, [{ calls: [sign("김민지", "a", w.id), sign("이수진", "b", lee)] }, {}]);
       assert.deepEqual(out.tickets.map((ticket) => ticket.artifactId).sort(), [w.id, lee].sort(), `${words} — ${out.final}`);
-      assert.ok(out.final.includes("근로계약서 (김민지)\n계약서에 이렇게 적혀 있어요.\n- 4대 보험: 가입하지 않음\n- 그 밖의 약속: 밥값 매일 지급"), `${words} — ${out.final}`);
+      assert.ok(out.final.includes("근로계약서 (김민지)\n계약서에 이렇게 적혀 있어요.\n- 4대 보험: 가입하지 않음\n- 특약 사항: 밥값 매일 지급"), `${words} — ${out.final}`);
     }
     { // 둘 다 약속이 있으면 — 사람마다 제목과 줄, 되풀이되는 말은 한 번
       const w = await one(true), LEE = "교통비 월 3만원 줘요."; await w.say(`${T2.replace("김민지", "이수진")} ${LEE}`, [{ calls: [call("이수진 근로계약서", { fields: { extra: { value: "교통비 월 3만원 지급", said: [LEE] } } })] }, {}]);
       const lee = (await w.rows()).find((row) => row.title.includes("이수진"))!.id, out = await w.say("둘 다 서명 받아 주세요", [{ calls: [sign("김민지", "a", w.id), sign("이수진", "b", lee)] }, {}]);
-      assert.equal(out.tickets.length, 2, out.final); assert.ok(out.final.endsWith("근로계약서 (김민지)\n- 4대 보험: 가입하지 않음\n- 그 밖의 약속: 밥값 매일 지급\n\n근로계약서 (이수진)\n- 그 밖의 약속: 교통비 월 3만원 지급\n\n다르면 말해 주세요."), out.final);
+      assert.equal(out.tickets.length, 2, out.final); assert.ok(out.final.endsWith("근로계약서 (김민지)\n- 4대 보험: 가입하지 않음\n- 특약 사항: 밥값 매일 지급\n\n근로계약서 (이수진)\n- 특약 사항: 교통비 월 3만원 지급\n\n다르면 말해 주세요."), out.final);
     }
     // ⑦ 성을 빼고 불러도, 이름 뒤에 어떤 말이 붙어도 그 사람이다 — '민지한테만 서명 받아 주세요'가 맨 위의 이수진 계약서로 갔다
     for (const [words, signers] of [["민지한테만 서명 받아 주세요", ["김민지", undefined]], ["민지부터 서명 받을게요", ["김민지", undefined]], ["민지계약서 서명 받아 주세요", ["김민지", undefined]], ["민지 먼저 서명 받아 주세요", ["김민지", "민지"]], ["민지거만 서명 받아 줘", ["김민지", undefined]], ["수진이 말고 민지한테만 서명 받아 주세요", ["김민지"]], ["이수진은 나중에요. 민지만 서명 받아 주세요", ["김민지"]], ["민지님께 서명 링크 보내 주세요", ["김민지", undefined]]] as const) for (const signer of signers) {

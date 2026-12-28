@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireAuthenticatedIdentity } from "../../../../../lib/api-auth";
 import { createPlanOrder, domainEntitlement, productName, sellableProduct } from "../../../../../lib/payments/plan-orders";
+import { homepageWorkSaleBlock } from "../../../../../lib/payments/homepage-work-orders";
+import { readHomepageWork } from "../../../../../lib/landing/homepage-work";
 import { planNotInMyList } from "../../../../../lib/payments/purchase-rules";
 import { nicepayClientKey, nicepayConfigured, nicepaySdkUrl } from "../../../../../lib/payments/nicepay-client";
 import { evaluatePlatformLaunchReadiness } from "../../../../../lib/platform-legal/domain";
@@ -20,12 +22,12 @@ const CARD_TERMS_KEYS = ["service", "privacy", "aiLimitations", "refund", "digit
 // (금액을 브라우저에서 만들지 않게 하려는 것)
 
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => ({}))) as { planId?: string; planType?: string; product?: string; domain?: string; noticePhone?: string; registrant?: unknown; terms?: Record<string, unknown> };
+  const body = (await request.json().catch(() => ({}))) as { planId?: string; planType?: string; product?: string; domain?: string; noticePhone?: string; wish?: string; registrant?: unknown; terms?: Record<string, unknown> };
   /* 결제 안내 문자 받을 휴대폰(선택) — 비우면 문자 없이 메일만. 적었는데 틀리면 결제 전에 알려 고치게 한다 */
   const rawPhone = typeof body.noticePhone === "string" ? body.noticePhone.slice(0, 30) : "";
   const noticePhone = rawPhone.trim() ? normalizeAlertPhone(rawPhone) : null;
   if (rawPhone.trim() && !noticePhone) {
-    return NextResponse.json({ error: "phone_invalid", message: "휴대폰 번호를 010으로 시작하는 11자리로 적어 주세요. 비워 둬도 결제할 수 있어요." }, { status: 400 });
+    return NextResponse.json({ error: "phone_invalid", message: "휴대폰 번호를 010으로 시작하는 11자리로 입력해 주세요. 비워 둬도 결제할 수 있어요." }, { status: 400 });
   }
   // 결제 전 필수 확인(약관·개인정보·AI 안내·환불 기준·제공 시점·청약철회 제한)은 계좌이체 주문과 같게 서버에서도 확인한다.
   if (!CARD_TERMS_KEYS.every((key) => body.terms?.[key] === true)) {
@@ -44,6 +46,10 @@ export async function POST(request: Request) {
   const planType = typeof body.planType === "string" ? body.planType.slice(0, 120) : "";
   if (!planId) {
     return NextResponse.json({ error: "plan_required", message: "결제할 사업 정보가 없어요. 홈페이지 화면에서 다시 시도해 주세요." }, { status: 400 });
+  }
+  /* 홈페이지 제작 — 담당자가 물어보고 다 만들었다고 알릴 번호가 꼭 있어야 한다 */
+  if (product === "homepage-make" && !noticePhone) {
+    return NextResponse.json({ error: "phone_required", message: "연락받을 휴대폰 번호를 적어 주세요." }, { status: 400 });
   }
   /* 도메인 구매 대행은 살 주소가 있어야 한다(.com·.kr·.co.kr) */
   const purchaseDomain = product === "domain-purchase" ? normalizePurchaseDomain(typeof body.domain === "string" ? body.domain : "") : null;
@@ -85,23 +91,29 @@ export async function POST(request: Request) {
   // 지운 문서·남의 문서 번호로는 결제하지 않는다
   const missing = await planNotInMyList(planId, identity.hash);
   if (missing) return missing;
-  const ent = await domainEntitlement(identity.userId, planId);
+  /* 홈페이지 제작 · 홈페이지 관리 — 파는 날부터, 이 사업에 살 수 있는 때만(lib/payments/homepage-work-orders.ts). 도메인 상품의 확인은 거치지 않는다 */
+  const homepageWork = product === "homepage-make" ? "make" as const : product === "homepage-care" ? "care" as const : null;
+  if (homepageWork) {
+    const block = await homepageWorkSaleBlock(homepageWork, identity.userId, identity.hash, planId);
+    if (block) return NextResponse.json({ error: block.error, message: block.message }, { status: block.status });
+  }
+  const ent = homepageWork ? null : await domainEntitlement(identity.userId, planId);
   // 이미 사 드린 주소를 다시 결제하면 갱신 — 새로 등록하지 않고(자동 등록·연결 알림 건너뜀) 운영자에게 '갱신'으로 알린다
-  renewal = Boolean(purchaseDomain && ent.purchase?.domain === purchaseDomain);
+  renewal = Boolean(purchaseDomain && ent?.purchase?.domain === purchaseDomain);
   // 오픈 범위(2026-10-08): 새 도메인 대신 사 드리기는 받지 않는다(자동 등록 미검증·.kr 은 손으로 처리) — 이미 사 드린 주소의 갱신만
   if (product === "domain-purchase" && !renewal) {
     return NextResponse.json({ error: "product_closed", message: "도메인을 대신 사 드리는 서비스는 지금 받지 않아요. 이미 가진 도메인은 연결할 수 있어요." }, { status: 410 });
   }
-  // 연결 설정(Cloudflare)이 없으면 결제만 받고 연결을 못 한다 — 결제 전에 막는다
-  if (!cloudflareSaasConfigured()) {
+  // 연결 설정(Cloudflare)이 없으면 결제만 받고 연결을 못 한다 — 결제 전에 막는다(홈페이지 제작에도 내 주소 1년이 들어 있다)
+  if (homepageWork !== "care" && !cloudflareSaasConfigured()) {
     return NextResponse.json({ error: "domain_unavailable", message: "도메인 연결을 지금 준비하고 있어요. 잠시 후 다시 시도해 주세요." }, { status: 503 });
   }
   /* 만료 30일 전부터 갱신을 받는다 — 그 전에는 이미 산 것 */
-  if (ent.active && ent.expiresAt && new Date(ent.expiresAt).getTime() - Date.now() > 30 * 86_400_000) {
+  if (ent?.active && ent.expiresAt && new Date(ent.expiresAt).getTime() - Date.now() > 30 * 86_400_000) {
     return NextResponse.json({ error: "already_paid", message: `이미 연결해 쓰고 있어요(${ent.expiresAt.slice(0, 10)}까지). 끝나기 30일 전부터 갱신할 수 있어요.` }, { status: 409 });
   }
   /* 새로 살 주소가 이미 남의 것이면 받지 않는다(우리가 사 준 주소의 갱신은 예외) */
-  if (purchaseDomain && ent.purchase?.domain !== purchaseDomain && (await checkDomainAvailability(purchaseDomain)) === "taken") {
+  if (purchaseDomain && ent?.purchase?.domain !== purchaseDomain && (await checkDomainAvailability(purchaseDomain)) === "taken") {
     return NextResponse.json({ error: "domain_taken", message: `${purchaseDomain} 은(는) 이미 다른 사람이 등록한 주소예요. 다른 주소를 골라 주세요.` }, { status: 409 });
   }
 
@@ -116,6 +128,7 @@ export async function POST(request: Request) {
       terms: Object.fromEntries(CARD_TERMS_KEYS.map((key) => [key, true])),
       ...(purchaseDomain ? { domainRequest: { domain: purchaseDomain, status: "requested" as const, ...(registrant?.ok ? { registrant: registrant.value } : {}), ...(renewal ? { renewal: true } : {}) } } : {}),
       ...(noticePhone ? { noticePhone } : {}),
+      ...(homepageWork ? { work: readHomepageWork({ wish: homepageWork === "make" ? body.wish : "" }) } : {}),
     });
     return NextResponse.json(
       {

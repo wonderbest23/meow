@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { currentBusinessDesign, currentNextAction, type CoachField, type CoachState } from "../../../lib/plan-builder/coach";
 import { type ExpertPatch } from "../../../lib/plan-builder/coach-expert";
-import { COACH_FIELD_LABELS } from "../../../lib/plan-builder/coach-presentation";
+import { COACH_FIELD_LABELS, shownFieldLabel } from "../../../lib/plan-builder/coach-presentation";
 import { planOwnerEpoch } from "../../../lib/plan-builder/plan-store";
 import styles from "./page.module.css";
 import { askConfirm } from "../../../components/confirm-dialog";
@@ -54,7 +54,7 @@ export default function BriefEditor({ coach, section, onSave, onClose, onDirty }
     document.addEventListener("click", navigate, true);
     return () => { window.removeEventListener("beforeunload", warn); document.removeEventListener("click", navigate, true); };
   }, [dirty, busy]);
-  async function cancel() { if (!busy && (!dirty || await askConfirm({ message: "저장하지 않은 수정을 취소할까요?", confirmLabel: "수정 취소", cancelLabel: "계속 고치기" }))) onClose(); }
+  async function cancel() { if (!busy && (!dirty || await askConfirm({ message: "저장하지 않은 수정을 취소할까요?", confirmLabel: "수정 취소", cancelLabel: "계속 수정하기" }))) onClose(); }
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (ownerEpoch.current !== planOwnerEpoch() || requestPending.current || !dirty) return;
@@ -80,8 +80,8 @@ export default function BriefEditor({ coach, section, onSave, onClose, onDirty }
     <div className={styles.briefScroll}>
       <h2>내용 수정</h2>
       {section === "intro" && field("title", "사업 이름", true)}
-      {keys.slice(0, 4).map(key => field(key, COACH_FIELD_LABELS[key], key === "business"))}
-      {keys.length > 4 && <details><summary>운영 정보 더 수정하기</summary>{keys.slice(4).map(key => field(key, COACH_FIELD_LABELS[key]))}</details>}
+      {keys.slice(0, 4).map(key => field(key, shownFieldLabel(COACH_FIELD_LABELS[key]), key === "business"))}
+      {keys.length > 4 && <details><summary>운영 정보 더 수정하기</summary>{keys.slice(4).map(key => field(key, shownFieldLabel(COACH_FIELD_LABELS[key])))}</details>}
       {section === "action" && <>{field("action", "먼저 할 일", true)}{field("doneWhen", "완료 기준", true)}{field("usableText", "바로 쓸 작업안", true)}</>}
       <p className={styles.note}>수정한 내용은 내가 입력한 정보로 저장돼요. 기존 문서는 그대로 보관됩니다.</p>
       {coach.revision !== base.revision && <p role="alert" className={styles.note}>다른 변경이 있어요. 입력 내용을 따로 확인한 뒤 취소하고 최신 내용에서 다시 수정해 주세요.</p>}

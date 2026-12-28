@@ -107,7 +107,7 @@ function WritingMap({ sections, written, onJump }: { sections: Array<{ key: stri
     <div className={styles.writingMapBar} aria-hidden="true">{sections.map(section => <i key={section.key} data-s={section.done ? "done" : section.key === current ? "now" : undefined} />)}<span>{done}/{sections.length} 완료</span></div>
     <ol>{sections.map(section => {
       const state = section.done ? "done" : section.key === current ? "now" : written.has(section.key) ? "redo" : "wait";
-      const label = state === "now" ? (written.has(section.key) ? "다시 쓰는 중" : "쓰는 중") : state === "redo" ? "다시 씀" : null;
+      const label = state === "now" ? (written.has(section.key) ? "다시 작성 중" : "작성 중") : state === "redo" ? "다시 작성됨" : null;
       return <li key={section.key} data-s={state}>{state === "done" ? <button type="button" onClick={() => onJump(section.key)}><b aria-hidden="true">✓</b>{section.title}</button> : <span><b aria-hidden="true" />{section.title}{label && <em>{label}</em>}</span>}</li>;
     })}</ol>
   </nav>;
@@ -121,14 +121,14 @@ function WritingStatus({ done, total, current, slim = false }: { done: number; t
    * data-writing-card 를 달지 않는다 — 새 장 따라가기가 이 줄이 아니라 새 장 머리로 내려가게.
    */
   if (slim) return current ? <div className={styles.writingSlim} data-writing-slim="">
-    <span className={styles.writingSlimLabel}>지금 쓰는 장</span>
+    <span className={styles.writingSlimLabel}>작성 중인 장</span>
     <p className={styles.writingSlimTitle}>{current}<i className={styles.caret} aria-hidden="true" /></p>
     <div className={styles.writingLines} aria-hidden="true"><i /><i /><i /></div>
   </div> : null;
   return <div className={styles.writing} role="status" aria-live="polite" data-writing-card="">
     <div className={styles.writingHead}><strong>사업계획서를 작성하고 있어요</strong><span>{done} / {total}</span></div>
     <progress value={done} max={total || 1} aria-label="작성한 항목" />
-    {current && <p className={styles.writingNow}>지금 쓰는 중 · <b>{current}</b><i className={styles.caret} aria-hidden="true" /></p>}
+    {current && <p className={styles.writingNow}>작성 중 · <b>{current}</b><i className={styles.caret} aria-hidden="true" /></p>}
     <div className={styles.writingLines} aria-hidden="true"><i /><i /><i /></div>
     <small>창을 닫아도 계속 써요.</small>
   </div>;
@@ -181,7 +181,7 @@ function StartPath({ planId, homepage }: { planId: string; homepage: HomepageSta
  * 사업마다 달라지는 숫자는 쓰지 않는다(아직 쓰지 않은 장이라 지어낸 값이 된다). 남은 항목에 따라 말이 맞게 고른다.
  */
 function chapterGain(chapter: { name: string; items: string[] }): string {
-  const parts = ([["문제와 해결", "손님이 왜 사는지"], ["핵심 고객", "누가 사는지"], ["상품·서비스", "무엇을 팔지"], ["가격 전략", "얼마에 팔지"], ["유통 전략", "어디서 팔지"], ["비용", "돈이 얼마나 드는지"], ["홍보 전략", "어떻게 알릴지"], ["12주 할 일과 매달 볼 숫자", "12주 동안 무엇을 할지"], ["인력 전략", "누구와 일할지"]] as const).filter(([title]) => chapter.items.includes(title)).map(([, gain]) => gain);
+  const parts = ([["문제와 해결", "구매 이유"], ["핵심 고객", "주요 고객"], ["상품·서비스", "판매 상품"], ["가격 전략", "판매 가격"], ["유통 전략", "판매 채널"], ["비용", "예상 비용"], ["홍보 전략", "홍보 방법"], ["12주 할 일과 매달 볼 숫자", "12주 일정"], ["인력 전략", "인력 계획"]] as const).filter(([title]) => chapter.items.includes(title)).map(([, gain]) => gain);
   return parts.length ? parts.slice(0, 4).join(", ") : chapter.items.join(" · ");
 }
 
@@ -251,7 +251,7 @@ export default function DocumentWorkspace(props: Props) {
   async function download(format: Format) {
     const view = "detailed" as const;
     const done = await props.onDownload(format, view);
-    if (done === true) { setModal(null); setToast("내려받았어요"); }
+    if (done === true) { setModal(null); setToast("다운로드했어요"); }
   }
   const announced = useRef<string | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -447,7 +447,7 @@ export default function DocumentWorkspace(props: Props) {
    * 작업실 안에서는 '대화로 고치기'가 장 머리·도구 줄에 따로 있어 이 단추는 바로 직접 고치기를 연다. 예전 화면만 고르는 창(대화로 · 직접)을 연다.
    */
   const chooseEdit = EDIT_CHAT && !!coachHref && !pane;
-  const editButton = (size: AppButtonSize = "default") => <AppButton variant="secondary" size={size} className={styles.secondary} disabled={!grouped.length || (factEditable && !!props.writing)} onClick={() => { if (factEditable) { /* 고를 방법이 하나뿐이면(채팅 수정 꺼짐) 창 없이 바로 문장 고치기로(대표 요청 2026-10-15) */ if (chooseEdit) setModal("edit"); else setFactMode(true); return; } setEditing(!editing); }}>{editing ? "수정 마치기" : factEditable && chooseEdit ? "고치기" : "직접 고치기"}</AppButton>;
+  const editButton = (size: AppButtonSize = "default") => <AppButton variant="secondary" size={size} className={styles.secondary} disabled={!grouped.length || (factEditable && !!props.writing)} onClick={() => { if (factEditable) { /* 고를 방법이 하나뿐이면(채팅 수정 꺼짐) 창 없이 바로 문장 고치기로(대표 요청 2026-10-15) */ if (chooseEdit) setModal("edit"); else setFactMode(true); return; } setEditing(!editing); }}>{editing ? "수정 완료" : factEditable && chooseEdit ? "수정" : "직접 수정"}</AppButton>;
   /*
    * 3단계(작업실 안): 장마다 '대화로 고치기' — 대화 칸 입력창을 그 장 고치기로 연다(nav.composeInChat).
    * 고치기는 대화 칸의 기존 채팅 수정(바꿀 사실 카드 → 바꾸기/그대로 두기)이 맡는다 — 계획서 칸은 plan-section 처리기를 등록하지 않는다.
@@ -464,15 +464,15 @@ export default function DocumentWorkspace(props: Props) {
   /* 작업실은 장 머리에 '대화로 고치기'만 — '직접 고치기'는 PC 칸 위 얇은 줄 · ⋯ 메뉴, 휴대폰 페이지 알약 메뉴에 하나(plan-edit) */
   const directInChapter = directEditable && !studioHeader;
   const chapterActions = (index: number, name: string) => !pane || isSample || !planId || factMode || editing || !(chatEdit || directInChapter) ? undefined : <>
-    {chatEdit && <AppButton type="button" variant="text" size="small" className={`${styles.chapterAction} ${styles.chapterChatAction}`} aria-label={`${partLabel(name)} — 대화로 고치기`} onClick={() => askChatEdit(index)}><MessageSquare size={14} aria-hidden="true" />대화로 고치기</AppButton>}
-    {directInChapter && <AppButton type="button" variant="text" size="small" className={styles.chapterAction} aria-label={`${partLabel(name)} — 직접 고치기`} onClick={directEdit}><PenLine size={14} aria-hidden="true" />직접 고치기</AppButton>}
+    {chatEdit && <AppButton type="button" variant="text" size="small" className={`${styles.chapterAction} ${styles.chapterChatAction}`} aria-label={`${partLabel(name)} — 대화로 수정`} onClick={() => askChatEdit(index)}><MessageSquare size={14} aria-hidden="true" />대화로 수정</AppButton>}
+    {directInChapter && <AppButton type="button" variant="text" size="small" className={styles.chapterAction} aria-label={`${partLabel(name)} — 직접 수정`} onClick={directEdit}><PenLine size={14} aria-hidden="true" />직접 수정</AppButton>}
   </>;
   /*
    */
   const actionButtons = (size: AppButtonSize = "default") => factMode ? <>
     <AppButton variant="secondary" size={size} className={styles.secondary} onClick={async () => {
       setFactMode(false); setFactPick(null);
-    }}>수정 마치기</AppButton>
+    }}>수정 완료</AppButton>
     {/* 반영 단추는 여기 하나뿐 — 노란 카드에도 있어 두 번 보였다(대표 결정 r39). 바로 다시 쓸까요? 확인창을 연다 */}
   </> : isSample ? null /* 예시에는 단추 없음 — 내 사업 시작은 대화 칸·첫 화면에 있어 여기서는 헷갈리기만 했다(2026-11-10 사장님) */ : <>
     {/* 한 장 요약은 읽기 전용 요약이라 수정 단추를 두지 않는다 · 내려받기는 문서 위 '작성 완료' 옆으로 옮겼다(대표 요청 2026-10-17) */}
@@ -496,7 +496,7 @@ export default function DocumentWorkspace(props: Props) {
     const headerDownload = canDownloadDoc && !nav?.toolbarTools;
     if (!studioHeader || isSample || (!headerDownload && !headerNext)) return null;
     return <div className={`${paneHeader.group} ${paneHeader.wideOnly}`} onClickCapture={paneLinkCapture(nav, planId)}>
-      {headerDownload && <AppButton variant="secondary" size="small" className={paneHeader.btn} aria-label="내려받기" onClick={() => setModal("download")}><Download size={15} aria-hidden="true" /><span className={paneHeader.label}>내려받기</span></AppButton>}
+      {headerDownload && <AppButton variant="secondary" size="small" className={paneHeader.btn} aria-label="다운로드" onClick={() => setModal("download")}><Download size={15} aria-hidden="true" /><span className={paneHeader.label}>다운로드</span></AppButton>}
       {headerNext && planId && <NextStepButton planId={planId} homepage={homepage} header />}
     </div>;
   }, [studioHeader, isSample, canDownloadDoc, headerNext, planId, homepage, nav]);
@@ -599,7 +599,7 @@ export default function DocumentWorkspace(props: Props) {
   const front = !props.writing && !factMode && !editing && (continuous || chapter === 0);
   const moneyStrip = front && (props.summary?.lead || props.summary?.easy)
     ? <div className={styles.moneyWrap}>{props.summary.lead && <PlanLeadCard lead={props.summary.lead} />}{props.summary.easy && <MoneyStrip easy={props.summary.easy} folded={!!props.summary.lead} />}</div> : null;
-  const stripEdit = <button type="button" className={styles.stripButton} disabled={!grouped.length || (factEditable && !!props.writing)} onClick={() => { if (factEditable) { setFactMode(true); return; } setEditing(!editing); }}><PenLine size={14} aria-hidden="true" />{editing ? "수정 마치기" : "직접 고치기"}</button>;
+  const stripEdit = <button type="button" className={styles.stripButton} disabled={!grouped.length || (factEditable && !!props.writing)} onClick={() => { if (factEditable) { setFactMode(true); return; } setEditing(!editing); }}><PenLine size={14} aria-hidden="true" />{editing ? "수정 완료" : "직접 수정"}</button>;
   return <Root ref={rootRef as never} className={`${frame.page} ${styles.page}`} data-embedded={pane ? "" : undefined} data-studio-pc={studioPc ? "" : undefined} data-bar-hidden={studioHeader && !wide && !factMode ? "" : undefined} onClickCapture={paneLinkCapture(nav, planId)}>
     <BusinessAppChrome title="사업계획서" backHref={back} showRail={!isSample} documentToc={documentToc} titleHeading={!bodyTitle}>
       {!ready ? <PlanLoading fill variant="compact" note="문서를 불러오고 있어요" /> : <div className={styles.layout}>
@@ -630,7 +630,7 @@ export default function DocumentWorkspace(props: Props) {
           {props.summaryError && <p className={styles.notice} role="alert">{props.summaryError}</p>}
           {!!props.missing?.length && !props.writing && !isSample && <div className={`${styles.notice} ${styles.missingNotice}`} role="status" data-missing-notice><span>‘{props.missing.join("’ · ‘")}’ 항목을 만들지 못했어요.</span>{pane ? <AppButton type="button" variant="secondary" size="small" onClick={() => sendStudioCommand("plan-retry")}><RefreshCw size={15} aria-hidden="true" />다시 만들기</AppButton> : coachHref && <AppButton variant="secondary" size="small" href={coachHref}>대화에서 다시 만들기</AppButton>}</div>}
           <div ref={node => { scroll.current = node; setScrollNode(node); }} className={styles.scroll} tabIndex={0} aria-label="사업계획서 본문" data-fact-mode={factMode || undefined} onScroll={() => setFactPick(null)}>
-            {!factMode && grouped.length > 0 && <div className={styles.emphasisBar}><button type="button" aria-pressed={emphasis} onClick={() => { const next = !emphasis; setEmphasis(next); try { localStorage.setItem("oneul-plan-emphasis", next ? "on" : "off"); } catch { /* 못 적어도 이번에는 바뀐다 */ } }}><Highlighter size={15} aria-hidden="true" />{/* 무슨 단추인지 이름으로 말한다 — '숫자 강조'만으로는 뜻을 몰랐다(손님 여정 2026-11-30 장면 18) */}금액·숫자에 색 칠하기{/* 켜짐 · 꺼짐을 색으로만 알리지 않는다(손님 여정 2026-11-30 2회차 장면 23) */}<span data-emphasis-state>{emphasis ? "켜짐" : "꺼짐"}</span></button></div>}
+            {!factMode && grouped.length > 0 && <div className={styles.emphasisBar}><button type="button" aria-pressed={emphasis} onClick={() => { const next = !emphasis; setEmphasis(next); try { localStorage.setItem("oneul-plan-emphasis", next ? "on" : "off"); } catch { /* 못 적어도 이번에는 바뀐다 */ } }}><Highlighter size={15} aria-hidden="true" />{/* 무슨 단추인지 이름으로 말한다 — '숫자 강조'만으로는 뜻을 몰랐다(손님 여정 2026-11-30 장면 18) */}금액·숫자 강조{/* 켜짐 · 꺼짐을 색으로만 알리지 않는다(손님 여정 2026-11-30 2회차 장면 23) */}<span data-emphasis-state>{emphasis ? "켜짐" : "꺼짐"}</span></button></div>}
             {/* 완료 알림은 본문과 함께 올라간다(예전엔 위에 고정돼 장마다 85px 를 가렸다) */}
             {celebrate && <div className={styles.completionNotice} role="status" aria-live="polite"><span className={styles.completeMark}><Check size={22} aria-hidden="true" /></span><div><strong>사업계획서 작성이 끝났어요</strong>{planId && !studioHeader && <SecondaryNext planId={planId} homepage={homepage} />}</div><button aria-label="완료 알림 닫기" onClick={() => setCelebrate(false)}><X size={18} /></button></div>}
             {notMade && props.writing ? <article className={styles.article}><DocumentReadHeading level={pane ? 2 : 1} studio={studioHeader} title={title} planType={props.planType} isSample={isSample} identity={props.identity} /><WritingStatus {...props.writing} slim={!!pane} /></article> : notMade ? <EmptyState className={styles.empty} data-pane={pane ? "" : undefined} data-not-made="" icon={FileText} heading={pane ? "h2" : "h1"} title="아직 만들기 전이에요"
@@ -644,13 +644,13 @@ export default function DocumentWorkspace(props: Props) {
               <DocumentReadHeading level={pane ? 2 : 1} studio={studioHeader} pc={studioPc} title={title} planType={props.planType} isSample={isSample} completed={!!props.completionKey} identity={props.identity} onDownload={grouped.length && !nav?.toolbarTools ? () => setModal("download") : undefined} compact={!continuous && chapter > 0} />
                             {props.writing && !pane && <WritingStatus {...props.writing} />}
                             {props.writing?.sections?.length && pane && !factMode ? <WritingMap sections={props.writing.sections} written={writtenKeys} onJump={key => document.getElementById(`sec-${key.replace("/", "-")}`)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })} /> : null}
-                            {props.writing && arrival && arrival.index !== chapter && !continuous && <button type="button" className={styles.arrival} onClick={() => { setChapter(arrival.index); const id = arrival.id; setArrival(null); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })); }}>새 항목이 써졌어요 · <b>{arrival.title}</b> 보기<ChevronRight size={18} aria-hidden="true" /></button>}
+                            {props.writing && arrival && arrival.index !== chapter && !continuous && <button type="button" className={styles.arrival} onClick={() => { setChapter(arrival.index); const id = arrival.id; setArrival(null); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })); }}>새 항목이 작성됐어요 · <b>{arrival.title}</b> 보기<ChevronRight size={18} aria-hidden="true" /></button>}
               {factMode && <FactCard edit={facts} onPick={(id, rect) => setFactPick({ id, rect })} onRetry={retryReflect} />}
               {props.notice && !props.paid && !props.writing && !factMode && <div className={`${styles.notice} ${styles.noticeRow}`} role="status"><span>{props.notice}</span>{factEditable && facts.snapshot?.documentStatus === "stale" ? null
-                : factEditable ? <AppButton type="button" variant="primary" size="small" className={styles.noticeAction} onClick={() => { setFactMode(true); }}>직접 고치기</AppButton> : coachHref && <AppButton variant="primary" size="small" className={styles.noticeAction} href={coachHref}>대화로 고치기</AppButton>}{facts.error && <span className={styles.factError} role="alert">{facts.error.message} {facts.error.href && <Link href={facts.error.href}>{facts.error.label}</Link>}{facts.error.retry && <AppButton type="button" variant="secondary" size="small" className={styles.factRetry} disabled={facts.busy} onClick={retryReflect}><RefreshCw size={15} aria-hidden="true" />다시 시도</AppButton>}</span>}</div>}
+                : factEditable ? <AppButton type="button" variant="primary" size="small" className={styles.noticeAction} onClick={() => { setFactMode(true); }}>직접 수정</AppButton> : coachHref && <AppButton variant="primary" size="small" className={styles.noticeAction} href={coachHref}>대화로 수정</AppButton>}{facts.error && <span className={styles.factError} role="alert">{facts.error.message} {facts.error.href && <Link href={facts.error.href}>{facts.error.label}</Link>}{facts.error.retry && <AppButton type="button" variant="secondary" size="small" className={styles.factRetry} disabled={facts.busy} onClick={retryReflect}><RefreshCw size={15} aria-hidden="true" />다시 시도</AppButton>}</span>}</div>}
               {grouped.map(([name, list], index) => (continuous || chapter === index) && <div key={name} className={styles.chapter} data-changing={(studioPc && list.some(section => previews.has(section.key))) || undefined}>
                 <DocumentChapterHeading title={name} sub={props.subs?.get(name)} pc={studioPc} lead={studioPc && index === 0 ? props.identity : undefined}
-                  actions={studioPc && list.some(section => previews.has(section.key)) ? <><StatusBadge tone="info">대화로 고치는 중</StatusBadge>{chapterActions(index, name)}</> : chapterActions(index, name)} />
+                  actions={studioPc && list.some(section => previews.has(section.key)) ? <><StatusBadge tone="info">대화로 수정 중</StatusBadge>{chapterActions(index, name)}</> : chapterActions(index, name)} />
                 {/* 전체 문서 돈 이야기가 처음 나오는 장 머리 — 표를 읽기 전에 이 계획의 좋은 점을 계산 값으로 먼저 보인다(대표 결정 2026-11-13) */}
                 {props.summary?.easy && !isSample && !factMode && index === grouped.findIndex(([, items]) => items.some(section => section.key.startsWith("financials/"))) && <GoodPoints easy={props.summary.easy} />}
                 {/* 결론 카드가 맨 앞에 있으면 사업명 · 업종 · 진행 단계를 되풀이하는 표는 화면에 두지 않는다(내려받는 PDF · Word 의 양식에는 그대로) */}
@@ -681,14 +681,14 @@ export default function DocumentWorkspace(props: Props) {
                   <small>{chapter.items.join(" · ")}</small>
                 </li>)}</ol>
                 {/* PC 작업실만 여기 단추 — 휴대폰 · 좁은 화면은 아래 고정 단추가 맡는다(두 번 보이지 않게) */}
-                {studioPc && <AppButton variant="primary" className={styles.restContinue} href={props.restOutline.href}>이어서 쓰기<ChevronRight size={18} aria-hidden="true" /></AppButton>}
+                {studioPc && <AppButton variant="primary" className={styles.restContinue} href={props.restOutline.href}>이어서 작성<ChevronRight size={18} aria-hidden="true" /></AppButton>}
               </section>}
               {/* 마지막 장 끝 — 읽은 자리에서 실제 시작으로(start-path.ts). 쓰는 중 · 안 쓴 항목이 남음 · 예시에는 두지 않는다 */}
               {showNext && planId && !editing && !factMode && (continuous || chapter === grouped.length - 1) && <StartPath planId={planId} homepage={homepage} />}
               {!continuous && !studioPc && <nav className={styles.paging} aria-label="문서 장 이동"><button disabled={chapter === 0} onClick={() => selectChapter(chapter - 1)}><ChevronLeft size={18} />이전 장</button><button disabled={chapter === grouped.length - 1} onClick={() => selectChapter(chapter + 1)}>다음 장<ChevronRight size={18} /></button></nav>}
               {/* 휴대폰 · 좁은 화면: 이어 쓰기 단추를 화면 아래에 늘 붙여 둔다 — 카드를 끝까지 내려야 단추가 나왔다(대표 지적 2026-11-27) */}
               {props.restOutline && !props.writing && !factMode && !studioPc && <div className={styles.stickyContinue} data-sticky-continue>
-                <AppButton variant="primary" className={styles.stickyContinueButton} href={props.restOutline.href}>이어서 쓰기<ChevronRight size={18} aria-hidden="true" /></AppButton>
+                <AppButton variant="primary" className={styles.stickyContinueButton} href={props.restOutline.href}>이어서 작성<ChevronRight size={18} aria-hidden="true" /></AppButton>
               </div>}
               {props.writing && pane && !factMode && <WritingStatus {...props.writing} slim />}
                           </article></>}
@@ -705,10 +705,10 @@ export default function DocumentWorkspace(props: Props) {
       </div>}
     </BusinessAppChrome>
     <dialog ref={dialog} className={styles.dialog} onCancel={() => setModal(null)} onClose={() => setModal(null)} onClick={event => { if (event.target === event.currentTarget) { const r = event.currentTarget.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) setModal(null); } }} aria-labelledby="document-dialog-title">
-      <header className={styles.dialogHeader}><h2 id="document-dialog-title">{modal === "toc" ? "어디부터 볼까요?" : modal === "edit" ? "어떻게 고칠까요?" : "계획서 내려받기"}</h2><button aria-label="닫기" onClick={() => setModal(null)}><X size={22} /></button></header>
+      <header className={styles.dialogHeader}><h2 id="document-dialog-title">{modal === "toc" ? "어디부터 볼까요?" : modal === "edit" ? "어떻게 고칠까요?" : "계획서 다운로드"}</h2><button aria-label="닫기" onClick={() => setModal(null)}><X size={22} /></button></header>
       {modal === "edit" ? <div className={styles.editChoices}>
-        {EDIT_CHAT && coachHref && <Link href={`${coachHref}&edit=chat`} onClick={() => setModal(null)}><strong>대화로 고치기</strong><small>“가격을 올려줘”처럼 말하기</small></Link>}
-        <button onClick={() => { setModal(null); setFactMode(true); }}><strong>직접 고치기</strong><small>숫자·사실을 눌러 바꾸기</small></button>
+        {EDIT_CHAT && coachHref && <Link href={`${coachHref}&edit=chat`} onClick={() => setModal(null)}><strong>대화로 수정</strong><small>“가격을 올려줘”처럼 말하기</small></Link>}
+        <button onClick={() => { setModal(null); setFactMode(true); }}><strong>직접 수정</strong><small>숫자·사실을 눌러 변경</small></button>
       </div> : modal === "toc" ? toc() : <div className={styles.downloads}>
         {props.loggedOut && <p className={styles.notice}>로그인하면 파일을 받을 수 있어요.</p>}
         {props.accessError ? <div className={styles.notice} role="alert">이용 권한을 확인하지 못했어요. <button className={styles.help} onClick={props.onRetryAccess}>다시 확인</button></div> : props.accessPending && <p role="status">이용 권한을 확인하고 있어요.</p>}

@@ -53,7 +53,7 @@ const CAPITAL_ITEMS: Record<BusinessStructure["capital"], string[]> = {
   remote: ["노트북·소프트웨어 도구", "홈페이지·결제 수단", "초기 홍보", "예비 운전자금(월 고정비 × 3개월 기준)"],
   mixed: ["사업 구성에 맞춰 매장·설비·차량·도구 항목을 고른다", "초기 홍보", "예비 운전자금(월 고정비 × 3개월 기준)"],
 };
-const AXIS_LABEL: Record<(typeof STRUCTURE_AXES)[number], string> = { payer: "고객·지불자", offering: "제공하는 것", delivery: "전달 방식", revenue: "수익 방식", sides: "시장 구조", license: "인허가" };
+const AXIS_LABEL: Record<(typeof STRUCTURE_AXES)[number], string> = { payer: "고객·지불자", offering: "제공 상품", delivery: "전달 방식", revenue: "수익 방식", sides: "시장 구조", license: "인허가" };
 /*
  * 수익 방식·시장 구조별 작성 관점 — 사실이 아니라 '이 사업 형태의 계획서가 반드시 답해야 할 질문' 목록이다.
  * 업종이 달라도 같은 돈 버는 방식이면 같은 논리를 쓴다(예약 앱이 반려동물이든 병원이든 공급자 확보 → 예약 → 결제 → 수수료 → 재방문).

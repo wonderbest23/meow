@@ -191,6 +191,8 @@
 .primary44:hover:not(:disabled) { background:color-mix(in srgb, var(--rest-fill) 92%, black); }
 /* 주 단추가 없을 때의 빈자리 — 가운데 페이지 알약이 한쪽으로 쏠리지 않게 돌아가기 단추와 같은 너비 */
 .mHeadSpace { flex:none; width:44px; height:44px; }
+/* 칸에 다른 일을 하는 채운 단추가 있을 때 — 채우지 않는다(채운 단추는 한 화면에 하나) */
+.quiet44, .quiet44:hover:not(:disabled) { border:1px solid var(--app-line-strong); background:var(--app-surface); color:var(--app-text); }
 .primary44:disabled { background:var(--app-line-strong); cursor:default; }
 @media (max-width:359px) { .primary44 { padding:10px 12px; } }
 

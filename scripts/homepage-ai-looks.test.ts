@@ -136,10 +136,9 @@ async function main() {
     /* 디자인이 다르면(설계도가 남아 있어도) 쉰다 — 예전 분위기 그대로 */
     assert.equal(activeLook({ ...data, brainwave: { ...data.brainwave!, page: "0-290" } }), null);
     assert.deepEqual(landingLook({ theme: "warm", brainwave: { page: "0-290" } }).attributes, {});
-    /* 분위기 단추는 설계도를 뗀다(편집기 homepage-kit-panel) */
+    /* 분위기(색) 고르기는 없다 — 색은 고른 디자인을 따라온다(2026-12-28 사장님 "색상은 왜 선택하며"). 그래서 설계도와 어긋난 색이 생기지 않는다 */
     const panel = read("components/homepage-kit-panel.tsx");
-    assert.match(panel, /onChange\(\{ \.\.\.draft, pageData: withTheme\(draft\.pageData!, theme\.id\) \}\)/);
-    assert.match(panel, /delete next\.look;/);
+    assert.doesNotMatch(panel, /withTheme|HOMEPAGE_THEMES|theme\.id|delete next\.look/);
     /* 그려 두기 저장(lookDrafts.at)은 사장님 손이 아니다 — 고르는 화면이 그대로 보인다 */
     const drawn = { ...draft, pageData: { ...draft.pageData!, lookDrafts: { at: "2026-12-18T01:00:39.000Z", items: makeDesignLooks(seeded(5)).map((item) => ({ look: item, image: "" })) } } };
     assert.ok(needsHomepagePick(siteOf(drawn, { updatedAt: "2026-12-18T01:00:40.000Z" })));
@@ -256,7 +255,7 @@ async function main() {
     assert.match(read("app/plan/homepage/HomepagePickThree.module.css"), /\.mockup \{[^}]*object-fit: contain;/);
     assert.match(picker, /const optionKey = \(option: HomepageDraftOption\) => option\.look\?\.id \?\?/, "셋이 같은 디자인이라 열쇠는 설계도 id");
     const names = makeDesignLooks(seeded(2)).map((look) => { const keys = homepagePickNameKeys({ page: LOOK_PAGE, theme: undefined, look }); return `${CATALOGS.ko[keys.mood as keyof typeof CATALOGS.ko]} ${CATALOGS.ko[keys.design as keyof typeof CATALOGS.ko]}`; });
-    assert.deepEqual(names, ["사진이 큰 시안", "글이 깔끔한 시안", "색이 과감한 시안"]);
+    assert.deepEqual(names, ["사진 중심 시안", "글 중심 시안", "색상 강조 시안"]);
     for (const locale of ["ko", "en", "ja", "zh", "vi"] as const) {
       const table = CATALOGS[locale] as Record<string, string>;
       for (const key of ["homepage.pick.look.photo", "homepage.pick.look.text", "homepage.pick.look.bold", "homepage.pick.look.design", "homepage.pick.drafting", "homepage.pick.mockupNote"]) assert.ok(table[key]?.trim(), `${locale} ${key}`);

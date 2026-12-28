@@ -579,7 +579,7 @@ export const TALK_TOOLS: TalkTool[] = [
     description: "What you can take on: any task a browser can do, looking things up, documents and the rest - plus the sites and tasks 오늘창업 already knows well (open now) and those still being prepared. The known list is a memo, not a limit.",
     input_schema: { type: "object", properties: {} },
     async run(context) {
-      context.turn?.say.push(`말씀만 하시면 웬만한 일은 제가 맡아요. 특히 잘 아는 일: ${AGENT_RECIPES.filter((recipe) => recipe.status === "ready").map((recipe) => recipe.title).join(", ")}.`);
+      context.turn?.say.push(`말씀만 하시면 웬만한 일은 제가 맡아요. 전문 분야: ${AGENT_RECIPES.filter((recipe) => recipe.status === "ready").map((recipe) => recipe.title).join(", ")}.`);
       return {
         can_do: "Anything a browser can do on public websites (look up, compare, fill in forms - stopping before hard-to-undo buttons as the rules say), web research, documents. Not limited to the lists below.",
         open_now: AGENT_RECIPES.filter((recipe) => recipe.status === "ready").map((recipe) => ({ id: recipe.id, name: recipe.title, what: recipe.summary, founder_does: recipe.customerActions })),

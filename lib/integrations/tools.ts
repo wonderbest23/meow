@@ -98,7 +98,7 @@ export const SEND_TEXT_TOOL: TalkTool = {
     const estimate = textEstimate(texting.entry, type, who.to.length);
     const ticket = await integrations.textTicket({ id: callId, provider: texting.entry.id, from, to: who.to, type, text, ...(template ? { template } : {}) });
     const rows = [
-      { name: "보내는 번호", value: showNumber(from) },
+      { name: "발신번호", value: showNumber(from) },
       { name: "받는 사람", value: who.to.map(showNumber).join(", ") },
       ...(templateName ? [{ name: "템플릿", value: templateName }] : []),
       { name: "글", value: text },
@@ -195,7 +195,7 @@ export const REQUEST_SIGNATURE_TOOL: TalkTool = {
     const rows = [
       { name: "문서", value: doc.title },
       { name: "서명할 사람", value: name },
-      { name: "받을 곳", value: signer.via === "kakao" ? `카카오톡 ${showNumber(signer.contact)}` : `메일 ${signer.contact}` },
+      { name: "수신처", value: signer.via === "kakao" ? `카카오톡 ${showNumber(signer.contact)}` : `메일 ${signer.contact}` },
       { name: "기한", value: `${days}일` },
     ];
     await showSignedDocument(context, doc, callId);

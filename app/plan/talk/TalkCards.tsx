@@ -262,7 +262,7 @@ function FoldedLine({ kind, title, state, done = false, outcome }: { kind: "work
 
 /* ── (예전 대화에 남은) 값 요약 카드 ── 내용만 보인다. 시작은 말로 한다("사업자등록 해 줘") */
 function ValuesCard({ card, live, onOpen }: { card: Extract<TalkCard, { kind: "task" }>; live: boolean; onOpen: Open }) {
-  if (!live) return <FoldedLine kind="task" title={card.title} state={card.outcome?.status === "done" ? "끝났어요" : "지난 일"} done={card.outcome?.status === "done"} outcome={card.outcome?.status} />;
+  if (!live) return <FoldedLine kind="task" title={card.title} state={card.outcome?.status === "done" ? "끝났어요" : "지난 작업"} done={card.outcome?.status === "done"} outcome={card.outcome?.status} />;
   if (card.outcome?.status === "done") return <section className={styles.card} data-talk-card="task" data-outcome="done">
     <strong data-card-title=""><CardTitle title={card.title} tag={CARD_STATUS.task.done} state="done" tone="done" /></strong>
     {cardFactLine(card.outcome.line) ? <p className={styles.cardLine}>{card.outcome.line}</p> : null}
@@ -284,5 +284,5 @@ function ValuesCard({ card, live, onOpen }: { card: Extract<TalkCard, { kind: "t
 function LiveTaskRows({ card }: { card: Extract<TalkCard, { kind: "task" }> }) {
   const rows = useTaskRows(card.planId, card.recipeId, card.rows);
   if (!rows.length) return null;
-  return <dl className={styles.rows}>{rows.map((row) => <div key={row.label}><dt>{row.label}</dt><dd><span>{row.value}</span>{row.guess && <StatusBadge tone="neutral">짐작</StatusBadge>}</dd></div>)}</dl>;
+  return <dl className={styles.rows}>{rows.map((row) => <div key={row.label}><dt>{row.label}</dt><dd><span>{row.value}</span>{row.guess && <StatusBadge tone="neutral">추정</StatusBadge>}</dd></div>)}</dl>;
 }

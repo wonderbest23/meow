@@ -91,7 +91,7 @@ export default function InquiriesPage() {
    * 빈 화면 제목 — 공개한 홈페이지가 없으면(문의도 0) 제목 아래 세 걸음 안내(① 홈페이지 만들기 ② 공개하기 ③ 손님 문의 받기)를 그린다.
    * 2차 시안(2026-12-16 사장님) — 값 lib/look/sub-v2-help.json · 규칙 시험 scripts/rule-sub-v2-help.test.ts. 다른 빈 화면(문의 없음 · 답할 것 없음)은 공통 EmptyState 그대로
    */
-  const emptyTitle = filter === "open" && items?.length ? "답할 문의가 없어요" : published === 0 ? "아직 공개한 홈페이지가 없어요" : "아직 들어온 문의가 없어요";
+  const emptyTitle = filter === "open" && items?.length ? "답변 대기 문의가 없어요" : published === 0 ? "아직 공개한 홈페이지가 없어요" : "아직 들어온 문의가 없어요";
   const noSite = items?.length === 0 && published === 0;
 
   return <main className={frame.page}>{/* 휴대폰에서 문의를 열어 둔 동안 머리말 뒤로 단추는 목록으로 — 상세 안의 두 번째 뒤로 단추는 뺐다(뒤로가 두 개였다) */}
@@ -103,7 +103,7 @@ export default function InquiriesPage() {
         {items?.length === 0 ? null : <div className={styles.listHead}>
           <div className={styles.filters} role="tablist" aria-label="문의 보기">
             <button type="button" role="tab" aria-selected={filter === "all"} onClick={() => setFilter("all")}>전체{items ? ` ${items.length}` : ""}</button>
-            <button type="button" role="tab" aria-selected={filter === "open"} onClick={() => setFilter("open")}>답할 것{items ? ` ${open}` : ""}</button>
+            <button type="button" role="tab" aria-selected={filter === "open"} onClick={() => setFilter("open")}>답변 대기{items ? ` ${open}` : ""}</button>
           </div>
           <button type="button" className={styles.refresh} onClick={() => refresh(true)} aria-label="문의 새로고침" title="새로고침"><RefreshCw size={16} /></button>
         </div>}
@@ -146,7 +146,7 @@ function LeadRow({ item, current, onOpen }: { item: Inquiry; current: boolean; o
       <span className={styles.rowTop}><strong>{item.lead.name}</strong><small>{shortTime(item.lead.createdAt)}</small></span>
       {/* 처리한 문의는 '전체'에서도 알아보게 — 예전엔 점이 없을 뿐이라 처리했는지 알 수 없었다(여정 점검 2026-10-22).
           표시는 둘째 줄 오른쪽에 — 줄 끝에 두면 '처리 완료' 글자 폭만큼 위 시각이 안쪽으로 밀려 줄마다 어긋났다(감사 2026-10-23) */}
-      <span className={styles.rowMeta}><span className={styles.rowBiz}>{item.businessName}</span>{item.lead.handledAt === null ? <b className={styles.dot} aria-label="답할 문의" /> : <StatusBadge tone="neutral" className={styles.handledBadge}>처리 완료</StatusBadge>}</span>
+      <span className={styles.rowMeta}><span className={styles.rowBiz}>{item.businessName}</span>{item.lead.handledAt === null ? <b className={styles.dot} aria-label="답변 대기 문의" /> : <StatusBadge tone="neutral" className={styles.handledBadge}>처리 완료</StatusBadge>}</span>
       <span className={styles.rowText}>{item.lead.message || "내용 없이 연락처만 남겼어요"}</span>
     </span>
   </button>;
@@ -186,7 +186,7 @@ function InquiryDetail({ item, notifications }: { item: Inquiry; notifications: 
     <header className={styles.threadHead}>
       <i aria-hidden>{lead.name.slice(0, 1)}</i>
       <div><strong>{lead.name}</strong><Link href={homepageHref(item.planId)}>{item.businessName} 홈페이지</Link></div>
-      {lead.handledAt ? <em className={styles.done}>처리 완료</em> : <em className={styles.open}>답할 문의</em>}
+      {lead.handledAt ? <em className={styles.done}>처리 완료</em> : <em className={styles.open}>답변 대기 문의</em>}
     </header>
     <div className={styles.messages}>
       <p className={styles.day}>{at}</p>

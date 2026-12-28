@@ -171,7 +171,7 @@ const strip = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").re
     assert.ok(showcaseDaysLeft(campaign, now) <= length, `${business.id}: 남은 날 ≤ 모집 기간`);
     assert.ok(campaign.backers > 0 && campaign.raised / campaign.backers >= 1000, `${business.id}: 참여자 한 명당 천 원 이상(값이 말이 된다)`);
     assert.match(showcaseCampaignState(campaign, now).label, /^모집 중 · /, `${business.id}: 12월엔 모집 중`);
-    assert.equal(showcaseCampaignState(campaign, new Date("2027-06-01T00:00:00+09:00")).label, "모집 끝남", `${business.id}: 끝난 모집은 '모집 끝남'`);
+    assert.equal(showcaseCampaignState(campaign, new Date("2027-06-01T00:00:00+09:00")).label, "모집 종료", `${business.id}: 끝난 모집은 '모집 종료'`);
     assert.equal(showcaseCampaignState(campaign, new Date("2026-01-01T00:00:00+09:00")).label, "모집 전", `${business.id}: 시작 전은 '모집 전'`);
   }
   // 주소에 실린 아무 글은 초안이 되지 않는다

@@ -36,11 +36,11 @@ export const TALK_SEARCH = {
 
 /** 화면 글 — 우리 말(참고 앱 문구를 옮기지 않는다) */
 export const TALK_SEARCH_TEXT = {
-  open: "대화 찾기",
-  placeholder: "찾을 말 입력",
-  field: "찾을 말",
+  open: "대화 검색",
+  placeholder: "검색어 입력",
+  field: "검색어",
   clear: "지우기",
-  close: "찾기 닫기",
+  close: "검색 닫기",
   list: "찾은 말",
   idle: "지난 대화에서 찾아요",
   loading: "찾는 중이에요",

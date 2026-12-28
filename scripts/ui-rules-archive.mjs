@@ -101,7 +101,7 @@ export async function ruleArchive({ page, base, width, violations, check, shots,
     const name = document.querySelector("[data-miniapp-menu-head] b"), kind = document.querySelector("[data-miniapp-menu-head] b + span");
     return { rows, name: name ? { size: getComputedStyle(name).fontSize, weight: getComputedStyle(name).fontWeight, text: name.innerText } : null, kind: kind?.innerText };
   });
-  want(sheet.rows.map(row => row.key).join(",") === "rename,edit,untab,delete", `⋯ 시트 줄 ${sheet.rows.map(row => row.key).join(",")} ≠ 이름 바꾸기 · 고치기 · 탭에서 빼기 · 삭제`);
+  want(sheet.rows.map(row => row.key).join(",") === "rename,edit,untab,delete", `⋯ 시트 줄 ${sheet.rows.map(row => row.key).join(",")} ≠ 이름 변경 · 수정 · 탭에서 제거 · 삭제`);
   for (const row of sheet.rows) want(near(row.h, 40) && row.size === "17px", `⋯ 시트 '${row.text}' ${Math.round(row.h)} · ${row.size} ≠ 40 · 17px`);
   for (const row of sheet.rows) want(row.top, `⋯ 시트 '${row.text}' 줄이 다른 것에 덮였어요`);
   want(sheet.rows.at(-1)?.color === "rgb(249, 110, 110)", `삭제 줄 색 ${sheet.rows.at(-1)?.color} ≠ 빨강`);

@@ -25,15 +25,14 @@
     "weight": "700"
   },
   "homepage": {
-    "_": "app/plan/homepage/page.module.css · PublishedMenu.module.css · homepage-kit-dark.css",
+    "_": "app/plan/homepage/page.module.css · PublishedMenu.module.css. 편집 도구(.hk-*)의 모양은 components/homepage-kit.css 한 곳(kit) — 2026-12-28 에 덮개 셋(globals.css · homepage-kit-dark.css · page.module.css)을 하나로 다시 썼다",
     "whitePanels": [
       ".frameScroll",
       ".payBar",
       ".missing",
       ".proScroll > .nextRow",
       ".proPreview[data-view=\"mobile\"]",
-      ".page[data-studio-pro] :global(.hk-studio-settings)",
-      ".page.page :global(.hk-preview-body.hk-preview-phone)"
+      ".page[data-studio-pro] :global(.hk-studio-settings)"
     ],
     "hairCards": [
       ".payBar",
@@ -42,29 +41,20 @@
       ".fsFloat",
       ".fullscreenClose",
       ".pill",
-      ".proPhone",
-      ".page.page :global(.hk-fold)",
-      ".page.page :global(.hk-card)",
-      ".page.page :global(.hk-preview)"
+      ".proPhone"
     ],
     "flatButtons": [
-      ".builderOpen",
-      ".nextCare",
-      ".page.page :global(.hk-actions .hk-primary:not([data-done]))",
-      ".page.page :global(.hk-mock-actions .hk-mock-edit)"
+      ".builderOpen"
     ],
-    "flatDots": [
-      ".page.page :global(.hk-step-no)",
-      ".page.page :global(.hk-leads li:not([data-handled]) i)"
-    ],
-    "picked": [
-      ".page.page :global(.hk-view-switch button.on)",
-      ".page.page :global(.hk-contact-methods label.on)"
-    ],
+    "lineLinks": {
+      "_": "다음 단계 — 채운 단추는 머리에 있어(공유 · 새 버전 공개 · 다시 공개) 여기는 테만(채운 단추는 한 화면에 하나, lib/look/tidy.json · 2026-12-28 대조가 스스로 공개한 화면에서 둘을 찾음)",
+      "border": "1px solid var(--app-line-strong)",
+      "list": [
+        ".nextCare"
+      ]
+    },
     "tintNotes": [
-      ".aiFillNotice",
-      ".page.page :global(.hk-switch-note)",
-      ".page.page :global(.hk-inquiries-link)"
+      ".aiFillNotice"
     ],
     "warn": {
       "_": "주의 · 오류 띠(저장이 막힘 · AI 수정 횟수 모자람)는 강조색으로 바꾸지 않는다 — 의미 구분",
@@ -77,6 +67,37 @@
       "_": "안내 띠 수(app/plan/homepage/HomepageScreen.tsx) — 전체 · 그 가운데 주의 띠",
       "all": 7,
       "warn": 2
+    },
+    "kit": {
+      "_": "components/homepage-kit.css — 상자는 미리보기 하나, 나머지는 가는 선으로 나눈 줄. 채운 단추는 공개 하나뿐이고 고치기 · 저장은 테만 있는 단추다",
+      "file": "components/homepage-kit.css",
+      "whitePanels": [
+        ".hk-preview-body"
+      ],
+      "hairCards": [
+        ".hk-preview-body"
+      ],
+      "hairRows": [
+        ".hk-fold"
+      ],
+      "flatButton": {
+        "base": ".hk-actions button",
+        "on": ".hk-actions .hk-primary:not([data-done])"
+      },
+      "lineButtons": [
+        ".hk-mock-edit",
+        ".hk-fold-save button",
+        ".hk-alerts form > button"
+      ],
+      "lineButton": "1px solid var(--app-line-strong)",
+      "gone": [
+        "hk-step-no",
+        "hk-view-switch",
+        "hk-contact-methods",
+        "hk-switch-note",
+        "hk-theme",
+        "hk-card"
+      ]
     }
   },
   "missing": {

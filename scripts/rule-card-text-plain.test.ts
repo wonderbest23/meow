@@ -131,8 +131,8 @@ async function main() {
     assert.match(view, /<span className=\{approval\.title\}>\{tag \? boundTextWithTag\(card\.title, <b className=\{own\.tag\} data-sign-tag=\{state \?\? ""\}>\{tag\}<\/b>\) : card\.title\}<\/span>/, "표는 제목 칸 안, 제목 뒤(픽 알약과 같은 부품)");
     // 같은 부품의 그림 — 표는 제목 끝 낱말과 줄이 안 바뀌는 한 묶음(표만 홀로 다음 줄에 서지 않는다)
     const { boundTextWithTag } = await import("../components/bound-text");
-    const html = renderToStaticMarkup(createElement("span", null, boundTextWithTag("서명 요청", createElement("b", { "data-sign-tag": "waiting" }, "서명 기다리는 중"))));
-    assert.match(html, /<span data-nobreak="" style="white-space:nowrap">서명\u00a0요청 <b data-sign-tag="waiting">서명 기다리는 중<\/b><\/span>/, html);
+    const html = renderToStaticMarkup(createElement("span", null, boundTextWithTag("서명 요청", createElement("b", { "data-sign-tag": "waiting" }, "서명 대기 중"))));
+    assert.match(html, /<span data-nobreak="" style="white-space:nowrap">서명\u00a0요청 <b data-sign-tag="waiting">서명 대기 중<\/b><\/span>/, html);
     assert.match(view, /const status = state === "signed" \? tr\("integ\.linkSignedLine"\) : "";/, "문장 줄은 서명 끝의 사실 한 줄만");
     const ko: Record<string, string> = (await import("../lib/i18n/messages/ko")).ko;
     for (const key of ["integ.linkWaiting", "integ.linkOpened", "integ.linkSigned", "integ.linkDeclinedLine", "integ.linkCanceledTag"]) {

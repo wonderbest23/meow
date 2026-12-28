@@ -1,5 +1,6 @@
 "use client";
 
+import "./homepage-kit.css";
 import { useState } from "react";
 import { Check, Mail, MessageSquare, Phone } from "lucide-react";
 import { leadReplySubject, leadReplyText, mailtoHref, smsHref, telHref } from "../lib/contact-links";

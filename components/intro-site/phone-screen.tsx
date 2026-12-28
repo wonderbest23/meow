@@ -106,7 +106,7 @@ export function PhoneScreen({ task, step, on, className }: { task: string; step:
                   {(said.before ?? []).map((turn, index) => <TurnView key={`before-${index}`} turn={turn} />)}
                   <TurnView turn={{ me: said.ask }} />
                   {step === "ask"
-                    ? <div className={talk.turn} data-side="ai" data-typing=""><p className={`${talk.typing} ${styles.gray}`} aria-label="답을 쓰는 중"><i /><i /><i /></p></div>
+                    ? <div className={talk.turn} data-side="ai" data-typing=""><p className={`${talk.typing} ${styles.gray}`} aria-label="답변 작성 중"><i /><i /><i /></p></div>
                     : said.answer.map((turn, index) => <TurnView key={index} turn={turn} />)}
                 </div>
               </div>

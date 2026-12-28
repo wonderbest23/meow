@@ -5,7 +5,7 @@ import { TALK_SEARCH, TALK_SEARCH_TEXT } from "../../../../lib/talk/search";
 import { talkPageGate } from "../../../../lib/talk/server";
 import { TalkSearch } from "./TalkSearch";
 
-export const metadata: Metadata = { title: "대화 찾기 | 오늘창업" };
+export const metadata: Metadata = { title: "대화 검색 | 오늘창업" };
 export const dynamic = "force-dynamic";
 
 /*

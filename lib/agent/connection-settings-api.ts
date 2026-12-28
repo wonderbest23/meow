@@ -91,7 +91,7 @@ export async function saveConnectionSharing(identity: AgentIdentity | null, sour
   const connection = findConnection(source);
   if (!connection) return fail(404, "NOT_FOUND", "찾을 수 없어요.");
   const audience = cleanAudience((body as { audience?: unknown } | null)?.audience);
-  if (!audience) return fail(400, "INVALID_AUDIENCE", "말하지 않음 · 공개 범위에 따라 가운데 하나를 골라 주세요.");
+  if (!audience) return fail(400, "INVALID_AUDIENCE", "공유 안 함 · 공개 범위에 따라 가운데 하나를 골라 주세요.");
   try {
     await open.store.saveSharing(open.identity.ownerHash, connection.id, audience);
     const prefs = await open.store.read(open.identity.ownerHash);

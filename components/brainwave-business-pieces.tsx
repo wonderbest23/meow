@@ -148,7 +148,7 @@ export function kitPieces({ overrides, hidden, onPick }: BusinessDesignProps, cl
   );
   /* 편집 화면에만 — 사진이 없는 자리에 사진을 넣을 곳 */
   const PhotoSlot = ({ id, className }: { id: string; className?: string }) => onPick
-    ? <button type="button" className={`${classes.photoSlot} ${className ?? ""}`} data-bw-image={id} onClick={event => { event.stopPropagation(); onPick("image", id, event.currentTarget); }}><ImagePlus size={20} aria-hidden /> 사진 넣기</button>
+    ? <button type="button" className={`${classes.photoSlot} ${className ?? ""}`} data-bw-image={id} onClick={event => { event.stopPropagation(); onPick("image", id, event.currentTarget); }}><ImagePlus size={20} aria-hidden /> 사진 추가</button>
     : null;
   /*
    * 섹션 순서 — 사장님이 편집기에서 바꾼 순서가 있으면 그대로, 없으면 디자인 순서.

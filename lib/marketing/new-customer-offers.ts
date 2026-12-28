@@ -1,3 +1,4 @@
+import { HOMEPAGE_WORK_SALE_FROM } from "../payments/domain";
 import type { SellableProduct } from "../payments/plan-orders";
 
 /*
@@ -11,6 +12,8 @@ import type { SellableProduct } from "../payments/plan-orders";
 export interface NewCustomerOffer {
   onSale: boolean;
   prices: readonly string[];
+  /** 파는 첫날 — 그 전에는 서버가 not_open_yet 으로 거절하고, 화면은 서버가 '판다'고 한 때만 값을 보인다(scripts/rule-homepage-make.test.ts) */
+  from?: string;
   /** 팔지 않는 상품 — 왜 안 파는지 한 줄 */
   closedWhy?: string;
   /** 팔지 않는 상품을 이미 산 손님만 보는 갱신 화면(값을 보여도 된다) */
@@ -25,4 +28,6 @@ export const NEW_CUSTOMER_OFFERS: Record<SellableProduct, NewCustomerOffer> = {
     closedWhy: "오픈 범위(2026-10-08): 새 도메인 대신 사 드리기는 받지 않는다 — 이미 사 드린 주소의 갱신만",
     renewalScreens: ["app/plan/pay/PlanCheckout.tsx", "components/landing-domain-connector.tsx"],
   },
+  "homepage-make": { onSale: true, from: HOMEPAGE_WORK_SALE_FROM, prices: ["HOMEPAGE_MAKE_PRODUCT_AMOUNT", "HOMEPAGE_MAKE_ADDRESS_AMOUNT"] },
+  "homepage-care": { onSale: true, from: HOMEPAGE_WORK_SALE_FROM, prices: ["HOMEPAGE_CARE_PRODUCT_AMOUNT"] },
 };

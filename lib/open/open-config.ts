@@ -101,18 +101,18 @@ export const OPEN_OPTIONS = { categories: SHOWCASE_CATEGORIES, stages: SHOWCASE_
 
 export const OPEN_TEXT = {
   tab: "사람들 사업", tabLine: "다른 사장님이 올린 사업이에요", title: "사람들 사업",
-  share: "내 사업 올리기", edit: "고치기", save: "저장", close: "내리기", closeConfirm: "사업과 받은 제안이 모두 지워져요", closeYes: "내리기", keep: "그대로 두기",
+  share: "내 사업 올리기", edit: "수정", save: "저장", close: "내리기", closeConfirm: "사업과 받은 제안이 모두 지워져요", closeYes: "내리기", keep: "그대로 두기",
   empty: "아직 올라온 사업이 없어요", failed: "불러오지 못했어요", retry: "다시",
-  take: "가져와서 고치기", send: "공유", copied: "주소를 복사했어요", shareFailed: "공유하지 못했어요",
+  take: "가져오기", send: "공유", copied: "주소를 복사했어요", shareFailed: "공유하지 못했어요",
   from: (name: string) => `${name}에서 시작`, started: (count: number) => `여기서 시작한 사업 ${count}`, used: (count: number) => `반영한 제안 ${count}`,
   mcp: "다른 AI에서 쓰기", mcpCopied: "주소를 복사했어요. 쓰는 AI의 연결 추가에 붙여 넣으세요", mcpFailed: "복사하지 못했어요",
   learned: "해 보니", cost: "시작 비용",
-  suggestions: "고칠 점", noSuggestions: "아직 없어요", suggest: "이렇게 하면 더 좋아요", suggestSend: "보내기", suggested: "보냈어요",
-  markUsed: "반영했어요", usedTag: "반영됨", unmark: "반영 풀기", unhide: "다시 보이기", hiddenTag: "숨김", heldTag: "신고로 가려짐", restore: "다시 보이기", remove: "지우기",
+  suggestions: "개선 제안", noSuggestions: "아직 없어요", suggest: "개선 의견", suggestSend: "보내기", suggested: "보냈어요",
+  markUsed: "반영했어요", usedTag: "반영됨", unmark: "반영 취소", unhide: "다시 보이기", hiddenTag: "숨김", heldTag: "신고로 가려짐", restore: "다시 보이기", remove: "삭제",
   login: "로그인하고 적기", loginShare: "로그인하고 올리기", report: "신고", hide: "숨기기",
-  all: "전체", none: "맞는 사업이 없어요", reset: "조건 지우기", more: "더 보기", note: "사람들이 직접 적은 사업이에요", busy: "올리는 중",
-  form: { name: "사업 이름", category: "업종", stage: "단계", region: "지역", line: "한 줄 소개", lineHint: "예: 동네 1인 가구에 저녁 반찬을 배달해요", cost: "시작 비용", learned: "해 보니", learnedHint: "겪어 보고 알게 된 것", pick: "고르기", optional: "선택", need: "필수", from: "시작한 곳",
-    agree: "누구나 보고 가져다 고칠 수 있게 올려요", submit: "올리기", removeFrom: "빼기" },
+  all: "전체", none: "맞는 사업이 없어요", reset: "조건 초기화", more: "더 보기", note: "사람들이 직접 적은 사업이에요", busy: "올리는 중",
+  form: { name: "사업 이름", category: "업종", stage: "단계", region: "지역", line: "한 줄 소개", lineHint: "예: 동네 1인 가구에 저녁 반찬을 배달해요", cost: "시작 비용", learned: "해 보니", learnedHint: "겪어 보고 알게 된 것", pick: "선택", optional: "선택", need: "필수", from: "원본 사업",
+    agree: "누구나 보고 가져다 고칠 수 있게 올려요", submit: "올리기", removeFrom: "제외" },
   hidden: "숨긴 사업이에요", show: "그래도 보기", held: "신고가 들어와 확인 중이에요", missing: "내려간 사업이에요", toList: "사업 구경으로",
 } as const;
 

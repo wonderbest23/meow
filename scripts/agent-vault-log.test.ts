@@ -67,7 +67,7 @@ async function main() {
   assert.equal(eventAction({ event: "mail_request", mail: "submit" }), "send_mail");
   assert.equal(eventAction({ event: "mail_request", mail: "verify" }), "verify");
   assert.equal(eventAction({ event: "mail_request", mail: "read" }), "read");
-  assert.deepEqual(Object.values(VAULT_LOG_ACTIONS), ["읽음", "메일 보냄", "메시지 보냄", "결제", "지움", "바꿈", "확인", "채움", "코드", "연결", "끊음", "로그인 갱신", "허락 갱신", "허락 철회", "사용"], "행동 이름은 명세 R14 의 표 + 로그인 상태를 연 '사용'");
+  assert.deepEqual(Object.values(VAULT_LOG_ACTIONS), ["읽음", "메일 전송", "메시지 전송", "결제", "지움", "바꿈", "확인", "채움", "코드", "연결", "끊음", "로그인 갱신", "허락 갱신", "허락 철회", "사용"], "행동 이름은 명세 R14 의 표 + 로그인 상태를 연 '사용'");
   console.log("1) 행동 분류 표");
 
   /* 2) 값 없음 */

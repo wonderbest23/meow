@@ -60,8 +60,8 @@ assert.ok(routes.includes("/account/support"), "양식 고객센터 화면이 �
 
 // 4) 없는 단추를 가리키는 설정 줄은 보이지 않는다
 const prefs = read("app/plan/settings/preferences/Preferences.tsx");
-assert.match(prefs, /\{SUPPORT_CHATBOT_ON && <SettingsRow inline title="상담 단추 새 답변 숫자"/, "상담 단추 설정 줄은 챗봇이 켜져 있을 때만 보인다");
-assert.doesNotMatch(prefs, /description="상담 단추와 손님 문의 알림이에요\."/, "알림 칸 설명이 없는 상담 단추를 말하지 않는다");
+assert.match(prefs, /\{SUPPORT_CHATBOT_ON && <SettingsRow inline title="상담 버튼 새 답변 숫자"/, "상담 단추 설정 줄은 챗봇이 켜져 있을 때만 보인다");
+assert.doesNotMatch(prefs, /description="상담 버튼과 손님 문의 알림이에요\."/, "알림 칸 설명이 없는 상담 단추를 말하지 않는다");
 
 // 5) 되살릴 수 있다 — 파일은 그대로, 켜면 예전 규칙
 for (const file of ["components/support-chat-launcher.tsx", "components/support-chat-widget.tsx", "app/api/consult/route.ts", "app/api/support/chat/route.ts"]) {

@@ -371,7 +371,7 @@ export function SupportChatWidget({ initialOpen = false, initialChat, initialBad
     setMode("support");
     setShowQuickMenu(false);
     setOperatorMode(true);
-    setMessage(`[상담에서 넘어온 문의]\n${context}\n\n담당자에게 묻고 싶은 것: `);
+    setMessage(`[상담에서 넘어온 문의]\n${context}\n\n문의 내용: `);
     window.setTimeout(() => textareaRef.current?.focus(), 80);
   };
 
@@ -823,7 +823,7 @@ export function SupportChatWidget({ initialOpen = false, initialChat, initialBad
                               <div><em>왜 맞나요</em><ul>{pick.why.map((line) => <li key={line}>{line}</li>)}</ul></div>
                             )}
                             {pick.watch.length > 0 && (
-                              <div className="watch"><em>주의할 점</em><ul>{pick.watch.map((line) => <li key={line}>{line}</li>)}</ul></div>
+                              <div className="watch"><em>주의사항</em><ul>{pick.watch.map((line) => <li key={line}>{line}</li>)}</ul></div>
                             )}
                             {/*
                               * 추천이 뜨는 순간이 상담의 정점이다. 카드에서 바로
@@ -844,7 +844,7 @@ export function SupportChatWidget({ initialOpen = false, initialChat, initialBad
 
                     {/* 눌러서 답하기 — 직접 쓰기 싫은 사람이 대부분이다 */}
                     {!consultThinking && consultChoices.length > 0 && (
-                      <div className="support-chat-choice-bubbles" aria-label="답 고르기">
+                      <div className="support-chat-choice-bubbles" aria-label="답변 선택">
                         {consultChoices.map((choice) => (
                           <button type="button" key={choice} onClick={() => void askConsult(choice)}>{choice}</button>
                         ))}
@@ -1044,17 +1044,17 @@ export function SupportChatWidget({ initialOpen = false, initialChat, initialBad
                 ) : mode === "support" && chat.messages.length === 0 && quickMessages.length === 0 ? (
                   <div className="support-chat-bot-message">
                     <span><img src="/support-agent-avatar-2026.png" alt="" width="34" height="34" /></span>
-                    <div><strong>{operatorMode ? "문의 내용을 남겨 주세요." : "무엇이 궁금한가요?"}</strong><p>{operatorMode ? "확인 후 이 대화창으로 답변해 드릴게요." : "예) 만든 문서를 다시 내려받고 싶어요 — 이렇게 한 줄로 적어 주세요."}</p></div>
+                    <div><strong>{operatorMode ? "문의 내용을 남겨 주세요." : "무엇이 궁금한가요?"}</strong><p>{operatorMode ? "확인 후 이 대화창으로 답변해 드릴게요." : "예) 만든 문서를 다시 다운로드하고 싶어요 — 이렇게 한 줄로 적어 주세요."}</p></div>
                   </div>
                 ) : null}
                 {/* 직접 문의 — 입력칸 위 '전달돼요 · 질문 다시 고르기' 줄 대신 말풍선 아래 작은 되돌아가기 하나(2026-11-05 사장님) */}
-                {mode === "support" && operatorMode && !showQuickMenu && <button type="button" className="support-chat-back" onClick={openQuestionMenu}>‹ 되돌아가기</button>}
+                {mode === "support" && operatorMode && !showQuickMenu && <button type="button" className="support-chat-back" onClick={openQuestionMenu}>‹ 이전으로</button>}
               </div>
 
               <form className="support-chat-form" onSubmit={sendMessage}>
                 {(mode === "consult" || !operatorMode) && <div className="support-chat-form-heading">
                   {/* 답을 받은 뒤엔 입력창 위 칩 줄로 다른 분야를 바로 고른다. 첫 화면은 분야가 대화 안에 있어 비운다 */}
-                  {mode === "support" ? !showQuickMenu && <div className="support-chat-quick-chips" aria-label="질문 분야 바로 고르기">
+                  {mode === "support" ? !showQuickMenu && <div className="support-chat-quick-chips" aria-label="질문 분야 선택">
                     {supportFaqCategories.map((category) => (
                       <button type="button" key={category.id} onClick={() => { openQuestionMenu(); setSelectedCategoryId(category.id); }}>{category.label}</button>
                     ))}

@@ -223,7 +223,7 @@ export async function saveIntakeCommand(ownerHash: string, input: IntakeCommand,
       else {
         if (active(intake.job)) throw new IntakeError("ai_busy", "앞선 요청을 정리하고 있어요. 잠시 후 다시 보내 주세요", 409);
         if (!options.aiAvailable) throw new IntakeError("ai_unavailable", beforeDocument ? "지금은 채팅으로 반영할 수 없어요. 입력칸의 ＋에서 답을 직접 고칠 수 있어요" : "지금은 채팅 수정을 쓸 수 없어요. 계획서에서 문장으로 바로 고칠 수 있어요", 503);
-        if (!options.aiAllowed) throw new IntakeError("ai_limit", beforeDocument ? "오늘 이 사업의 수정 요청 한도에 도달했어요. 입력칸의 ＋에서 답을 직접 고칠 수 있어요" : "오늘 이 계획서의 수정 요청 한도에 도달했어요. 계획서에서 문장으로 바로 고치기는 계속 쓸 수 있어요", 429);
+        if (!options.aiAllowed) throw new IntakeError("ai_limit", beforeDocument ? "오늘 이 사업의 수정 요청 한도에 도달했어요. 입력칸의 ＋에서 답을 직접 고칠 수 있어요" : "오늘 이 계획서의 수정 요청 한도에 도달했어요. 계획서에서 문장을 바로 수정하는 기능은 계속 쓸 수 있어요", 429);
         await allowAiJob("edit");
         created = newIntakeJob(coach, intake, "edit", at, text);
       }

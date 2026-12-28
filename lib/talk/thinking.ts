@@ -46,12 +46,12 @@ export const THINKING_WORDS = {
   resume: "이어서 하는 중",
   search: "웹 검색하는 중",
   browse: "웹 둘러보는 중",
-  retry: "다시 해 보는 중",
+  retry: "다시 시도 중",
   work: "할 일 처리하는 중",
   call: "전화하는 중",
   site: "사이트 여는 중",
   stopped: "멈춤",
-  failed: "끝내지 못함",
+  failed: "실패",
 } as const;
 export const thinkingDoneWord = (time: string) => `${time} 동안 생각함`;
 
@@ -98,7 +98,7 @@ export const THINKING_TOOL_WORDS: Readonly<Record<string, string>> = {
   edit_episode: "기억 고치는 중",
   delete_episode: "기억 지우는 중",
   wait_for: "기다릴 일 걸어 두는 중",
-  stop_wait: "기다리던 일 그만두는 중",
+  stop_wait: "대기 작업 취소 중",
   wait_reply: "받은 답 세는 중",
 };
 

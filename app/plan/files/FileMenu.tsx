@@ -100,7 +100,7 @@ export function ArchiveDeleteAsk({ id, name, onClose, onDone }: { id: string; na
       <p id="files-delete-body" role={failed ? "alert" : undefined}>{failed ? ARCHIVE_DELETE_FAILED : name}</p>
       <div className={talk.rewindRow}>
         <button type="button" onClick={onClose} data-files-delete-no="">취소</button>
-        <button type="button" className={talk.rewindYes} disabled={busy} onClick={() => void yes()} data-files-delete-yes="">지우기</button>
+        <button type="button" className={talk.rewindYes} disabled={busy} onClick={() => void yes()} data-files-delete-yes="">삭제</button>
       </div>
     </div>
   </>;

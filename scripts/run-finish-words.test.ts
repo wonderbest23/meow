@@ -15,7 +15,7 @@ import { FULL_VAULT } from "./agent-run-fake";
 
 /*
  * 2026-12-07 운영 실행(책 사이트에서 책 한 권 검색해 장바구니에 담기 · 최대한 알아서 · 기기 안 브라우저 · AI 호출 9번)에서 본 세 가지를 일반 규칙으로 — 실제 AI 0.
- *   1) 걸음 이름: 누른 걸음은 읽은 화면 요소의 이름 · 종류로('장바구니' 단추를 눌렀어요). 이름이 없을 때만 '화면을 눌렀어요'. 같은 문구는 잇따라 두 줄이 되지 않는다.
+ *   1) 걸음 이름: 누른 걸음은 읽은 화면 요소의 이름 · 종류로('장바구니' 버튼을 눌렀어요). 이름이 없을 때만 '화면을 눌렀어요'. 같은 문구는 잇따라 두 줄이 되지 않는다.
  *      손님이 넣은 글 · 내 사업 정보 값 · 번호 모양이 든 이름은 쓰지 않는다. 그림만 있는 단추도 화면 읽기가 안쪽 이름표 · 숨긴 글로 이름을 붙인다
  *   2) 끝말 거름: 두뇌 자신의 도구 · 능력 이야기('화면을 직접 볼 수 없어서' · '브라우저를 닫는 기능이 없어서')는 지시문 규칙 + 코드 그물로 빠진다. 사이트 · 손님 일의 말은 그대로. 안전 문장은 글자 그대로
  *   3) 담은 뒤 확인: 상태를 바꾸는 누르기 뒤에는 그 화면에서 됐다는 표시를 찾는다(지시문 규칙 · 누른 뒤 두뇌에 가는 말). 원인이던 '두뇌가 화면을 못 본다':
@@ -181,7 +181,7 @@ async function main() {
     const at = (label: string) => ({ x: 30, y: 20 + (pages[ITEM].elements ?? []).findIndex((el) => el.label === label) * 60 + 10 });
     const { run } = await runSteps(pages, [{ kind: "scroll", dy: 300 }, { kind: "scroll", dy: 300 }, { kind: "click", ...at("어린 왕자(초판본)") }, { kind: "click", ...at("장바구니") }, { kind: "click", ...at("찜") }, { kind: "click", ...at("") }, { kind: "scroll", dy: -300 }, { kind: "done", summary: "장바구니 개수가 1로 바뀌었어요." }]);
     const texts = run.state.steps.filter((step) => step.by === "agent").map((step) => step.text);
-    assert.deepEqual(texts, ["화면을 내렸어요", "'어린 왕자(초판본)' 링크를 눌렀어요", "'장바구니' 단추를 눌렀어요", "'찜'을(를) 눌렀어요", NO_NAME_CLICK, "화면을 올렸어요"], JSON.stringify(texts));
+    assert.deepEqual(texts, ["화면을 내렸어요", "'어린 왕자(초판본)' 링크를 눌렀어요", "'장바구니' 버튼을 눌렀어요", "'찜'을(를) 눌렀어요", NO_NAME_CLICK, "화면을 올렸어요"], JSON.stringify(texts));
     for (let i = 1; i < run.state.steps.length; i++) assert.ok(!(run.state.steps[i].text === run.state.steps[i - 1].text && run.state.steps[i].by === run.state.steps[i - 1].by), `잇따른 같은 문구: ${run.state.steps[i].text}`);
   });
 

@@ -149,15 +149,15 @@ export const TALK_CUSTOMER = {
   noticeLead: "{name} 답을 빨리 드리려고 톡톡 메시지 글을 AI에 보내 답 초안을 먼저 써요. 답은 사장님이 확인하고 보내요.",
   /** 가게 이름이 비었을 때 */
   noticeNoName: "이 가게",
-  noticeItems: "1. 보내는 글: 메시지 글(글 속 번호 · 메일은 가려요. 일부 남을 수 있어요)",
+  noticeItems: "1. 이전 항목: 메시지 글(글 속 번호 · 메일은 가려요. 일부 남을 수 있어요)",
   /** {to} {country} {contact} */
-  noticeTo: "2. 받는 곳 · 나라: {to} · {country} ({contact})",
-  noticeWhen: "3. 보내는 때 · 방법: 사장님이 메시지를 열 때, 암호화된 통신으로",
+  noticeTo: "2. 이전받는 자 · 국가: {to} · {country} ({contact})",
+  noticeWhen: "3. 이전 시기 · 방법: 사장님이 메시지를 열 때, 암호화된 통신으로",
   /**
    * {days}: 받는 곳이 잘못 쓰임을 막으려 두는 기록의 날 수 — 플랫폼 처리방침(defaultPlatformLegalSettings.overseasRetention)의 '최대 N일'에서 읽는다(notice.ts).
    * 처리방침 문장을 그대로 붙이지 않는다(이미지 생성 얘기는 톡톡 손님과 상관없다) — 같은 약속을 해요체로 짧게.
    */
-  noticePurpose: "4. 쓰는 곳 · 보관: 답 초안 쓰기에만 써요. 글은 저장하지 않게 보내고, 잘못 쓰임을 막는 기록만 최대 {days}일 둬요(법이 정하면 더 길 수 있어요)",
+  noticePurpose: "4. 이용 목적 · 보유 기간: 답 초안 쓰기에만 써요. 글은 저장하지 않게 보내고, 잘못 쓰임을 막는 기록만 최대 {days}일 둬요(법이 정하면 더 길 수 있어요)",
   /** 민감한 글은 손님의 선택이 먼저다 — 자동 판별(lib/cs-reply/sensitive.ts)은 놓칠 수 있어 뒤를 받칠 뿐(홈페이지 안내 VISITOR_NOTICE 와 같은 약속) */
   noticeRefuse: "건강처럼 민감한 내용이 있거나 원하지 않으시면 아래 [AI 빼고]를 누르거나 'AI 빼고'라고 보내 주세요. 답은 똑같이 드려요.",
   /** 안내 아래 빠른 답 단추 글(톡톡 퀵 버튼 title — 10자까지). 누르면 이 글과 TALKTALK_REFUSE_CODE 가 함께 온다 */
@@ -176,10 +176,10 @@ export const TALK_UI = {
   noticeSent: "AI 안내를 보냈어요",
   partnerSaid: "파트너센터에서 보낸 답",
   youSaid: "보낸 답",
-  open: "답할 문의",
+  open: "답변 대기",
   done: "처리 완료",
   markDone: "처리 완료로 표시",
-  markOpen: "답할 문의로 되돌리기",
+  markOpen: "답변 대기로 변경",
   replyLabel: "톡톡 답",
   replyPlaceholder: "손님에게 보낼 답을 써 주세요",
   send: "톡톡으로 보내기",
@@ -219,7 +219,7 @@ export const TALK_UI = {
 /** 사장님 화면 — 홈페이지 편집 '문의 알림 · 손님 문의'의 톡톡 연결 칸 */
 export const TALK_CONNECT = {
   title: "네이버 톡톡 문의 받기",
-  line: "톡톡으로 온 손님 말을 '손님 문의'에 모으고, 여기서 바로 답해요.",
+  line: "톡톡으로 온 말도 '손님 문의'에서 답해요.",
   start: "연결 시작",
   step1: "아래 주소를 복사해 {center} > {devTools}의 '{eventUrl}' 칸에 붙여넣어 주세요.",
   copy: "주소 복사",
@@ -244,9 +244,9 @@ export const TALK_CONNECT = {
   keyNeeded: "보내기 키를 넣으면 여기서 답할 수 있어요.",
   keyInvalid: "보내기 키가 맞지 않아요. 키를 다시 넣어 주세요.",
   aiOff: "AI 답 초안을 켜면 톡톡 문의에도 초안을 써 둬요.",
-  disconnect: "연결 끊기",
+  disconnect: "연결 해제",
   disconnectConfirm: "끊으면 받은 톡톡 문의도 지워져요. 끊을까요?",
-  disconnectYes: "끊기",
+  disconnectYes: "해제",
   disconnected: "연결을 끊었어요.",
   loginFirst: "로그인한 뒤 연결할 수 있어요.",
   unavailable: "지금은 연결할 수 없어요. 잠시 후 다시 해 주세요.",

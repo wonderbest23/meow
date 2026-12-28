@@ -87,16 +87,16 @@ rule("4) 손님이 정한 칸은 단계와 상관없이 그대로다", () => {
   assert.equal(savedModeFor({ naver: { pay: "auto" } as never }, "naver", "pay"), "ask", "고를 수 없는 '바로 하기'는 닫힌 쪽");
 });
 
-rule("5) 화면은 빈칸을 '먼저 묻기'라고 보이지 않는다", () => {
+rule("5) 화면은 빈칸을 '항상 확인'이라고 보이지 않는다", () => {
   for (const connection of AGENT_CONNECTIONS) {
     const view = connectionSettingsView(connection.id, { groups: {}, legacy: {} }, "none")!;
-    for (const item of view.permissions) { assert.equal(item.unset, true, `${connection.id} ${item.kind}`); assert.equal(item.modeLabel, UNSET_LABEL); assert.notEqual(item.modeLabel, "먼저 묻기"); }
+    for (const item of view.permissions) { assert.equal(item.unset, true, `${connection.id} ${item.kind}`); assert.equal(item.modeLabel, UNSET_LABEL); assert.notEqual(item.modeLabel, "항상 확인"); }
     for (const group of CONNECTION_GROUPS) {
       const saved = connectionSettingsView(connection.id, { groups: { [connection.id]: { [group.id]: "ask" } }, legacy: {} }, "none")!.permissions.find((item) => item.kind === group.id)!;
-      assert.equal(saved.unset, false); assert.equal(saved.modeLabel, "먼저 묻기");
+      assert.equal(saved.unset, false); assert.equal(saved.modeLabel, "항상 확인");
     }
   }
-  assert.match(ALWAYS_ASK_NOTE, /고른 단계대로/);
+  assert.match(ALWAYS_ASK_NOTE, /정하지 않은 일은 '자동 처리 범위' 설정을 따라요/);
   assert.doesNotMatch(ALWAYS_ASK_NOTE, /정하지 않은 일은 하기 전에 먼저 물어요/);
 });
 

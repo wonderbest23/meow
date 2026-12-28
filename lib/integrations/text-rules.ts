@@ -48,7 +48,7 @@ export function textEstimate(entry: IntegrationEntry, kind: TextKind, count: num
   if (!entry.prices) return null;
   const unit = kind === "SMS" ? entry.prices.sms : kind === "LMS" ? entry.prices.lms : entry.prices.alimtalk;
   const total = unit * count;
-  return { unit, total, line: `어림 ${total.toLocaleString("ko-KR")}원 (${unit}원 × ${count}명 · 부가세 ${entry.prices.vat})` };
+  return { unit, total, line: `예상 ${total.toLocaleString("ko-KR")}원 (${unit}원 × ${count}명 · 부가세 ${entry.prices.vat})` };
 }
 
 /** 알림톡 템플릿 채우기 — 템플릿의 변수 이름 모두에 값이 있어야. 값은 한 줄 · 100자 */

@@ -14,7 +14,7 @@ import type { ArtifactKind, ArtifactSummary } from "./types";
  */
 export type ArchiveAction = "open" | "share" | "save" | "copy" | "chat" | "delete";
 export const ARCHIVE_ACTION_ORDER: readonly ArchiveAction[] = ["open", "share", "save", "copy", "chat", "delete"];
-export const ARCHIVE_ACTION_LABEL: Record<ArchiveAction, string> = { open: "열기", share: "공유", save: "저장", copy: "복사", chat: "대화에서 보기", delete: "지우기" };
+export const ARCHIVE_ACTION_LABEL: Record<ArchiveAction, string> = { open: "열기", share: "공유", save: "저장", copy: "복사", chat: "대화에서 보기", delete: "삭제" };
 
 /** R-FILE-2 — 지우기는 한 번 묻는다, 여러 개면 개수를 말한다 */
 export const archiveDeleteAsk = (count = 1) => (count > 1 ? `파일 ${count}개를 지울까요?` : "이 파일을 지울까요?");

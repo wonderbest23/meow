@@ -34,4 +34,4 @@ export function downloadFile(file: File) {
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export const SHARE_LINE: Record<ShareOutcome, string> = { shared: "", downloaded: "내려받았어요", copied: "복사했어요", cancelled: "", failed: "지금은 보내지 못했어요. 다시 눌러 주세요." };
+export const SHARE_LINE: Record<ShareOutcome, string> = { shared: "", downloaded: "다운로드했어요", copied: "복사했어요", cancelled: "", failed: "지금은 보내지 못했어요. 다시 눌러 주세요." };

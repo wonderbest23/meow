@@ -51,7 +51,7 @@ export default function DocumentRefreshPanel({ planId, business, saved, canUpdat
   }
   if (!candidates.length && !pending) return null;
   return <section className={styles.sourceUpdate} aria-label="계획서 갱신 검토">
-    <div className={styles.updateHeading}><FilePenLine size={19} /><div><strong>{job?.status === "ready" ? "검토할 계획서 변경안이 있어요" : "바뀐 조건을 계획서에 반영"}</strong><p>기존 본문은 항목별로 승인한 뒤에만 바뀝니다</p></div><AppButton variant="secondary" disabled={!canUpdate || loading} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "접기" : job?.status === "ready" ? "본문 변경안 검토" : "계획서 갱신"}</AppButton></div>
+    <div className={styles.updateHeading}><FilePenLine size={19} /><div><strong>{job?.status === "ready" ? "검토할 계획서 변경안이 있어요" : "변경된 조건을 계획서에 반영"}</strong><p>기존 본문은 항목별로 승인한 뒤에만 바뀝니다</p></div><AppButton variant="secondary" disabled={!canUpdate || loading} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "접기" : job?.status === "ready" ? "본문 변경안 검토" : "계획서 갱신"}</AppButton></div>
     {open && <div className={styles.updateBody}>
       {message && <p role="alert">{message}</p>}
       {loading && <p role="status"><LoaderCircle size={16} className={styles.spin} />요청 상태 확인 중</p>}

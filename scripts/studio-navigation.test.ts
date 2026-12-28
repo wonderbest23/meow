@@ -380,7 +380,7 @@ assert.equal(studioTabLabel("plan", { open: false }), "사업계획서", "다른
     assert.match(workspace, /\{notMade && props\.writing \? <article[\s\S]*: notMade \? <EmptyState [^>]*title="아직 만들기 전이에요"/);
     // 휴대폰 작업실 머리의 '내려받기'는 계획서가 있어야 눌린다(만들기 전에는 눌러도 반응이 없었다)
     /* 아직 쓸 수 없는 주 단추(없는 홈페이지의 공개하기 · 쓰기 전 계획서의 내려받기)는 꺼서 보이지 않고 자리만 둔다 */
-    assert.match(read("../app/plan/studio/Studio.tsx"), /locks\[rightTab\] \|\| rightTab === "plan" && !planTools\s+\/\*[^*]*\*\/\s+\? <span className=\{styles\.mHeadSpace\} aria-hidden="true" \/>/);
+    assert.match(read("../app/plan/studio/Studio.tsx"), /locks\[rightTab\] \|\| panePrimary\[rightTab\]\?\.hide \|\| rightTab === "plan" && !planTools\s+\/\*[^*]*\*\/\s+\? <span className=\{styles\.mHeadSpace\} aria-hidden="true" \/>/);
     /*
      * 사업에 들어오면 늘 계획서 1장부터(대표 결정 2026-11-30) — '쉽게 보기' 화면과 보기 전환(전체 문서 · 쉽게 보기)은 없앴다.
      * 그 안의 막대 하나만 계획서 맨 앞 위, 종이(article) 바깥에 숫자 띠로 남는다. 쓰는 중 · 고치는 중에는 두지 않는다.
@@ -485,13 +485,13 @@ console.log("studio navigation ok");
   assert.match(studio, /setHeaderCenter: wide \? setHeaderCenter : undefined,/);
   assert.match(studio, /const centerSlot = \(id: StudioTab\) => \{\n\s*const node = centerNodes\[id\];\n\s*if \(!node \|\| !isVisible\(id\)\) return null;/);
   // 휴대폰 미리보기 머리 — ‹ · 페이지 이름 알약 · 주 단추(계획서 내려받기 · 홈페이지 공개하기 · 시작 준비 다음 단계)
-  assert.match(studio, /plan: \{ label: "내려받기", command: "plan-download" \}/);
+  assert.match(studio, /plan: \{ label: "다운로드", command: "plan-download" \}/);
   assert.match(studio, /homepage: \{ label: "공개하기", command: "homepage-publish" \}/);
   assert.match(studio, /LAUNCH_PRIMARY[^\n]*\{ label: "다음 단계", command: "launch-next" \}/);
   assert.match(studio, /rightTab === "operations" && launchFront \? LAUNCH_PRIMARY : PRIMARY\[rightTab\]/, "시작 준비가 앞에 있는 동안 유지보수 칸의 주 단추는 다음 단계");
   // 휴대폰 미리보기는 칸 위에 머리와 같은 단추를 두지 않는다 — 계획서 '내려받기' 칩, 홈페이지 '저장 · 공개하기' 줄(저장은 … 메뉴로)
   assert.match(read("../app/plan/document/DocumentWorkspace.tsx"), /onDownload=\{grouped\.length && !nav\?\.toolbarTools \? \(\) => setModal\("download"\) : undefined\}/);
-  assert.match(read("../app/plan/homepage/HomepageScreen.tsx"), /studioHeader && nav\?\.toolbarTools \? <div className=\{`\$\{styles\.studioNarrowBar\} \$\{paneHeader\.narrowOnly\}`\}>\{previewSwitch\}\{publishedMenu\(styles\.headerPrimary\)\}<\/div>/);
+  assert.match(read("../app/plan/homepage/HomepageScreen.tsx"), /studioHeader && nav\?\.toolbarTools \? <div className=\{`\$\{styles\.studioNarrowBar\} \$\{paneHeader\.narrowOnly\}`\} data-switch-only=\{kitAddress \|\| undefined\}>\{previewSwitch\}\{kitAddress \? null : publishedMenu\(styles\.headerPrimary\)\}<\/div>/);
   assert.match(read("../app/plan/homepage/HomepageScreen.tsx"), /useStudioCommand\("homepage-save",/);
   assert.match(studio, /label: "홈페이지 저장", icon: <Save \/>, onSelect: \(\) => sendStudioCommand\("homepage-save"\)/);
   // 페이지 선택의 ✓ 는 진행 칩과 같은 값(유지보수는 끝나는 단계가 아니라 없다)

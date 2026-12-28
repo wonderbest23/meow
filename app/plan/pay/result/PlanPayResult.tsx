@@ -49,11 +49,11 @@ export default function PlanPayResult() {
    * 돌아갈 곳은 '그 사업'의 화면 — 홈페이지 상품은 홈페이지, 나머지는 사업계획서.
    * 예전엔 옛 '플랜 개요'(/plan/overview)로 보내, 대화로 만든 사업은 결제 직후 낯선 화면에 떨어졌다.
    */
-  const homepageProduct = product === "homepage" || product === "domain" || product === "domain-purchase";
+  const homepageProduct = product === "homepage" || product === "domain" || product === "domain-purchase" || product === "homepage-make" || product === "homepage-care";
   const planHref = planId ? documentHref(planId) : "/plan";
   const siteHref = planId ? homepageHref(planId) : "/plan/homepage";
-  // 실패 시 — 지금 파는 상품(도메인)은 같은 사업 · 같은 상품의 결제 화면으로, 판매를 마친 상품은 그 사업 화면으로(사업계획서는 무료라 다시 결제할 것이 없다)
-  const sellable = product === "domain" || product === "domain-purchase" ? product : null;
+  // 실패 시 — 지금 파는 상품(도메인 · 홈페이지 제작 · 홈페이지 관리)은 같은 사업 · 같은 상품의 결제 화면으로, 판매를 마친 상품은 그 사업 화면으로(사업계획서는 무료라 다시 결제할 것이 없다)
+  const sellable = product === "domain" || product === "domain-purchase" || product === "homepage-make" || product === "homepage-care" ? product : null;
   const retryHref = sellable && planId
     ? `/plan/pay?product=${sellable}&planId=${encodeURIComponent(planId)}${planType ? `&planType=${encodeURIComponent(planType)}` : ""}${domain ? `&domain=${encodeURIComponent(domain)}` : ""}`
     : homepageProduct ? siteHref : planHref;
@@ -78,8 +78,8 @@ export default function PlanPayResult() {
     const timer = window.setTimeout(() => router.replace(startHref), 1500);
     return () => window.clearTimeout(timer);
   }, [autoStart, startHref, router]);
-  const doneLabel = startsDocument ? "사업계획서 작성 시작하기" : product === "homepage" ? "홈페이지 고치러 가기" : product === "domain" ? "도메인 연결하러 가기" : product === "domain-purchase" ? "진행 상황 보기" : "사업계획서로 가기";
-  const doneDesc = product === "homepage" ? "홈페이지 편집과 공개가 열렸어요." : product === "domain" ? "1년 동안 내 도메인을 연결해 쓸 수 있어요." : product === "domain-purchase" ? ".com 주소는 몇 분 안에 사장님 명의로 등록하고 홈페이지 연결까지 자동으로 해 드려요(끝나면 문자·메일). .kr·.co.kr\u00a0은 영업일 1~2일 안에 등록하고 연결 준비를 마쳐 드려요." : product === "bundle" ? "사업계획서 작성과 홈페이지 편집·공개가 함께 열렸어요. 이제 사업계획서를 작성해요(몇 분 걸려요)." : "사업계획서 전체 항목이 열렸어요. 이제 사업계획서를 작성해요(몇 분 걸려요).";
+  const doneLabel = startsDocument ? "사업계획서 작성 시작하기" : product === "homepage" ? "홈페이지 수정하기" : product === "domain" ? "도메인 연결하기" : product === "homepage-care" ? "수정 요청하기" : product === "domain-purchase" || product === "homepage-make" ? "진행 상황 보기" : "사업계획서로 가기";
+  const doneDesc = product === "homepage-make" ? "제작이 완료되면 알려 드릴게요." : product === "homepage-care" ? "수정할 내용을 남기면 담당자가 수정해 드려요." : product === "homepage" ? "홈페이지 편집과 공개가 열렸어요." : product === "domain" ? "1년 동안 내 도메인을 연결해 쓸 수 있어요." : product === "domain-purchase" ? ".com 주소는 몇 분 안에 사장님 명의로 등록하고 홈페이지 연결까지 자동으로 해 드려요(끝나면 문자·메일). .kr·.co.kr\u00a0은 영업일 1~2일 안에 등록하고 연결 준비를 마쳐 드려요." : product === "bundle" ? "사업계획서 작성과 홈페이지 편집·공개가 함께 열렸어요. 이제 사업계획서를 작성해요(몇 분 걸려요)." : "사업계획서 전체 항목이 열렸어요. 이제 사업계획서를 작성해요(몇 분 걸려요).";
 
   return (
     <div className={styles.page}>

@@ -93,7 +93,7 @@ export const CORE_SLOTS: PackSlot[] = [
   },
   {
     id: "solution",
-    label: "제공하는 것",
+    label: "제공 상품",
     ask: "그 문제를 어떻게 해결해 주나요?",
     why: "무엇을 파는지가 문서의 중심이에요",
     grade: "blocking",

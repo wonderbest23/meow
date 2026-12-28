@@ -90,7 +90,7 @@ ok(() => {
 ok(() => {
   const panels = read("../app/plan/chat/intake-ui/IntakePanels.tsx");
   assert.match(panels, /if \(typedStart && message\.role === "assistant" && isFillNotice\(message\.text\)\)/);
-  assert.match(read("../app/plan/chat/BusinessIntake.tsx"), /`이렇게 알아들었어요: \$\{summary\}`/);
+  assert.match(read("../app/plan/chat/BusinessIntake.tsx"), /`이렇게 이해했어요: \$\{summary\}`/);
 });
 
 // 9 · 10 — 글자 꺾임, 공개 뒤 단추, 숫자 강조 이름, 결제 전 고치기 안내
@@ -99,8 +99,8 @@ ok(() => {
   assert.match(css, /\.factPopover footer \.primary \{ flex:none; white-space:nowrap; \}/);
   assert.match(css, /\.readingBar\[data-fact-mode\] \.tocToggle \{ min-width:min\(100%, 9rem\); \}/);
   assert.match(read("../app/plan/studio/Studio.tsx"), /rightTab === "homepage" && homepage === "published" && publicUrl[\s\S]{0,200}>공유<\/button>/);
-  assert.match(read("../app/plan/document/DocumentWorkspace.tsx"), /금액·숫자에 색 칠하기/);
-  assert.match(read("../app/plan/homepage/HomepageScreen.tsx"), /글·사진 고치기와 공개는 로그인하면 열려요\(무료\)/);
+  assert.match(read("../app/plan/document/DocumentWorkspace.tsx"), /금액·숫자 강조/);
+  assert.match(read("../app/plan/homepage/HomepageScreen.tsx"), /글·사진 수정과 공개는 로그인하면 열려요\(무료\)/);
 });
 
 console.log(`walkthrough-fixes: ${passed} checks passed`);

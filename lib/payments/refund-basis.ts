@@ -5,6 +5,8 @@ import { orderProduct } from "./refund-effects";
 import { productName } from "./plan-orders";
 import { DOMAIN_PURCHASE_REGISTRATION_AMOUNT } from "./domain";
 import { readDomainRequest } from "../landing/domain-purchase";
+import { homepageCareRefund, homepageCareTerms, homepageMakeRefund, openFixes, readHomepageWork } from "../landing/homepage-work";
+import { listHomepageWork } from "./homepage-work-orders";
 import { resolveTokenBalance } from "../landing/ai-tokens";
 
 /*
@@ -41,6 +43,24 @@ export async function refundBasis(requestId: string, now = Date.now()): Promise<
       const base = Math.max(0, product === "domain-purchase" ? order.amount - DOMAIN_PURCHASE_REGISTRATION_AMOUNT : order.amount);
       suggested = Math.floor(base * (12 - months) / 12);
       suggestedWhy = `${months}개월 사용(일부라도 쓴 달은 한 달) → ${12 - months}개월분${product === "domain-purchase" ? ` · 등록비 ${won(DOMAIN_PURCHASE_REGISTRATION_AMOUNT)} 제외` : ""}. 연결 후 7일 이내면 전액`;
+    }
+  } else if (product === "homepage-make" || product === "homepage-care") {
+    /* 맡긴 일의 기록(lib/landing/homepage-work.ts) — 약관의 환불 기준과 같은 셈. 약관은 '요청한 때'로 정하므로 처리가 늦어도 손님 몫이 줄지 않게 요청한 때로 센다 */
+    const asked = Date.parse(request.createdAt) || now;
+    lines.push(`환불 요청: ${new Date(asked).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} — 이때로 계산`);
+    const work = readHomepageWork((order.opportunity as { work?: unknown } | null)?.work);
+    const day = (at?: string) => (at ? new Date(at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" }) : "아직");
+    if (product === "homepage-make") {
+      const domain = readDomainRequest((order.opportunity as { domainRequest?: unknown } | null)?.domainRequest);
+      const address = domain?.status === "registered" ? { registeredAt: domain.registeredAt ?? work.approvedAt } : null;
+      lines.push(`도메인: ${domain ? `${domain.domain} · ${address ? "등록됨" : "등록 전"}` : "아직 신청하지 않음"}`);
+      lines.push(`시작: ${day(work.startedAt)} · 완성 알림: ${day(work.readyAt)} · 공개: ${day(work.approvedAt)} · 수정 요청 ${work.fixes.length}회`);
+      ({ suggested, why: suggestedWhy } = homepageMakeRefund(order.amount, work, address, asked));
+    } else if (paidAt) {
+      const orders = order.ownerId ? await listHomepageWork({ ownerId: order.ownerId, planId }) : [];
+      const term = homepageCareTerms(orders.filter(item => item.kind === "care")).find(item => item.orderId === order.orderId) ?? homepageCareTerms([{ paidAt }])[0];
+      lines.push(`관리 기간: ${day(term.from)} ~ ${day(term.until)} · 수정 완료 ${work.fixes.filter(fix => fix.doneAt).length}회 · 남은 요청 ${openFixes(work).length}건`);
+      ({ suggested, why: suggestedWhy } = homepageCareRefund(order.amount, work, term.until, asked));
     }
   } else if (product === "tokens" && planId && order.ownerId) {
     const balance = await resolveTokenBalance(order.ownerId, planId);

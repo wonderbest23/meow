@@ -64,12 +64,12 @@ export async function finishLearn(identity: AgentIdentity | null, body: unknown,
   if (!name) return fail(400, "LEARN_NAME", "업무 이름을 다시 적어 주세요(40자 안 · 메일 주소 · 번호 없이).");
   if (typeof input.runId !== "string" || !RUN_ID.test(input.runId)) return NOT_FOUND();
   const store = deps.store(), owner = gate.identity.ownerHash;
-  if ((await store.list(owner)).length >= LEARN_LIMITS.perAccount) return fail(429, "LEARN_TOO_MANY", `가르친 업무는 ${LEARN_LIMITS.perAccount}개까지예요. 안 쓰는 것을 지운 뒤 다시 해 주세요.`);
+  if ((await store.list(owner)).length >= LEARN_LIMITS.perAccount) return fail(429, "LEARN_TOO_MANY", `등록한 업무는 ${LEARN_LIMITS.perAccount}개까지예요. 안 쓰는 것을 지운 뒤 다시 해 주세요.`);
   const taken = await deps.take(gate.identity, input.runId);
   if (taken.status !== 200 || "error" in taken.body) return taken.status === 404 ? fail(404, "LEARN_RECORDING_GONE", "보여 준 기록을 찾지 못했어요. 다시 보여 주세요.") : fail(taken.status, "LEARN_RUNNER", "지금은 받아 오지 못했어요. 잠시 후 다시 눌러 주세요.");
   const { events } = cleanLearnEvents(taken.body.events);
   const draft = draftFromRecording(events, { name, start: taken.body.start });
-  if (!draft) return fail(422, "LEARN_EMPTY", "보여 준 걸음이 없어요. 화면에서 일을 한 뒤 [다 했어요]를 눌러 주세요.");
+  if (!draft) return fail(422, "LEARN_EMPTY", "기록된 단계가 없어요. 화면에서 일을 한 뒤 [다 했어요]를 눌러 주세요.");
   const problems = playbookViolations(draft.name, draft.body);
   if (problems.length) return fail(422, "LEARN_DRAFT_REJECTED", "초안을 저장하지 못했어요. 다시 보여 주세요.");
   const saved = await store.insert({ ownerHash: owner, name: uniqueName(draft.name, await store.names(owner)), body: draft.body, ref: input.runId, now: nowOf(deps) });

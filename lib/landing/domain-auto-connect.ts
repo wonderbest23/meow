@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getServerSupabase } from "../persistence";
 import { projectReadTable } from "../plan-builder/quarantine-tables";
-import { DOMAIN_PURCHASE_PRODUCT_NAME } from "../payments/domain";
+import { DOMAIN_REGISTERING_PRODUCT_NAMES } from "../payments/domain";
 import { readDomainRequest } from "./domain-purchase";
 import { cloudflareSaasConfigured, createLandingDomainConnection, deleteLandingDomainConnection } from "./custom-domain";
 import { homepageManageUrl, landingEmailConfiguration, sendLandingLeadEmail, SUPPORT_FOOTER, withSupportReplyTo } from "./lead-email";
@@ -41,7 +41,7 @@ export async function startRegisteredDomainConnection(orderId: string, dependenc
   try {
     const { db } = deps;
     if (!db) return warn("저장소가 없어 자동 연결을 하지 않았어요.");
-    const order = await db.from("payment_orders").select("owner_id, opportunity, customer_email").eq("order_id", orderId).eq("order_name", DOMAIN_PURCHASE_PRODUCT_NAME).eq("status", "done").maybeSingle();
+    const order = await db.from("payment_orders").select("owner_id, opportunity, customer_email").eq("order_id", orderId).in("order_name", [...DOMAIN_REGISTERING_PRODUCT_NAMES]).eq("status", "done").maybeSingle();
     const opportunity = (order.data?.opportunity ?? null) as { planId?: unknown; domainRequest?: unknown } | null;
     const request = readDomainRequest(opportunity?.domainRequest);
     const planId = typeof opportunity?.planId === "string" ? opportunity.planId : "";

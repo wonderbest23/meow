@@ -48,14 +48,14 @@ assert.deepEqual(mergeEditorAsyncPatch({ ...base, hidden: ["title"] }, 1, patch)
 const kit = JSON.parse(readFileSync(new URL("../public/data/brainwave/0-290.json", import.meta.url), "utf8")) as BrainwavePageData;
 const kitInfo = aiEditSlotInfo(kit, "0-290");
 assert.equal(kitInfo["0:414"].label, "첫 화면 제목");
-assert.equal(kitInfo["I0:416;0:4460"].label, "첫 화면 버튼 글");
+assert.equal(kitInfo["I0:416;0:4460"].label, "첫 화면 버튼 문구");
 assert.equal(kitInfo["0:418"].label, "가게 이름");
 assert.equal(Object.keys(kitInfo).length, kit.slots.text.length, "every kit text slot gets a label");
 const kitTexts = { "0:414": "동네 세무 상담" };
 assert.equal(currentSlotText("0:414", kitTexts, kit), "동네 세무 상담");
 assert.equal(currentSlotText("0:415", kitTexts, kit), kit.slots.text.find(slot => slot.id === "0:415")!.text, "unsaved overrides first, kit original otherwise");
 const kitChanges = aiEditChanges({ texts: kitTexts, page: kit, patch: { "I0:416;0:4460": "상담 예약하기", "0:414": "우리 동네 세무 상담", "0:415": kit.slots.text.find(slot => slot.id === "0:415")!.text, "ghost": "새 글", "0:419": "  " } });
-assert.deepEqual(kitChanges.map(change => change.label), ["첫 화면 제목", "첫 화면 버튼 글", "글 1"], "top-to-bottom, unchanged/blank dropped, unknown slot falls back to 글 n");
+assert.deepEqual(kitChanges.map(change => change.label), ["첫 화면 제목", "첫 화면 버튼 문구", "글 1"], "top-to-bottom, unchanged/blank dropped, unknown slot falls back to 글 n");
 assert.equal(kitChanges[0].before, "동네 세무 상담");
 assert.equal(kitChanges[0].after, "우리 동네 세무 상담");
 assert.equal(kitChanges[2].before, "");
@@ -68,7 +68,7 @@ const tinyChanges = aiEditChanges({ texts: {}, page: tiny, patch: { b: "새 후�
 assert.deepEqual(tinyChanges.map(change => change.label), ["첫 화면 제목", "손님 후기 내용 1", "손님 후기 내용 2"]);
 assert.deepEqual(aiEditChanges({ texts: {}, page: null, patch: { x: "가", y: "나" } }).map(change => change.label), ["글 1", "글 2"], "no page metadata still yields labels");
 assert.equal(aiEditSummary([{ label: "첫 화면 제목" }]), "첫 화면 제목을 바꿔요");
-assert.equal(aiEditSummary([{ label: "첫 화면 제목" }, { label: "버튼 글" }]), "첫 화면 제목과 버튼 글을 바꿔요");
+assert.equal(aiEditSummary([{ label: "첫 화면 제목" }, { label: "버튼 문구" }]), "첫 화면 제목과 버튼 문구를 바꿔요");
 assert.equal(aiEditSummary([{ label: "가격" }, { label: "이용 순서 2" }]), "가격과 이용 순서 2를 바꿔요");
 assert.equal(aiEditSummary([{ label: "가게 이름" }, { label: "가격" }, { label: "주소" }]), "가게 이름 외 2곳을 바꿔요");
 assert.equal(aiEditCostLine({ inputTokens: 1000, outputTokens: 240 }, { remaining: 198760 }), "AI 수정 토큰 1,240개 사용 · 남은 토큰 198,760개");

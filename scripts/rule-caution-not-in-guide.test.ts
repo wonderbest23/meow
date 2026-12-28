@@ -38,7 +38,7 @@ async function main() {
     assert.ok(tail.includes("이렇게 4가지 모두 한 곳이 안내하는 시세라, 여러 곳 값을 비교하기는 어려워요."), tail);
     assert.equal(said(tail), 1, tail);
     for (const tag of pos.guideCautions!) assert.ok(!tail.includes(tag), tail);
-    assert.match(tail, /주의할 점: 아주 싼 값은/, "다른 주의는 남는다");
+    assert.match(tail, /주의사항: 아주 싼 값은/, "다른 주의는 남는다");
   });
 
   await rule("3) 모든 서비스 × 줄 수 × 줄 종류 × 물음 — 코드가 만든 글에 '안내하는 시세'는 많아야 한 번", () => {

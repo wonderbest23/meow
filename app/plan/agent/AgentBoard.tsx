@@ -24,8 +24,8 @@ export function modeText(recipe: AgentRecipe) { return recipe.status === "ready"
 /** 준비 중인 일을 눌렀을 때 — 손님이 직접 누를 것과 끝나면 받는 것만 */
 export function TaskOutline({ recipe }: { recipe: AgentRecipe }) {
   return <dl className={styles.outline}>
-    <div><dt>직접 누르실 것</dt><dd>{recipe.customerActions.length ? recipe.customerActions.join(" · ") : "없어요"}</dd></div>
-    <div><dt>끝나면</dt><dd>{recipe.done}</dd></div>
+    <div><dt>직접 할 일</dt><dd>{recipe.customerActions.length ? recipe.customerActions.join(" · ") : "없음"}</dd></div>
+    <div><dt>완료 결과</dt><dd>{recipe.done}</dd></div>
   </dl>;
 }
 
@@ -49,7 +49,7 @@ export default function AgentBoard() {
             if (recipe.status === "ready") {
               const progress = recipeProgress(recipe, vault);
               return <li key={recipe.id}><Link className={styles.row} href={agentTaskHref(recipe.id, plan.id)} data-agent-task={recipe.id}>
-                {text}<span className={styles.rowSide}>{!recipe.page && <span className={styles.progress}>준비된 값 {progress.ready}/{progress.total}</span>}<ChevronRight size={18} aria-hidden="true" /></span>
+                {text}<span className={styles.rowSide}>{!recipe.page && <span className={styles.progress}>입력 완료 {progress.ready}/{progress.total}</span>}<ChevronRight size={18} aria-hidden="true" /></span>
               </Link></li>;
             }
             return <li key={recipe.id}><details className={styles.soon} data-agent-task={recipe.id}>

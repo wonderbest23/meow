@@ -331,15 +331,15 @@ export async function socialScreen(ctx: SocialCtx): Promise<ScreenSection[]> {
   return [
     { id: "profile", title: "내 프로필", rows: [
       { id: "me", label: shown(profile), value: [profile.doc.bio, profile.doc.birthday && `생일 ${profile.doc.birthday}`, profile.doc.photo ? "사진 있음" : null].filter(Boolean).join(" · ") || "소개가 없어요", toggle: { action: "profile_update", params: {}, key: "discoverable", on: profile.doc.discoverable }, note: "켜면 이름 · 전화번호로 나를 찾을 수 있어요.", buttons: [
-        { label: "고치기", action: "profile_update", fields: [{ name: "display_name", label: "이름", max: 20, value: profile.doc.displayName ?? "" }, { name: "handle", label: "핸들(영문 소문자 · 숫자)", max: 21, value: profile.handle ?? "" }, { name: "bio", label: "소개", max: LIMITS.bio, value: profile.doc.bio ?? "" }, { name: "birthday", label: "생일", type: "date", value: profile.doc.birthday ?? "" }] },
-        { label: "사진", action: "profile_photo_choose", fields: [{ name: "photo", label: "사진 고르기", type: "image", required: true }] },
-        ...(profile.doc.photo ? [{ label: "사진 지우기", action: "profile_photo_delete", danger: true }] : []),
-        { label: "소개 만들기", action: "bio_generate", fields: [{ name: "role", label: "하는 일", max: 30 }, { name: "into", label: "요즘 빠진 것", max: 60 }, { name: "looking_for", label: "찾는 것", max: 60 }] },
+        { label: "수정", action: "profile_update", fields: [{ name: "display_name", label: "이름", max: 20, value: profile.doc.displayName ?? "" }, { name: "handle", label: "핸들(영문 소문자 · 숫자)", max: 21, value: profile.handle ?? "" }, { name: "bio", label: "소개", max: LIMITS.bio, value: profile.doc.bio ?? "" }, { name: "birthday", label: "생일", type: "date", value: profile.doc.birthday ?? "" }] },
+        { label: "사진", action: "profile_photo_choose", fields: [{ name: "photo", label: "사진 선택", type: "image", required: true }] },
+        ...(profile.doc.photo ? [{ label: "사진 삭제", action: "profile_photo_delete", danger: true }] : []),
+        { label: "소개 만들기", action: "bio_generate", fields: [{ name: "role", label: "하는 일", max: 30 }, { name: "into", label: "관심사", max: 60 }, { name: "looking_for", label: "찾는 사람 · 정보", max: 60 }] },
         { label: "링크", action: "profile_link_update", fields: [{ name: "kind", label: `종류(${LINK_KINDS.join(" · ")})`, max: 10, value: "instagram" }, { name: "value", label: "아이디 또는 주소", max: 200 }] },
       ] },
-      { id: "onboarding", label: `가입 단계 · ${ONBOARDING_STEPS.indexOf(step as (typeof ONBOARDING_STEPS)[number]) + 1}/${ONBOARDING_STEPS.length}`, value: profile.doc.onboarding.completedAt ? "마침" : STEP_LABELS[step as (typeof ONBOARDING_STEPS)[number]] ?? step, buttons: profile.doc.onboarding.completedAt ? [] : [
+      { id: "onboarding", label: `가입 단계 · ${ONBOARDING_STEPS.indexOf(step as (typeof ONBOARDING_STEPS)[number]) + 1}/${ONBOARDING_STEPS.length}`, value: profile.doc.onboarding.completedAt ? "완료" : STEP_LABELS[step as (typeof ONBOARDING_STEPS)[number]] ?? step, buttons: profile.doc.onboarding.completedAt ? [] : [
         { label: "초대 코드", action: "invite_code_use", fields: [{ name: "code", label: "초대 코드", required: true, max: 12 }] },
-        { label: "대기 명단", action: "invite_waitlist_join" }, { label: "지역 확인", action: "onboarding_region_check" }, { label: "다음", action: "onboarding_bio_continue" }, { label: "가입 마치기", action: "onboarding_complete" },
+        { label: "대기 명단", action: "invite_waitlist_join" }, { label: "지역 확인", action: "onboarding_region_check" }, { label: "다음", action: "onboarding_bio_continue" }, { label: "가입 완료", action: "onboarding_complete" },
       ] },
     ] },
     { id: "requests", title: "받은 요청", empty: "받은 요청이 없어요.", rows: [
@@ -349,8 +349,8 @@ export async function socialScreen(ctx: SocialCtx): Promise<ScreenSection[]> {
     { id: "friends", title: "친구", empty: "아직 친구가 없어요.", rows: await rows(all.filter((e) => e.kind === "friend"), (e, who) => ({ id: e.id, label: who.label, value: profile.doc.friendSettings[who.id]?.relation ?? undefined, buttons: [
       { label: "대화", action: "open_direct_room", params: { user_id: who.id } }, { label: "AI 와 대화", action: "open_character_direct_room", params: { user_id: who.id } }, { label: "AI 끼리 만나기", action: "meet_ai", params: { user_id: who.id, mode: "chat" } },
       { label: "호칭 · 말투", action: "save_friend_settings", params: { user_id: who.id }, fields: [{ name: "relation_label", label: "호칭(예: 동생)", max: 20 }] },
-      { label: "말하지 말 것", action: "save_clone_brief", params: { user_id: who.id }, fields: [{ name: "text", label: "이런 이야기는 이 사람에게 말하지 않기", required: true, max: 200 }] },
-      { label: "친구 끊기", action: "friend_remove", params: { user_id: who.id }, danger: true, confirm: "친구를 끊을까요?" }, { label: "차단", action: "friend_block", params: { user_id: who.id }, danger: true, confirm: "차단할까요? 서로 메시지를 보낼 수 없어요." },
+      { label: "비공개 내용", action: "save_clone_brief", params: { user_id: who.id }, fields: [{ name: "text", label: "비공개 내용", required: true, max: 200 }] },
+      { label: "친구 삭제", action: "friend_remove", params: { user_id: who.id }, danger: true, confirm: "친구를 삭제할까요?" }, { label: "차단", action: "friend_block", params: { user_id: who.id }, danger: true, confirm: "차단할까요? 서로 메시지를 보낼 수 없어요." },
       { label: "신고", action: "user_report", params: { user_id: who.id }, danger: true, fields: [{ name: "description", label: "무슨 일이 있었나요", required: true, max: LIMITS.report }] },
     ] })) },
     { id: "meetings", title: "AI 끼리 만남", empty: "만남이 없어요.", rows: await rows(all.filter((e) => e.kind === "meeting"), (e, who) => ({ id: e.id, label: who.label, value: "지켜보기만 할 수 있어요", buttons: [{ label: "취소", action: "cancel_meeting", params: { meeting_id: e.id }, danger: true }] })) },
@@ -364,15 +364,15 @@ export async function socialScreen(ctx: SocialCtx): Promise<ScreenSection[]> {
     ] }, { id: "invite", label: "초대", buttons: [{ label: "초대 링크", action: "share_invite_link" }, { label: "내 프로필 주소", action: "share_profile_link" }, { label: "문자로 초대", action: "invite_contact", fields: [{ name: "phone", label: "휴대폰 번호", type: "tel", required: true, max: 20 }] }] }] },
     { id: "groups", title: "연락처 그룹", empty: "그룹이 없어요.", rows: profile.doc.groups.map((g, i) => ({ id: g.id, label: g.name, value: `${g.contactIds.length}명`, buttons: [
       ...(i > 0 ? [{ label: "위로", action: "contact_group_move", params: { group_id: g.id, direction: "up" } }] : []), ...(i < profile.doc.groups.length - 1 ? [{ label: "아래로", action: "contact_group_move", params: { group_id: g.id, direction: "down" } }] : []),
-      { label: "이름 바꾸기", action: "contact_group_save", params: { group_id: g.id }, fields: [{ name: "name", label: "그룹 이름", required: true, max: 20 }] }, { label: "지우기", action: "contact_group_delete", params: { group_id: g.id }, danger: true },
+      { label: "이름 변경", action: "contact_group_save", params: { group_id: g.id }, fields: [{ name: "name", label: "그룹 이름", required: true, max: 20 }] }, { label: "삭제", action: "contact_group_delete", params: { group_id: g.id }, danger: true },
     ] })), buttons: [{ label: "그룹 만들기", action: "contact_group_save", fields: [{ name: "name", label: "그룹 이름", required: true, max: 20 }] }] },
-    { id: "sharing", title: "남이 나에 대해 물을 때", rows: [
-      { id: "strangers", label: "모르는 사람의 AI 에게도 열기", toggle: { action: "save_character_settings", params: {}, key: "share_strangers", on: profile.doc.sharing.shareStrangers } },
-      { id: "friends", label: "친구의 AI 에게 열기", toggle: { action: "save_character_settings", params: {}, key: "share_friends", on: profile.doc.sharing.shareFriends } },
-      { id: "free", label: "일정은 빈 시간만", toggle: { action: "save_character_settings", params: {}, key: "share_plans_free_only", on: profile.doc.sharing.sharePlansFreeOnly } },
-      { id: "defaults", label: "기본 단계", value: `초대한 사람 ${profile.doc.sharing.defaultInvited} · 주소록 ${profile.doc.sharing.defaultAddressBook} · 모르는 사람 ${profile.doc.sharing.defaultUnknown}`, buttons: [{ label: "바꾸기", action: "save_character_settings", fields: [{ name: "disclosure_default_invited", label: "초대한 사람(1~4)", type: "number", max: 1 }, { name: "disclosure_default_address_book", label: "주소록 사람(1~4)", type: "number", max: 1 }, { name: "disclosure_default_unknown", label: "모르는 사람(1~4)", type: "number", max: 1 }] }] },
-      { id: "brief-all", label: "아무에게도 말하지 않을 것", value: (profile.doc.briefs["*"] ?? []).join(" · ") || "없음", buttons: [{ label: "더하기", action: "save_clone_brief", fields: [{ name: "text", label: "이런 이야기는 아무에게도 말하지 않기", required: true, max: 200 }] }] },
+    { id: "sharing", title: "내 정보 공개", rows: [
+      { id: "strangers", label: "모르는 사람의 AI 허용", toggle: { action: "save_character_settings", params: {}, key: "share_strangers", on: profile.doc.sharing.shareStrangers } },
+      { id: "friends", label: "친구의 AI 허용", toggle: { action: "save_character_settings", params: {}, key: "share_friends", on: profile.doc.sharing.shareFriends } },
+      { id: "free", label: "일정은 빈 시간만 공개", toggle: { action: "save_character_settings", params: {}, key: "share_plans_free_only", on: profile.doc.sharing.sharePlansFreeOnly } },
+      { id: "defaults", label: "기본 단계", value: `초대한 사람 ${profile.doc.sharing.defaultInvited} · 주소록 ${profile.doc.sharing.defaultAddressBook} · 모르는 사람 ${profile.doc.sharing.defaultUnknown}`, buttons: [{ label: "변경", action: "save_character_settings", fields: [{ name: "disclosure_default_invited", label: "초대한 사람(1~4)", type: "number", max: 1 }, { name: "disclosure_default_address_book", label: "주소록 사람(1~4)", type: "number", max: 1 }, { name: "disclosure_default_unknown", label: "모르는 사람(1~4)", type: "number", max: 1 }] }] },
+      { id: "brief-all", label: "전체 비공개 내용", value: (profile.doc.briefs["*"] ?? []).join(" · ") || "없음", buttons: [{ label: "추가", action: "save_clone_brief", fields: [{ name: "text", label: "전체 비공개 내용", required: true, max: 200 }] }] },
     ] },
-    { id: "blocked", title: "차단한 사용자", empty: "차단한 사람이 없어요.", rows: await rows(all.filter((e) => e.kind === "block" && e.from === ctx.owner), (e, who) => ({ id: e.id, label: who.label, buttons: [{ label: "차단 풀기", action: "friend_unblock", params: { user_id: who.id } }] })) },
+    { id: "blocked", title: "차단한 사용자", empty: "차단한 사람이 없어요.", rows: await rows(all.filter((e) => e.kind === "block" && e.from === ctx.owner), (e, who) => ({ id: e.id, label: who.label, buttons: [{ label: "차단 해제", action: "friend_unblock", params: { user_id: who.id } }] })) },
   ];
 }

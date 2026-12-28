@@ -30,8 +30,8 @@ export const WORKSPACE_TAB_EVENT = "oneulstart:workspace-tab";
 export const WORKSPACE_TAB_REQUEST = "oneulstart:workspace-tab-request";
 
 /* 결제 화면에서 '나중에 하기'·← 가 돌아갈 곳 — 홈페이지 쪽 상품은 그 사업의 홈페이지, 나머지는 그 사업의 계획서 */
-const PAY_HOMEPAGE_PRODUCTS = ["homepage", "domain", "domain-purchase", "tokens", "bundle"];
-const RESULT_HOMEPAGE_PRODUCTS = ["homepage", "domain", "domain-purchase", "tokens"];
+const PAY_HOMEPAGE_PRODUCTS = ["homepage", "domain", "domain-purchase", "homepage-make", "homepage-care", "tokens", "bundle"];
+const RESULT_HOMEPAGE_PRODUCTS = ["homepage", "domain", "domain-purchase", "homepage-make", "homepage-care", "tokens"];
 function payReturn(homepageSide: boolean, planId: string | null | undefined) {
   if (homepageSide) return planId ? homepageHref(planId) : "/plan/homepage";
   return planId ? documentHref(planId) : "/plan";
@@ -88,7 +88,7 @@ export function journeyNext(plan: Plan, homepage: HomepageStatus): JourneyNext {
     if (!launchDone) return { step: "launch", title: `${journeyLabel("launch", operating)}하기`, note: operating ? "지금 운영에서 바꿀 일과 홍보를 차례로 정리해요" : "업종 신고·사업자등록·결제·첫 홍보를 차례로 준비해요", href: withJourneyGuide(launchHref(plan.id), "homepage-published"), secondary: { title: "유지보수하기", href: careHref(plan.id) } };
     return { step: "care", title: "유지보수하기", note: "홈페이지를 고치고, 문의와 실적을 관리해요", href: withJourneyGuide(careHref(plan.id), "launch-done") };
   }
-  if (homepage === "draft") return { step: "homepage", title: "홈페이지 다듬고 공개하기", note: "만들어 둔 홈페이지를 고쳐서 인터넷에 공개해요", href: homepageHref(plan.id), secondary: skipToLaunch };
+  if (homepage === "draft") return { step: "homepage", title: "홈페이지 수정하고 공개하기", note: "만들어 둔 홈페이지를 고쳐서 인터넷에 공개해요", href: homepageHref(plan.id), secondary: skipToLaunch };
   return { step: "homepage", title: "홈페이지 만들기", note: "이 계획서 내용으로 초안을 바로 만들어요", href: withJourneyGuide(homepageHref(plan.id), "plan-complete"), secondary: skipToLaunch };
 }
 

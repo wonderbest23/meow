@@ -1,5 +1,6 @@
 "use client";
 
+import "./homepage-kit.css";
 import { useEffect, useState, type FormEvent } from "react";
 import { Check } from "lucide-react";
 import { HOMEPAGE_EXPERT_SERVICE_ID } from "../lib/services/catalog";
@@ -61,7 +62,7 @@ export function HomepageExpertConsult({ planId }: { planId: string | null }) {
         <TextField type="tel" inputMode="tel" autoComplete="tel" maxLength={13} placeholder="010-0000-0000" value={phone} onChange={event => setPhone(event.target.value)} required />
       </FieldLabel>
       <FieldLabel>
-        <span>고치고 싶은 부분 (선택)</span>
+        <span>수정할 부분 (선택)</span>
         <TextArea rows={3} maxLength={1000} placeholder="예: 첫 화면 사진을 가게 사진으로, 메뉴 표를 깔끔하게" value={memo} onChange={event => setMemo(event.target.value)} />
       </FieldLabel>
       {message && <p className="hk-expert-error" role="alert">{message}</p>}

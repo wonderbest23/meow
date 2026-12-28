@@ -60,7 +60,7 @@ export type SupportFinderDeps = { available: () => boolean; snapshot: () => Prom
 
 const t = translator("ko");
 /* 문구 표의 이름 가운데 대화 글에 그대로 못 쓰는 것만 — 영문이 든 것(손님 글에 영문 낱말 없음) · 고르는 목록에서만 읽히는 것('아직 없음' · '그 밖' — 조건 한 마디에서는 혼자 읽혀야 한다 · 규칙 시험 6b) */
-const INDUSTRY_WORD: Partial<Record<string, string>> = { software: "정보통신 · 소프트웨어", general: "그 밖의 업종" };
+const INDUSTRY_WORD: Partial<Record<string, string>> = { software: "정보통신 · 소프트웨어", general: "기타 업종" };
 const ENTITY_WORD: Partial<Record<string, string>> = { none: "사업자등록 전" };
 const BENEFIT_WORD: Partial<Record<BenefitKind, string>> = { rnd: "기술 개발" };
 const SMALL_WORD = { yes: "소상공인", no: "소상공인 아님" } as const;

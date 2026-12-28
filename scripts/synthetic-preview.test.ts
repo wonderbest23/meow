@@ -36,7 +36,7 @@ assert.equal(syntheticPreviewUser("admin", PREVIEW), null, "syn- 로 시작하�
 assert.equal(syntheticPreviewUser("syn-1;x=1", PREVIEW), null);
 
 // 2) 미들웨어: 운영에서는 /api/dev/* 가 통째로 닫힌다(합성 주소 포함), 프리런치 미리보기에서는 열린다
-for (const path of ["/api/dev/synthetic-login", "/api/dev/synthetic-generate", "/api/dev/synthetic-weekly"]) {
+for (const path of ["/api/dev/synthetic-login", "/api/dev/synthetic-generate", "/api/dev/synthetic-weekly", "/api/dev/synthetic-homepage-work"]) {
   assert.equal(closedForLaunch(path, { NODE_ENV: "production" }), "api", path);
   assert.equal(closedForLaunch(path, { NODE_ENV: "production", APP_ENV: "prelaunch" }), null, path);
 }
@@ -66,6 +66,7 @@ async function main() {
   const login = await import("../app/api/dev/synthetic-login/route");
   const generate = await import("../app/api/dev/synthetic-generate/route");
   const weekly = await import("../app/api/dev/synthetic-weekly/route");
+  const homepageWork = await import("../app/api/dev/synthetic-homepage-work/route");
   const auth = await import("../lib/account-auth");
 
   try {
@@ -74,6 +75,7 @@ async function main() {
       assert.equal((await login.GET(new Request("http://127.0.0.1/api/dev/synthetic-login?uid=syn-901&next=/plan"))).status, 404, `${name}: synthetic-login`);
       assert.equal((await generate.POST(new Request("http://127.0.0.1/api/dev/synthetic-generate", { method: "POST", body: "{}" }))).status, 404, `${name}: synthetic-generate`);
       assert.equal((await weekly.POST()).status, 404, `${name}: synthetic-weekly`);
+      assert.equal((await homepageWork.GET(new Request("http://127.0.0.1/api/dev/synthetic-homepage-work?planId=x"))).status, 404, `${name}: synthetic-homepage-work`);
       jar = { syn_uid: "syn-901" }; cookieReads = 0;
       assert.equal(await auth.getAuthenticatedUser(), null, `${name}: syn_uid 쿠키로 로그인되지 않는다`);
       if (!process.env.SUPABASE_URL) assert.equal(cookieReads, 0, `${name}: 로그인 설정이 없으면 쿠키를 읽지도 않는다`);

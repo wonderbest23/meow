@@ -172,9 +172,9 @@ export function diffLine(agreed: number, now: number): string {
 export function paymentPairs(screen: PaymentScreen, agreed: number | null = null): ApprovalPair[] {
   const pairs: ApprovalPair[] = [];
   if (screen.items.length) pairs.push({ name: "상품", value: cut(screen.items.join(", "), 40) });
-  if (screen.total !== null) pairs.push({ name: "합계", value: won(screen.total) });
+  if (screen.total !== null) pairs.push({ name: "결제 금액", value: won(screen.total) });
   if (screen.time) pairs.push({ name: "예약 조건", value: screen.time });
-  else if (agreed !== null && screen.total !== null && agreed !== screen.total) pairs.push({ name: "달라진 금액", value: `${won(agreed)} → ${won(screen.total)}` });
+  else if (agreed !== null && screen.total !== null && agreed !== screen.total) pairs.push({ name: "변경 금액", value: `${won(agreed)} → ${won(screen.total)}` });
   return pairs.slice(0, 3);
 }
 
@@ -218,7 +218,7 @@ export class PaymentGuard {
     const snapshot: PaymentSnapshot = { total: screen.total, items: [...screen.items], time: screen.time };
     const tip = screen.tipChoice ? ` ${TIP_NOTE}` : "";
     const ask = (why: Extract<PaymentDecision, { kind: "ask" }>["why"], message: string, agreed: number | null = null): PaymentDecision => ({ kind: "ask", why, message: `${message}${tip}`.slice(0, 300), pairs: paymentPairs(screen, agreed), snapshot });
-    if (screen.total === null) return ask("unread", "결제 화면에서 합계를 읽지 못했어요. 금액을 직접 확인하고 결제해 주세요");
+    if (screen.total === null) return ask("unread", "결제 화면에서 금액을 읽지 못했어요. 금액을 직접 확인하고 결제해 주세요");
     const total = screen.total, extra = screen.extras.length ? `(${screen.extras.join(" · ")})` : "";
     const consent = this.consent;
     if (consent) {
@@ -237,7 +237,7 @@ export class PaymentGuard {
       const timeFits = !screen.time || words(screen.time).every((word) => preset.goal.includes(word) || !/\d/.test(word));
       if (itemsInGoal(screen.items, preset.goal) && timeFits && !screen.tipChoice) return { kind: "hand", why: "preset", message: PAYMENT_PRESET_MESSAGE, snapshot };
     }
-    return ask("first", `${won(total)}을 결제하려고 해요. 상품 · 합계를 확인해 주세요. 결제 버튼은 승인하시면 화면에서 직접 눌러 주세요`);
+    return ask("first", `${won(total)}을 결제하려고 해요. 상품 · 결제 금액을 확인해 주세요. 결제 버튼은 승인하시면 화면에서 직접 눌러 주세요`);
   }
 
   /** 손님이 승인 카드에서 승인했다 — 그 내용을 기록한다 */

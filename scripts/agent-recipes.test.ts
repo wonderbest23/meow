@@ -18,7 +18,7 @@ import { autoVault, mergeVault, VAULT_INPUT } from "../lib/agent/vault";
  */
 const ids = new Set<string>();
 const PERSONAL = /주민|연락처|전화|계좌|대표자 정보|임원|주주|직원 정보|납부자/;
-const CUSTOMER_GATE = /인증|로그인|서명|결제|제출|납부|발행|확인|입금|연결|개설|받기|기다리기/;
+const CUSTOMER_GATE = /인증|로그인|서명|결제|제출|납부|발행|확인|입금|연결|개설|받기|심사 대기/;
 for (const recipe of AGENT_RECIPES) {
   assert.ok(!ids.has(recipe.id), `id 가 겹친다: ${recipe.id}`); ids.add(recipe.id);
   assert.ok(AGENT_STAGES.includes(recipe.stage), `${recipe.id}: 단계`);

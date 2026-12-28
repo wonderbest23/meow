@@ -119,7 +119,7 @@ export function useDeckExport(planId: string | null, enabled: boolean, title: st
       }
     } catch (failure) {
       if (current() && (!controller.signal.aborted || controller.signal.reason === "timeout")) {
-        setError(failure instanceof Error && !controller.signal.aborted ? failure.message : ready ? "내려받기 연결이 끊겼어요. 완성된 자료는 유지되어 있으니 다시 내려받아 주세요." : "서버 접수 여부를 확인하고 있어요. 다시 생성하지 않고 상태부터 확인해요.");
+        setError(failure instanceof Error && !controller.signal.aborted ? failure.message : ready ? "다운로드 연결이 끊겼어요. 완성된 자료는 유지되어 있으니 다시 다운로드해 주세요." : "서버 접수 여부를 확인하고 있어요. 다시 생성하지 않고 상태부터 확인해요.");
         // A lost POST response does not mean the server rejected the job.
         if (!ready && !accepted && !rejected) { setUncertainUntil(Date.now() + 30000); void refresh(); }
       }

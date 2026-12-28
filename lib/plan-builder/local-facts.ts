@@ -413,7 +413,7 @@ export function verifiedFacts(blocks: readonly TurnBlock[], options: { now: Date
     if (!near && !carried) far.add(name);
     if (near && kind === "competitor") known += 1;
     per.set(kind, (per.get(kind) ?? 0) + 1);
-    const row = { kind, name, value: withUnits(kind, value), note: near ? memo : carried ? UNKNOWN_REACH : away ? `글에 적힌 곳: ${away}` : UNKNOWN_AREA, url: fits.url, source: sourceName(fits.url), ...(page ? { page: pageMonth(page) } : {}), ...(kind === "site" && (where ?? away) ? { area: where ?? away } : {}) };
+    const row = { kind, name, value: withUnits(kind, value), note: near ? memo : carried ? UNKNOWN_REACH : away ? `표기 지역: ${away}` : UNKNOWN_AREA, url: fits.url, source: sourceName(fits.url), ...(page ? { page: pageMonth(page) } : {}), ...(kind === "site" && (where ?? away) ? { area: where ?? away } : {}) };
     // 한 줄이 틀을 벗어나면 그 줄만 뺀다 — 넘길 때 전체를 한 번에 확인해, 하나가 틀리면 찾은 것이 모두 사라진다
     if (factSchema.safeParse(row).success) out.push(row);
   }

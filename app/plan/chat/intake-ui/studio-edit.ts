@@ -175,12 +175,12 @@ export function studioEditAction(caught: unknown): StudioEditFailAction | undefi
 /** 입력창 위 대상 칩의 글 — "홈페이지 고치기", "3장 사업 전략 고치기" */
 export function studioTargetChipText(label: string): string {
   const name = label.trim() || "내용";
-  return /고치기$/.test(name) ? name : `${name} 고치기`;
+  return /(?:수정|고치기)$/.test(name) ? name : `${name} 수정`;
 }
 
-/** 장 이름만(끝의 '고치기'를 뗀다) — 기다리는 요청 말풍선 앞의 "[3장 시장과 고객]" */
+/** 장 이름만(끝의 '수정'을 뗀다 · '고치기'는 이름을 바꾸기 전에 저장된 것) — 기다리는 요청 말풍선 앞의 "[3장 시장과 고객]" */
 export function sectionHint(label: string): string {
-  return label.replace(/\s+/g, " ").replace(/\s*고치기$/, "").trim();
+  return label.replace(/\s+/g, " ").replace(/\s+(?:수정|고치기)$/, "").trim();
 }
 
 /* ── 계획서를 쓰는 동안 보낸 요청 대기열 ───────────────── */

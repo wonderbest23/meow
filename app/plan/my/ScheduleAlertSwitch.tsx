@@ -9,7 +9,7 @@ import styles from "./my.module.css";
  * 끄면 예약한 일이 끝나거나 실패했다는 메일 · 기기 알림을 보내지 않는다(확인이 필요한 일 · 멈춘 일은 그대로 간다 — lib/schedule/notices.ts).
  * 누르면 바로 저장(PUT /api/talk/notification-settings), 안 되면 앞의 값으로 되돌리고 설명 자리에 까닭 한 줄. 운영자 + TALK_SCHEDULE_ENABLED 일 때만 이 줄이 보인다(page 가 고른다).
  */
-const LABEL = "예약한 일 알림";
+const LABEL = "예약 업무 알림";
 const LINE = "예약해 둔 일이 끝나거나 못 끝내면 알려요";
 const FAILED = "지금은 저장하지 못했어요. 잠시 후 다시 눌러 주세요.";
 

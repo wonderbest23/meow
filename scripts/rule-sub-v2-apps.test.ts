@@ -94,7 +94,7 @@ rule("A4 세 칸 타일 — 앱 칸 + 아래 이름 · 칸 전체가 연결 상�
   assert.match(body, /<AppTile name=\{item\.name\} kind="row" \/>/, "앱 칸은 줄과 같은 부품");
   assert.match(body, /<b className=\{styles\.cellName\} data-apps-row-name="">\{item\.name\}<\/b>/);
   assert.ok(!body.includes("item.summary"), "타일 칸에는 설명 줄을 두지 않는다");
-  assert.match(read(DETAIL), /<dt>할 수 있는 일<\/dt><dd data-apps-detail-do="">\{appDoLine\(item, back\?\.asked\)\}<\/dd>/, "설명은 연결 상세에 그대로");
+  assert.match(read(DETAIL), /<dt>제공 기능<\/dt><dd data-apps-detail-do="">\{appDoLine\(item, back\?\.asked\)\}<\/dd>/, "설명은 연결 상세에 그대로");
   assert.match(read("lib/connect/apps.ts"), /if \(!said \|\| said === name\) return item\.summary;/);
   assert.equal(src.match(/<div className=\{styles\.grid\} data-apps-grid="">/g)?.length, 2, "분류 묶음 · '연결됨' 보기 둘 다 타일");
   assert.match(src, /\{group\.more && <button type="button" className=\{styles\.all\} onClick=\{\(\) => setView\(group\.id\)\} data-apps-all=\{group\.id\}>전체 보기/, "'전체 보기'는 그대로");

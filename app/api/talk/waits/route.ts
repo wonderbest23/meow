@@ -17,7 +17,7 @@ export async function GET() {
   const gate = waitScreenGate(await talkIdentity());
   if (!gate.ok) return apiFail(gate.status, gate.code, gate.message);
   try { return NextResponse.json(await waitScreen(waitStoreServer(), gate.identity.ownerHash, new Date()), { headers: NO_STORE }); }
-  catch { return apiFail(503, "WAITS_UNAVAILABLE", "지금은 기다리는 일을 읽지 못했어요. 잠시 후 다시 열어 주세요."); }
+  catch { return apiFail(503, "WAITS_UNAVAILABLE", "지금은 대기 중인 작업을 불러오지 못했어요. 잠시 후 다시 열어 주세요."); }
 }
 
 export async function POST(request: Request) {

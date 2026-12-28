@@ -66,7 +66,7 @@ async function main() {
       const { run, state } = await pressRun(label);
       await run.answer(state.request!.id, { action: "approve" });
       const report = workReport({ ...run.state, goal: "주문해 줘", id: "run-p" })!;
-      assert.ok(report.state.includes(`승인받고 누른 단추: [${label}]`), `${label}: AI 자료에 누른 단추`);
+      assert.ok(report.state.includes(`승인받고 누른 버튼: [${label}]`), `${label}: AI 자료에 누른 단추`);
       assert.match(report.state, /Pressed rule: begin your answer with which button you pressed/, `${label}: 맺음 앞말 지침`);
       assert.ok(report.say.startsWith(pressedSaid(label)) && report.say.includes("주문이 접수됐어요"), `${label}: AI 가 말을 안 해도 '[단추] 눌렀어요. 결과' (${report.say})`);
       assert.equal(report.card, undefined, `${label}: 새 카드를 짓지 않는다(실측 끝 카드 없음)`);

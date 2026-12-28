@@ -1,0 +1,7 @@
+/* 도메인 명의자 칸 — 자리만 정한다(입력칸 모양은 components/app-field.module.css). 상자 없이 칸만 이어진다(lib/look/tidy.json) */
+.registrant { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.registrant legend { margin-bottom: 12px; padding: 0; color: var(--app-text); font-size: 1rem; font-weight: 700; line-height: 1.5; }
+.address { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+/* 묶음 이름 — 공통 입력칸 라벨과 같은 규격 */
+.address > span { color: var(--app-text); font-size: .875rem; font-weight: 600; line-height: 1.5; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }

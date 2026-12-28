@@ -72,7 +72,7 @@ async function main() {
     assert.equal(state.status, "needs_human");
     const card = state.request!;
     assert.equal(card.kind, "approve"); assert.equal(card.verb, "결제");
-    assert.deepEqual(card.pairs, [{ name: "상품", value: "아메리카노 2잔" }, { name: "합계", value: "25,000원" }], "실측 4쌍 틀 — 상품 · 합계(예약 조건 없음) + 기존 부품의 '상태'");
+    assert.deepEqual(card.pairs, [{ name: "상품", value: "아메리카노 2잔" }, { name: "결제 금액", value: "25,000원" }], "실측 4쌍 틀 — 상품 · 합계(예약 조건 없음) + 기존 부품의 '상태'");
     assert.match(card.message, /25,000원/);
     assert.ok(paymentPairs(readPaymentScreen(obs("상품: A\n예약 시간: 12월 24일 19:00\n합계 1,250,000원"))).length <= 3, "상태 쌍 자리를 남긴다(실측 4쌍)");
     const pairs = paymentPairs(readPaymentScreen(obs("상품: 파스타 세트\n예약 일시: 2026-12-24 19:00\n합계 1,250,000원")));
@@ -90,7 +90,7 @@ async function main() {
     guard.agree(first.kind === "ask" ? first.snapshot : { total: 0, items: [], time: null });
     const up = guard.decide(readPaymentScreen(obs(checkoutText("31,000원", "수수료 3,000원\n팁 3,000원\n"))));
     assert.equal(up.kind, "ask"); assert.ok(up.kind === "ask" && up.message.startsWith("6,000원 늘었어요"), "차이가 맨 앞");
-    assert.ok(up.kind === "ask" && up.pairs.some((pair) => pair.name === "달라진 금액" && pair.value === "25,000원 → 31,000원"));
+    assert.ok(up.kind === "ask" && up.pairs.some((pair) => pair.name === "변경 금액" && pair.value === "25,000원 → 31,000원"));
     const down = guard.decide(readPaymentScreen(obs(checkoutText("24,000원"))));
     assert.ok(down.kind === "ask" && down.message.startsWith("1,000원 줄었어요"));
     const one = guard.decide(readPaymentScreen(obs(checkoutText("25,001원"))));

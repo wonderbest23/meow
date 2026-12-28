@@ -59,7 +59,7 @@ export function noFactReply(kind: FactTopic = "tax"): string {
 function finalCheck(matches: FactMatch[]): string {
   if (topicOf(matches) === "tax") return "안내예요. 최종 확인은 국세청(126)이나 관할 세무서에서 해 주세요.";
   // 기관 이름이 '교육감' · '…, 외국이면 공정거래위원회'처럼 다양해 '…에서 해 주세요'로 이으면 어색하다 — 이름만 따로 보인다
-  return `안내예요. 최종 확인할 곳: ${matches[0]?.fact.agency || "영업소가 있는 시·군·구청"}`;
+  return `안내예요. 최종 확인처: ${matches[0]?.fact.agency || "영업소가 있는 시·군·구청"}`;
 }
 const topicOf = (matches: FactMatch[]): FactTopic => matches.length && matches.every(({ fact }) => fact.group === "permit") ? "permit" : "tax";
 

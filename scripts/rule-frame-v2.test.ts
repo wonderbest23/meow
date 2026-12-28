@@ -178,7 +178,7 @@ rule("F4 연결 화면은 하나 — 실행판 줄은 나 탭 › 앱 · 서비�
   for (const state of ['"connected"', '"blocked"', '"ready"', '"each-time"', '"soon"']) assert.ok(states.includes(state), `상태 ${state}`);
   // 설명 · 까닭 · 연결한 날 · 마지막으로 쓴 날 — 연결 상세에
   assert.match(detail, /<dd data-apps-detail-do="">\{appDoLine\(item, back\?\.asked\)\}<\/dd>/); assert.match(detail, /item\.reason \? <div><dt>\{STATE_LINE\[item\.state\]\}<\/dt><dd>\{item\.reason\}<\/dd><\/div>/);
-  assert.match(detail, /\{CONNECTION_KEEP_DAYS\}일 동안 쓰지 않으면 저절로 끊겨요/);
+  assert.match(detail, /\{CONNECTION_KEEP_DAYS\}일 동안 쓰지 않으면 자동으로 해제돼요/);
   // 연결 · 끊기(확인 창) · 분류 · 금고 줄 · 대화로 돌아가기
   assert.match(detail, /onClick=\{\(\) => void run\.start\(\{ connectionId: item\.key, name: item\.name \}\)\}[^>]*data-apps-connect="">/);
   assert.match(detail, /onClick=\{\(\) => setAsking\(true\)\} data-apps-cut=""/); assert.match(detail, /onClick=\{\(\) => void cut\(\)\}[^>]*data-apps-cut-yes="">/);

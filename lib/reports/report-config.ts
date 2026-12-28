@@ -8,7 +8,7 @@ export const REPORT_REASONS = [
   { id: "abuse", label: "욕설 · 괴롭힘" },
   { id: "sexual", label: "음란하거나 불쾌한 내용" },
   { id: "fraud", label: "사기 · 사칭" },
-  { id: "other", label: "그 밖의 문제" },
+  { id: "other", label: "기타" },
 ] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number]["id"];
 export const isReportReason = (value: unknown): value is ReportReason => REPORT_REASONS.some((row) => row.id === value);
@@ -38,14 +38,14 @@ export const HIDDEN_HOMEPAGES_MAX = 200;
 export const REPORT_TEXT = {
   open: "신고",
   title: "신고",
-  reasonGroup: "신고 까닭",
+  reasonGroup: "신고 사유",
   memo: "더 알릴 내용(선택)",
   send: "신고하기",
-  blockOnly: "신고 없이 막기",
+  blockOnly: "신고 없이 차단",
   hideOnly: "신고 없이 숨기기",
   back: "돌아가기",
   /** 신고 · 막기 결과 한 줄 */
-  personLine: "신고하면 이 사람을 막아요. 운영팀이 확인해요.",
+  personLine: "신고하면 이 사람을 차단해요. 운영팀이 확인해요.",
   homepageLine: "신고하면 이 기기에서 이 홈페이지가 숨겨져요. 운영팀이 확인해요.",
   done: "신고했어요. 운영팀이 확인할게요.",
   hidden: "숨긴 홈페이지예요",
@@ -55,7 +55,7 @@ export const REPORT_TEXT = {
 } as const;
 
 export const REPORT_ERROR: Record<string, string> = {
-  REPORT_REASON: "까닭을 하나 골라 주세요.",
+  REPORT_REASON: "사유를 하나 선택해 주세요.",
   REPORT_MEMO: "500자까지 적어 주세요.",
   REPORT_TARGET: "신고할 내용을 찾지 못했어요. 다시 열어 주세요.",
   REPORT_DAILY_LIMIT: "오늘은 신고를 더 보낼 수 없어요.",
@@ -71,11 +71,11 @@ export const ADMIN_REPORTS_TEXT = {
   refresh: "새로고침",
   count: (open: number, total: number) => `새 신고 ${open}건 · 전체 ${total}건`,
   listTitle: "신고 목록 (최신순)",
-  colTarget: "대상", colReason: "까닭", colMemo: "메모", colStatus: "상태", colAction: "처리",
-  targets: { friend: "친구 · 요청", invite: "초대 링크", homepage: "공개 홈페이지", business: "사람들 사업", suggestion: "고칠 점" } as Record<ReportTarget, string>,
+  colTarget: "대상", colReason: "사유", colMemo: "메모", colStatus: "상태", colAction: "처리",
+  targets: { friend: "친구 · 요청", invite: "초대 링크", homepage: "공개 홈페이지", business: "사람들 사업", suggestion: "개선 제안" } as Record<ReportTarget, string>,
   account: "로그인 계정", visitor: "로그인 전 방문자",
-  open: "새 신고", handled: "처리함",
-  markHandled: "처리함 표시", markOpen: "새 신고로 되돌리기",
+  open: "새 신고", handled: "처리 완료",
+  markHandled: "처리 완료 표시", markOpen: "새 신고로 되돌리기",
   empty: "아직 들어온 신고가 없어요",
   loadFailed: "불러오지 못했어요", updateFailed: "바꾸지 못했어요",
   needLogin: "관리자 로그인이 필요해요.",

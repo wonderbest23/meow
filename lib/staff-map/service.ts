@@ -73,7 +73,7 @@ export async function scanHandler(identity: AgentIdentity | null, body: unknown,
     const { map } = await scanWorkMap({ source, ai: deps.ai(owner), now, limits });
     return { status: 200, body: { map }, clearGrant: Boolean(release) };
   } catch (error) {
-    if (error instanceof WorkMapLeakError) return { ...fail(500, "STAFF_LEAK", "일 지도를 만들지 못했어요."), clearGrant: Boolean(release) };
+    if (error instanceof WorkMapLeakError) return { ...fail(500, "STAFF_LEAK", "업무 지도를 만들지 못했어요."), clearGrant: Boolean(release) };
     if (error instanceof GoogleReadError && error.code === "STAFF_GOOGLE_AUTH") return { ...fail(409, "STAFF_NO_GRANT", "구글을 다시 연결해 주세요."), clearGrant: true };
     return { ...fail(502, "STAFF_SCAN_FAILED", "훑지 못했어요. 잠시 뒤 다시 해 주세요."), clearGrant: Boolean(release) };
   } finally {

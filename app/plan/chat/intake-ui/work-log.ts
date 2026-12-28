@@ -85,5 +85,5 @@ export function marginLogItem(plan: IntakeSnapshot): (WorkLogItem & { anchor: st
 
 /** 고치기 제안 — 바꿀 곳이 몇 군데인지 */
 export function editFoundItem(count: number): WorkLogItem | null {
-  return count > 0 ? { id: "edit-found", text: `바꿀 곳 ${count}군데를 찾았어요` } : null;
+  return count > 0 ? { id: "edit-found", text: `수정할 부분 ${count}군데를 찾았어요` } : null;
 }

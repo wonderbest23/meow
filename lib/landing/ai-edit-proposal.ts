@@ -7,7 +7,7 @@ import { mergeEditorAsyncPatch, type EditorOverrides } from "./editor-async";
  * 작업실 '대화로 홈페이지 고치기'의 순수 계산 — 화면(HomepageScreen)은 요청·저장만 하고, 무엇이 어떻게 바뀌는지는 여기서 정한다.
  *
  *   AI 수정(POST …/landing/ai-edit)이 돌려준 { 노드id: 새 글 } →
- *   · 사장님이 읽는 이름('첫 화면 제목', '첫 화면 버튼 글' …)과 지금 글 · 바꿀 글의 목록
+ *   · 사장님이 읽는 이름('첫 화면 제목', '첫 화면 버튼 문구' …)과 지금 글 · 바꿀 글의 목록
  *   · 적용: 편집기가 AI 결과를 받을 때와 같은 규칙(mergeEditorAsyncPatch) — 요청 뒤에 사장님이 고친 자리는 덮지 않는다
  *   · 되돌리기: 적용 전 값 묶음(스냅숏)으로 — 적용 뒤에 또 고친 자리는 건드리지 않는다
  * AI 지시문(프롬프트)은 서버 라우트에만 있다. 여기서는 손대지 않는다.
@@ -15,7 +15,7 @@ import { mergeEditorAsyncPatch, type EditorOverrides } from "./editor-async";
 
 /** 킷 정보의 필드 이름 → 사장님이 읽는 이름 */
 const FIELD_LABELS: Record<string, string> = {
-  businessName: "가게 이름", headline: "첫 화면 제목", description: "첫 화면 설명", cta: "버튼 글",
+  businessName: "가게 이름", headline: "첫 화면 제목", description: "첫 화면 설명", cta: "버튼 문구",
   offer: "상품·서비스 소개", customer: "손님 소개", price: "가격", image: "사진",
   offerLabel: "상품·서비스 소개 제목", customerLabel: "손님 소개 제목", priceLabel: "가격 제목",
   detailsTitle: "이용 안내 제목", contactTitle: "문의 제목", contactInvite: "문의 안내 글", contactDescription: "문의 설명",
@@ -64,11 +64,11 @@ export function aiEditSlotInfo(page: BrainwavePageData, pageId: string = page.id
         const where = inner ?? sectionLabel;
         const field = fields[node.id] ? FIELD_LABELS[fields[node.id]] : undefined;
         const names = [...ancestors, node.name ?? ""];
-        const kind = names.some(name => /button/i.test(name)) ? "버튼 글"
+        const kind = names.some(name => /button/i.test(name)) ? "버튼 문구"
           : names.some(name => /input/i.test(name)) ? "입력칸 안내"
           : names.slice(-2).some(name => /title/i.test(name)) ? "제목" : "내용";
-        /* 버튼 글은 어느 구역의 버튼인지 붙인다 — 첫 화면 버튼과 문의 양식 버튼이 같은 이름이 되지 않게 */
-        const label = field ? (fields[node.id] === "cta" ? `${where === "구역" ? "" : `${where} `}버튼 글` : field) : `${where === "구역" ? "" : `${where} `}${kind}`;
+        /* 버튼 문구는 어느 구역의 버튼인지 붙인다 — 첫 화면 버튼과 문의 양식 버튼이 같은 이름이 되지 않게 */
+        const label = field ? (fields[node.id] === "cta" ? `${where === "구역" ? "" : `${where} `}버튼 문구` : field) : `${where === "구역" ? "" : `${where} `}${kind}`;
         info[node.id] = { label, order: top * 100_000 + walk };
       }
       for (const child of node.ch ?? []) visit(child, node === section ? ancestors : [...ancestors, node.name ?? ""]);
@@ -111,7 +111,7 @@ export function aiEditChanges(input: { patch: Record<string, string>; texts: Rec
   });
 }
 
-/** 카드 맨 위 한 줄 — "첫 화면 제목과 버튼 글을 바꿔요", "첫 화면 제목 외 3곳을 바꿔요" */
+/** 카드 맨 위 한 줄 — "첫 화면 제목과 버튼 문구를 바꿔요", "첫 화면 제목 외 3곳을 바꿔요" */
 export function aiEditSummary(changes: Array<{ label: string }>): string {
   if (!changes.length) return "바꿀 곳이 없어요";
   if (changes.length === 1) return `${changes[0].label}${hasBatchim(changes[0].label) ? "을" : "를"} 바꿔요`;
@@ -149,7 +149,7 @@ export function aiEditErrorMessage(status: number, code?: string | null, message
   if (code === "PLAN_REQUIRED") return "계획서에서 만든 홈페이지만 대화로 고칠 수 있어요. 먼저 대화로 사업계획서를 만들어 주세요.";
   if (code === "BAD_REQUEST") return "무엇을 어떻게 바꿀지 조금 더 적어 주세요(2~1,000자).";
   /* 운영에서 아직 열지 않은 기능이면 미들웨어가 '없는 주소'(NOT_FOUND)로 답한다 */
-  if (code === "NOT_FOUND") return "대화로 홈페이지 고치기는 아직 준비 중이에요. 지금은 홈페이지 화면의 미리보기에서 글을 눌러 직접 고쳐 주세요.";
+  if (code === "NOT_FOUND") return "대화로 홈페이지 수정은 아직 준비 중이에요. 지금은 홈페이지 화면의 미리보기에서 글을 눌러 직접 고쳐 주세요.";
   if (code === "PROJECT_NOT_FOUND") return "홈페이지를 찾지 못했어요. 홈페이지 화면을 새로 고친 뒤 다시 말씀해 주세요.";
   if (code === "PAGE_NOT_FOUND") return "이 디자인은 대화로 고칠 수 없어요. 홈페이지 화면의 편집기에서 직접 고쳐 주세요.";
   if (status === 429) return korean || "요청이 너무 많아요. 잠시 후 다시 말씀해 주세요.";

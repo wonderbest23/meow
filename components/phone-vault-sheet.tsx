@@ -79,13 +79,13 @@ export function PhoneVaultLine({ transferId }: { transferId: string | null }) {
       {status.waiting && <section className={styles.group}>
         <div className={styles.rows}>
           <p className={styles.row}>{TRANSFER_TEXT.searching}</p>
-          <AppButton variant="text" className={styles.row} onClick={() => void receive()} disabled={busy} data-vault-receive>다른 기기에서 옮겨 오기</AppButton>
+          <AppButton variant="text" className={styles.row} onClick={() => void receive()} disabled={busy} data-vault-receive>다른 기기에서 가져오기</AppButton>
         </div>
       </section>}
-      {status.keyId && <section className={styles.group} aria-label="허락 기간">
-        <h3 className={styles.groupLabel}>허락 기간</h3>
+      {status.keyId && <section className={styles.group} aria-label="허용 기간">
+        <h3 className={styles.groupLabel}>허용 기간</h3>
         <div className={styles.rows}>
-          <div className={styles.days} role="group" aria-label="허락 기간">
+          <div className={styles.days} role="group" aria-label="허용 기간">
             {VAULT_DAYS.map((days) => <AppButton key={days} variant="secondary" size="small" className={styles.day} aria-pressed={status.line === "on" && status.days === days} disabled={!status.inApp || status.waiting || busy}
               onClick={() => void run(() => setVaultDays(status.userId, days), "기간을 바꾸지 못했어요. 다시 눌러 주세요.")} data-vault-days={days}>{days}일</AppButton>)}
           </div>
@@ -103,7 +103,7 @@ export function PhoneVaultLine({ transferId }: { transferId: string | null }) {
               <span className={styles.rowText}><span>{device.platform === "ios" ? "아이폰" : "안드로이드"}</span><span className={styles.rowSub}>{lastUsed(device.lastSeenAt)}</span></span>
               {device.deviceId === mine && <span className={styles.mine}>이 기기</span>}
               <AppButton variant="secondary" size="small" className={styles.small} disabled={busy} data-vault-remove={device.deviceId}
-                onClick={() => void (async () => { if (await confirmDanger("이 기기 빼기", "빼면 그 기기로 알림 · 열쇠 옮기기 요청이 가지 않아요.", "빼기")) await run(async () => { const ok = await removeVaultDevice(device.deviceId); setDevices(await vaultDevices()); return ok; }, "빼지 못했어요. 다시 눌러 주세요."); })()}>이 기기 빼기</AppButton>
+                onClick={() => void (async () => { if (await confirmDanger("이 기기 삭제", "빼면 그 기기로 알림 · 열쇠 옮기기 요청이 가지 않아요.", "삭제")) await run(async () => { const ok = await removeVaultDevice(device.deviceId); setDevices(await vaultDevices()); return ok; }, "빼지 못했어요. 다시 눌러 주세요."); })()}>이 기기 삭제</AppButton>
             </div>)}
         </div>
       </section>
@@ -113,7 +113,7 @@ export function PhoneVaultLine({ transferId }: { transferId: string | null }) {
             onClick={() => void (async () => {
               if (status.keyId && !(await confirmDanger("새 열쇠 만들기", RESET_WARNING, "새 열쇠 만들기"))) return;
               await run(() => makeVaultKey(status.userId, Boolean(status.keyId)), "열쇠를 만들지 못했어요. 다시 해 주세요.");
-            })()}>{status.keyId ? "새 열쇠 만들기" : "휴대폰 금고로 바꾸기"}</AppButton>
+            })()}>{status.keyId ? "새 열쇠 만들기" : "휴대폰 금고로 변경"}</AppButton>
         </div>
       </section>}
       {status.keyId && <AppButton variant="danger" size="large" className={styles.bottom} disabled={busy} data-vault-off-all

@@ -194,10 +194,10 @@ const styleFields = {
     { label: "오른쪽", value: "right" },
   ] },
   bgZoom: { type: "select" as const, label: "사진 확대", options: [
-    { label: "칸에 꽉 채우기", value: "cover" }, { label: "잘리지 않게 전부", value: "contain" },
+    { label: "꽉 채우기", value: "cover" }, { label: "전체 표시", value: "contain" },
     { label: "크게 (120%)", value: "z120" }, { label: "더 크게 (150%)", value: "z150" },
   ] },
-  bgShade: { type: "select" as const, label: "사진 덮기", options: [
+  bgShade: { type: "select" as const, label: "사진 채우기", options: [
     { label: "없음", value: "none" }, { label: "옅게", value: "light" },
     { label: "보통", value: "medium" }, { label: "진하게", value: "heavy" },
   ] },
@@ -573,7 +573,7 @@ export const landingBlockConfig: Config<LandingBlockProps> = {
       },
       defaultProps: {
         eyebrow: "서비스 미리보기",
-        heading: "이런 경험을 제공합니다",
+        heading: "서비스 소개",
         image1: "",
         caption1: "첫 번째 경험",
         image2: "",
@@ -633,7 +633,7 @@ export const landingBlockConfig: Config<LandingBlockProps> = {
       },
       defaultProps: {
         eyebrow: "메뉴와 가격",
-        heading: "무엇을 얼마에 드리는지",
+        heading: "상품과 가격",
         name1: "대표 상품", desc1: "구성과 포함 내용을 적어주세요.", price1: "가격 상담",
         name2: "", desc2: "", price2: "",
         name3: "", desc3: "", price3: "",
@@ -675,7 +675,7 @@ export const landingBlockConfig: Config<LandingBlockProps> = {
       },
       defaultProps: {
         eyebrow: "찾아오는 길",
-        heading: "언제, 어디로 오시면 되는지",
+        heading: "방문 시간과 장소",
         address: "주소를 입력하세요",
         hours: "평일 09:00 - 18:00",
         closed: "일요일 휴무",
@@ -775,7 +775,7 @@ export const landingBlockConfig: Config<LandingBlockProps> = {
           { label: "작게", value: "sm" }, { label: "보통", value: "md" }, { label: "크게", value: "lg" },
         ] },
         fit: { type: "select" as const, label: "사진 맞춤", options: [
-          { label: "칸에 꽉 채우기", value: "cover" }, { label: "잘리지 않게 전부", value: "contain" },
+          { label: "꽉 채우기", value: "cover" }, { label: "전체 표시", value: "contain" },
         ] },
       },
       defaultProps: { imageUrl: "", caption: "", shape: "round", size: "md", fit: "cover" },
@@ -805,7 +805,7 @@ export const landingBlockConfig: Config<LandingBlockProps> = {
       },
       defaultProps: {
         eyebrow: "둘러보기",
-        heading: "이런 모습입니다",
+        heading: "갤러리",
         columns: "3",
         photos: [],
         ...styleDefaults,
@@ -823,7 +823,7 @@ export const landingBlockConfig: Config<LandingBlockProps> = {
     AlertBar: {
       label: "알림 띠",
       fields: {
-        tag: liveText("작은 꼬리표"),
+        tag: liveText("작은 태그"),
         text: liveText("알림 문장"),
         linkLabel: liveText("링크 글자"),
         ...styleFields,
@@ -848,7 +848,7 @@ export const landingBlockConfig: Config<LandingBlockProps> = {
         heading: liveText("제목"),
         description: liveArea("설명"),
         videoUrl: text("영상 주소 (유튜브)"),
-        posterUrl: imageField("덮개 사진"),
+        posterUrl: imageField("커버 사진"),
         ...styleFields,
       },
       defaultProps: { heading: "1분 영상으로 만나보세요", description: "", videoUrl: "", posterUrl: "", ...styleDefaults },
@@ -925,14 +925,14 @@ export const landingBlockConfig: Config<LandingBlockProps> = {
       },
     },
     /*
-     * 페이지 맨 아래 가게 소개.
+     * 페이지 하단 가게 소개.
      *
      * 공개 페이지는 이미 사업자정보 푸터를 그린다(대표자·사업장·사업자등록번호·
      * 통신판매업). 그건 법으로 적어야 하는 것이라 여기서 고치거나 지울 수 없게
      * 두고, 이 블록은 그 위에 놓이는 가게 자신의 마무리 말만 맡는다.
      */
     FooterSection: {
-      label: "맨 아래 가게 소개",
+      label: "하단 가게 소개",
       fields: {
         brand: liveText("가게 이름"),
         tagline: liveArea("한 줄 소개"),

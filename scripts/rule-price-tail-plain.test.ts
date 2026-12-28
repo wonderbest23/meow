@@ -81,7 +81,7 @@ async function main() {
     ];
     const tail = tools.priceTail(corp, rows, [], "", { label: corp.label });
     assert.doesNotMatch(tail, /부가세가 따로인지/, tail);
-    assert.match(tail, /주의할 점: 등록면허세 같은 공과금은 대행 수수료와 따로예요\./, tail);
+    assert.match(tail, /주의사항: 등록면허세 같은 공과금은 대행 수수료와 따로예요\./, tail);
   });
 
   await rule("다) 찾은 수 문장 — '가격이 공개된 곳'을 되풀이하지 않음(곳 · 곳의 가지), '한 곳만 찾았어요'는 그대로", () => {

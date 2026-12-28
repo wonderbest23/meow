@@ -88,7 +88,7 @@ const restText = (rates: readonly number[]) => { const some = rates.filter((rate
 function ratesText(row: BenefitRow, version: BenefitVersion, place: Place, key: "main" | "rest"): string {
   const zone = zoneOf(place)!, split = zoneSplit(place);
   const say = (rates: readonly number[]) => (key === "main" ? percent(rates, "line") : restText(rates));
-  if (zone === "mixed" && split) return `${split.part} 안은 ${say(version.values[split.is][key])}, 그 밖은 ${say(version.values[otherOf(split.is)][key])}`;
+  if (zone === "mixed" && split) return `${split.part} 안은 ${say(version.values[split.is][key])}, 그 외는 ${say(version.values[otherOf(split.is)][key])}`;
   const rates = ratesFor(version, zone, place.sido)[key];
   return zone === "span" ? `${row.spanNote ?? ""} ${key === "main" ? percent(rates, "tag") : say(rates)}`.trim() : say(rates);
 }
@@ -116,8 +116,8 @@ function zoneLine(row: BenefitRow, place: Place, today: string): string {
   if (!next || !row.nextChanged || !bases.some(moves)) return close(next && pending && row.nextAlone ? `${first} ${row.nextAlone.replace("{from}", koreanDate(next.from)).replace("{note}", pending)}` : first, shown);
   // 동네마다 갈리는 곳 — 달라지는 쪽만 말한다(긴 동 이름 목록을 두 번 읽히지 않는다)
   const split = zone === "mixed" ? zoneSplit(place) : null;
-  const sides = split ? [{ base: split.is, label: `${split.part} 안은` }, { base: otherOf(split.is), label: "그 밖은" }].filter((side) => moves(side.base)) : [];
-  const main = split && sides.length === 1 ? `${sides[0]!.label} ${percent(next.values[sides[0]!.base].main, "line")}` : ratesText(row, next, place, "main");
+  const sides = split ? [{ base: split.is, where: `${split.part} 안은` }, { base: otherOf(split.is), where: "그 외는" }].filter((side) => moves(side.base)) : [];
+  const main = split && sides.length === 1 ? `${sides[0]!.where} ${percent(next.values[sides[0]!.base].main, "line")}` : ratesText(row, next, place, "main");
   const note = openNote(next, split && sides.length === 1 ? [sides[0]!.base] : bases);
   // 다음 판을 말하는 글에는 그 판에서 아직 정해지지 않은 것(lineNote)도 함께 간다 — 예고 문장 바로 뒤에, '그때의 …'로(지금 판의 창업에 붙는 말로 읽히지 않게)
   const ahead = row.nextNote && pending ? ` ${row.nextNote.replace("{note}", pending)}` : "";
@@ -232,7 +232,7 @@ export function benefitState(text: unknown, said: readonly string[], today: stri
   const zonesOn = !zonesHeld(held);
   const place = [...rows, ...brief].some(zoned) && zonesOn ? saidPlace(text, said) : null;
   const zone = zoneOf(place), split = zoneSplit(place);
-  const here = place && zone ? `- 이 손님 지역: ${placeLabel(place)} = ${zoneName(zone)}${split ? ` (${split.part} 안은 ${zoneName(split.is)}, 그 밖은 ${zoneName(otherOf(split.is))})` : ""}` : "";
+  const here = place && zone ? `- 이 손님 지역: ${placeLabel(place)} = ${zoneName(zone)}${split ? ` (${split.part} 안은 ${zoneName(split.is)}, 그 외는 ${zoneName(otherOf(split.is))})` : ""}` : "";
   const lines = rows.map((row) => {
     const parts = [`- 혜택: ${row.name}`];
     if (zoned(row)) {
@@ -274,7 +274,7 @@ export function watchItems(today: string, options: { /** 어느 가게나 지킬
   for (const row of BENEFITS) {
     if (row.versions?.length ? today > row.versions.at(-1)!.through : Boolean(row.through && today > row.through)) continue;
     for (const watch of row.watch ?? []) items.push({ id: row.id, label: row.name, watch, from: watch.from });
-    for (const version of row.versions ?? []) for (const watch of version.watch ?? []) items.push({ id: row.id, label: `${row.name} — ${version.id}년 창업 판`, watch, from: version.from });
+    for (const version of row.versions ?? []) for (const watch of version.watch ?? []) items.push({ id: row.id, label: `${row.name} — ${version.id}년 창업 기준`, watch, from: version.from });
     for (const watch of row.waiting ?? []) items.push({ id: row.id, label: `${row.name} — 기다리는 글`, watch, from: watch.from, waiting: true });
   }
   return items;

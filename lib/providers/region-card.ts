@@ -16,7 +16,7 @@ import { cleanRegionBenefit, type RegionBenefit } from "../facts/zones";
  */
 export type TalkRegionCard = { kind: "region"; id: string; title: string; line: ""; /** 주소지별 혜택(있을 때만) */ benefit?: RegionBenefit };
 /** 카드 이름 — 화면에는 칩만 보이고(물음은 바로 위 말풍선) 이 이름은 낭독기 · 기록이 쓴다 */
-export const REGION_CARD_TITLE = "지역 고르기";
+export const REGION_CARD_TITLE = "지역 선택";
 /** 시도 전체를 고른 글의 끝말 — 가격 글의 '서울 전체'(시도로 넓힌 카드 제목)와 같은 말 */
 export const REGION_WHOLE = "전체";
 

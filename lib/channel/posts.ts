@@ -271,8 +271,8 @@ export const kindLabel = (id: PostKindId) => POST_KINDS.find((kind) => kind.id =
 
 /** 걸음마다 주소가 있다 — 목록(/plan/my/channel) → 사진 고치기(/글) → 글과 올릴 날(/글/text). ← 와 휴대폰 뒤로 가기가 한 걸음씩 돌아간다 */
 export const CHANNEL_STEPS = {
-  photo: { title: "사진 고치기", back: "내 채널로 돌아가기" },
-  text: { title: "글과 올릴 날", back: "사진 고치기로 돌아가기" },
+  photo: { title: "사진 수정", back: "내 채널로 돌아가기" },
+  text: { title: "게시글과 게시일", back: "사진 수정으로 돌아가기" },
 } as const;
 export const postHref = (id: string, step: "photo" | "text" = "photo") => `${CHANNEL_HREF}/${encodeURIComponent(id)}${step === "text" ? "/text" : ""}`;
 /** 저장하는 사진 파일 이름 — 순서대로 번호를 붙인다 */

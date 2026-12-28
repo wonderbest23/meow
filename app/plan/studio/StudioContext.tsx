@@ -31,6 +31,8 @@ export type StudioNav = {
    * node 를 null 로 주면 내린다. 작업실 밖에서는 이 함수가 없다(예전처럼 BusinessAppChrome actions 를 쓴다).
    */
   setHeaderActions?: (tab: StudioTab, node: ReactNode | null) => void;
+  /** 휴대폰 머리의 주 단추를 칸이 정한다(useStudioPrimary) */
+  setPanePrimary?: (tab: StudioTab, primary: StudioPrimary | null) => void;
   /**
    * 새 작업실 머리줄(PC) 가운데 알약 — 칸이 자기 맥락을 올린다(계획서: 장 고르기 '1장 사업 개요 1/5 ⌄', 홈페이지: 페이지 주소 + 휴대폰/컴퓨터).
    * 그 칸이 보일 때만 머리줄 가운데에 나온다. node 를 null 로 주면 내린다. 휴대폰과 작업실 밖에서는 없다.
@@ -180,6 +182,23 @@ export function useStudioHeaderActions(node: ReactNode | null) {
     nav.setHeaderActions(tab, node);
   }, [nav, tab, node]);
   useEffect(() => () => { if (nav?.setHeaderActions && tab) nav.setHeaderActions(tab, null); }, [nav, tab]);
+}
+
+/**
+ * 휴대폰 머리의 주 단추 — 칸이 지금 상태로 정한다. 채운 단추 · 같은 일을 하는 단추는 한 화면에 하나(lib/look/tidy.json).
+ *   hide   같은 일을 칸이 직접 맡고 있거나 아직 할 수 없다 → 자리만 둔다
+ *   label  지금 할 일의 이름(없으면 작업실이 정한 이름)
+ *   quiet  칸에 다른 일을 하는 채운 단추가 있다 → 채우지 않고 남긴다. 숨기지 않는다: 할 수 있는 일의 단추가 화면에서 사라지면 할 길이 없다
+ */
+export type StudioPrimary = { hide?: boolean; label?: string; quiet?: boolean };
+
+/** 휴대폰 머리의 주 단추를 이 칸이 정한다 — 작업실 밖에서는 아무 일도 하지 않는다 */
+export function useStudioPrimary({ hide = false, label, quiet = false }: StudioPrimary) {
+  const nav = useStudioNav();
+  const tab = useStudioPane()?.tab;
+  const set = nav?.setPanePrimary;
+  useEffect(() => { if (set && tab) set(tab, { hide, label, quiet }); }, [set, tab, hide, label, quiet]);
+  useEffect(() => () => { if (set && tab) set(tab, null); }, [set, tab]);
 }
 
 /** 새 작업실 머리줄 가운데 알약 등록 — 작업실 밖·휴대폰에서는 아무 일도 하지 않는다(그때는 칸 안에 예전처럼 그린다) */

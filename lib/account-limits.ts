@@ -19,9 +19,9 @@ type Env = Record<string, string | undefined>;
 export type AccountLimitId = "talk-turns" | "work-starts";
 
 export const ACCOUNT_LIMITS: ReadonlyArray<{ id: AccountLimitId; what: string; limit(operator: boolean, env: Env): number }> = [
-  { id: "talk-turns", what: "하루 대화 말 수", limit: (operator, env) => (operator ? talkDailyTurnLimit(env) : talkCustomerDailyTurnLimit(env)) },
+  { id: "talk-turns", what: "하루 대화 횟수", limit: (operator, env) => (operator ? talkDailyTurnLimit(env) : talkCustomerDailyTurnLimit(env)) },
   {
-    id: "work-starts", what: "하루 맡긴 일 시작 수", limit: (operator, env) => {
+    id: "work-starts", what: "하루 작업 시작 횟수", limit: (operator, env) => {
       const base = dailyRunLimit(env);
       return base > 0 && operator ? Math.max(base, operatorDailyRunLimit(env)) : base;
     },

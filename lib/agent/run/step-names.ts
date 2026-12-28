@@ -29,7 +29,7 @@ export function safeName(label: string | null | undefined, hidden: readonly stri
 export function clickStep(el: ScreenElement | null | undefined, hidden: readonly string[]): string {
   const name = el ? safeName(el.label, hidden) : null;
   if (!name || !el) return NO_NAME_CLICK;
-  return el.kind === "button" ? `'${name}' 단추를 눌렀어요` : el.kind === "link" ? `'${name}' 링크를 눌렀어요` : `'${name}'을(를) 눌렀어요`;
+  return el.kind === "button" ? `'${name}' 버튼을 눌렀어요` : el.kind === "link" ? `'${name}' 링크를 눌렀어요` : `'${name}'을(를) 눌렀어요`;
 }
 
 /** 칸 채운 걸음 — 넣은 값은 쓰지 않는다(칸 이름만) */

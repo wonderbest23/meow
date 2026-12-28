@@ -153,7 +153,7 @@ export async function POST(request: Request) {
         "답의 다음 행동이 아래 화면 중 하나면 link에 그 id를 넣으세요. 해당 없으면 link를 생략하세요.",
         "- plan-start: 새 대화로 사업 시작하기",
         "- plan-samples: 완성 예시 보기",
-        "- plan-document: 내 사업 목록 / 사업계획서 보기·내려받기",
+        "- plan-document: 내 사업 목록 / 사업계획서 보기·다운로드",
         "- plan-me: 마이페이지(결제 내역·계정)",
         "- refund-info: 취소·환불 기준 안내",
         "- inquiries: 손님 문의(홈페이지로 들어온 손님 문의 모아 보기)",

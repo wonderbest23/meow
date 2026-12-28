@@ -22,9 +22,9 @@ import theme from "./workspace-theme.module.css";
  */
 export const HANDOVER_SCREEN_TEXT = {
   connecting: "서버 브라우저에 연결하는 중…",
-  helpTitle: "화면 다루는 법",
+  helpTitle: "조작 방법",
   trackpad: "트랙패드 모드",
-  recenter: "포인터 가운데로",
+  recenter: "포인터 중앙으로",
 } as const;
 /** 사용법 — 몸짓 7가지(참고 앱 시트의 항목 역할 그대로, 글은 우리 말 · 우리 동작대로. 오른쪽 클릭은 없다) */
 export const HANDOVER_HELP: ReadonlyArray<{ name: string; line: string }> = [
@@ -32,8 +32,8 @@ export const HANDOVER_HELP: ReadonlyArray<{ name: string; line: string }> = [
   { name: "누르기", line: "누를 곳을 한 번 톡 누르세요." },
   { name: "끌기", line: "길게 눌러 잡은 뒤 그대로 움직이세요." },
   { name: "스크롤 · 확대", line: "두 손가락으로 밀면 스크롤, 오므리거나 벌리면 확대돼요." },
-  { name: "글자 입력", line: "아래 키보드 단추를 누르세요." },
-  { name: "붙여넣기", line: "클립보드 단추를 누르면 휴대폰에서 복사한 글을 넣어요." },
+  { name: "글자 입력", line: "아래 키보드 버튼을 누르세요." },
+  { name: "붙여넣기", line: "클립보드 버튼을 누르면 휴대폰에서 복사한 글을 넣어요." },
   { name: "트랙패드 모드", line: "··· 메뉴에서 켜면 노트북 트랙패드처럼 포인터를 조금씩 움직여요." },
 ];
 

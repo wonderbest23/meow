@@ -100,10 +100,10 @@ export function HomeCopyChrome({ hidden, selected }: { hidden: string[]; selecte
               <button type="button" className="sc-box-name" onClick={() => send({ type: "sc-select", id: box.id })}>
                 {box.label}
               </button>
-              <button type="button" onClick={() => send({ type: "sc-select", id: box.id })}>글 고치기</button>
+              <button type="button" onClick={() => send({ type: "sc-select", id: box.id })}>글 수정</button>
               {box.hideable ? (
                 isHidden
-                  ? <button type="button" className="restore" onClick={() => send({ type: "sc-show", id: box.id })}>되살리기</button>
+                  ? <button type="button" className="restore" onClick={() => send({ type: "sc-show", id: box.id })}>되돌리기</button>
                   : <button type="button" className="danger" onClick={() => send({ type: "sc-hide", id: box.id })}>삭제</button>
               ) : <span className="sc-box-fixed">고정</span>}
             </div>
@@ -123,9 +123,9 @@ export function HomeCopyChrome({ hidden, selected }: { hidden: string[]; selecte
             <div className="sc-field-bar">
               {/* 평소엔 이름표만 — 줄 전체가 바로 위 제목 글자를 덮었다(2026-10-22 점검). 누르거나 마우스를 대면 단추가 펼쳐진다 */}
               <button type="button" className="sc-field-name" onClick={() => send({ type: "sc-field", id: field.id })}>{field.label}</button>
-              <button type="button" onClick={() => send({ type: "sc-field", id: field.id })}>고치기</button>
+              <button type="button" onClick={() => send({ type: "sc-field", id: field.id })}>수정</button>
               {off
-                ? <button type="button" className="restore" onClick={() => send({ type: "sc-show", id: field.id })}>되살리기</button>
+                ? <button type="button" className="restore" onClick={() => send({ type: "sc-show", id: field.id })}>되돌리기</button>
                 : <button type="button" className="danger" onClick={() => send({ type: "sc-hide", id: field.id })}>이 글 삭제</button>}
             </div>
           </div>

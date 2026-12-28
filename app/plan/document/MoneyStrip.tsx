@@ -60,7 +60,7 @@ export default function MoneyStrip({ easy, folded = false }: { easy: EasySummary
   // 위에 결론 카드가 있으면 접어 두고 이름만 보인다. 펴면 같은 막대다
   return <details className={styles.strip} data-folded={folded || undefined} open={!folded}>
     <summary aria-label="몇 개 팔면 얼마 남는지 — 누르면 접거나 펴요">
-      {folded && <span className={styles.name}>{t("plan.money.fold", { unit })}</span>}
+      {folded && <span className={styles.name}>{t("plan.money.fold")}</span>}
       <span className={styles.count}>
         <span className={styles.if}>{named ? `${named.label} · ` : ""}{per} <b>{num(sell)}{unit}</b> {easy.enroll ? "오면" : "팔면"}</span>
         <span className={styles.then} data-neg={gain < 0 || undefined} role="status">{gain >= 0 && gain < 5000

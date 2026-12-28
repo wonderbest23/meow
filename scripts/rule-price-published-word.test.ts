@@ -55,7 +55,7 @@ async function main() {
     assert.equal((PRICE_SAY.noneIntro("서울 성수동", "비상주 사무실", "").match(/공개한 곳/g) ?? []).length, 1, "못 찾은 첫 줄은 '공개한 곳'을 한 번만");
     const pick = JSON.parse(readFileSync(new URL("data/providers/trusted-pick.json", ROOT), "utf8")) as { guide: Record<string, string> };
     assert.match(pick.guide.single ?? "", /^\{value\}을 공개한 곳은 /);
-    assert.match(pick.guide.singleBasis ?? "", /견줄 값을 공개한 곳은 /);
+    assert.match(pick.guide.singleBasis ?? "", /비교할 값을 공개한 곳은 /);
   });
 
   if (failed) { console.log(`\n${failed} rule(s) failed`); process.exit(1); }

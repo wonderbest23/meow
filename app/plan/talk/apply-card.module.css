@@ -40,28 +40,28 @@
 .moreRow svg { flex: none; color: #b2b2b2; }
 .fold[open] .moreRow svg { transform: rotate(180deg); }
 .optional { color: var(--tl-meta, #7f7f7f); font-weight: 400; }
-/* 동의 — 접힌 채로는 한 줄: [모두 동의](+ 무엇에 동의하는지 옅은 한 줄) · 오른쪽 끝 [보기]. 누르는 것은 그 둘뿐이고 둘 다 누르는 크기(44) 이상.
-   [보기]는 펼침 줄(<summary>)이라 묶음의 오른쪽 위에 얹고(줄 안쪽 오른쪽은 그 자리만큼 비운다), 펼친 내용은 줄 아래에 가로 꽉.
-   동의마다의 체크 줄 · 자세한 글은 [보기] 안(화면 규칙 apply-sheet-simple ④ ⑤ ⑨ ⑩). 체크 상자는 가려 두고 동그라미가 모양을 그린다(앱 공통 동의 목록 components/consent-list 와 같은 꼴) */
+/* 동의 — 접힌 채로는 한 줄: [모두 동의](+ 무엇에 동의하는지 옅은 한 줄) · [보기] · 오른쪽 끝 체크. 누르는 것은 그 둘뿐이고 둘 다 누르는 크기(44) 이상.
+   [보기]는 펼침 줄(<summary>)이라 묶음의 오른쪽 위, 체크 왼쪽에 얹고(글의 오른쪽은 그 자리만큼 비운다), 펼친 내용은 줄 아래에 가로 꽉.
+   동의마다의 체크 줄 · 자세한 글은 [보기] 안(화면 규칙 apply-sheet-simple ④ ⑤ ⑨ ⑩). 체크 상자는 가려 두고 동그라미가 모양을 그린다(앱 공통 동의 목록 components/consent-list 와 같은 순서 — [필수] 이름 · 체크는 오른쪽 끝) */
 .consents { position: relative; display: grid; gap: 0; min-width: 0; }
 .all, .agree { display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.all { box-sizing: border-box; min-height: 48px; padding: 2px 52px 2px 0; }
-.allText { display: grid; min-width: 0; }
+.all { box-sizing: border-box; min-height: 48px; padding: 2px 0; }
+.allText { display: grid; min-width: 0; padding-right: 52px; }
 .allText strong { color: #000; font-size: 16px; font-weight: 700; line-height: 22px; word-break: keep-all; }
 .allNames { color: var(--tl-meta, #7f7f7f); font-size: 13px; line-height: 18px; word-break: keep-all; overflow-wrap: anywhere; }
-.view { position: absolute; top: 2px; right: 0; box-sizing: border-box; min-width: 44px; height: 44px; padding: 0 0 0 8px; border-radius: 6px; color: var(--tl-meta, #7f7f7f); font-size: 14px; line-height: 44px; text-align: right; }
+.view { position: absolute; top: 2px; right: 32px; box-sizing: border-box; min-width: 44px; height: 44px; padding: 0 0 0 8px; border-radius: 6px; color: var(--tl-meta, #7f7f7f); font-size: 14px; line-height: 44px; text-align: right; }
 .each { display: grid; gap: 0; min-width: 0; margin-top: 4px; padding-top: 4px; border-top: 1px solid #e5e5e5; }
 .consent { min-width: 0; }
-.agree { box-sizing: border-box; min-height: 44px; padding: 4px 0; color: #333; font-size: 15px; line-height: 22px; word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
+.agree { box-sizing: border-box; align-items: baseline; min-height: 44px; padding: 8px 0; color: #333; font-size: 15px; line-height: 28px; word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
 .all input, .agree input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
-.check { display: grid; flex: none; place-items: center; box-sizing: border-box; width: 24px; height: 24px; border: 1.5px solid #c4c4c4; border-radius: 50%; color: #fff; }
+.check { order: 1; display: grid; flex: none; margin-left: auto; place-items: center; box-sizing: border-box; width: 24px; height: 24px; border: 1.5px solid #c4c4c4; border-radius: 50%; color: #fff; }
+.agree .check { position: relative; top: 2px; align-self: flex-start; }
 .check svg { display: block; width: 14px; height: 14px; stroke-width: 3; opacity: 0; }
-.agree .check { width: 20px; height: 20px; margin: 0 2px; }
-.agree .check svg { width: 12px; height: 12px; }
+.mark { flex: none; color: var(--ui-accent, #14532d); font-size: 13px; font-style: normal; font-weight: 700; }
 .all input:checked + .check, .agree input:checked + .check { border-color: #000; background: #000; }
 .all input:checked + .check svg, .agree input:checked + .check svg { opacity: 1; }
 .all input:focus-visible + .check, .agree input:focus-visible + .check { outline: 2px solid var(--app-focus-ring, #000); outline-offset: 2px; }
-.consent > p { display: grid; gap: 2px; margin: 0 0 10px 34px; color: #555; font-size: 13px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+.consent > p { display: grid; gap: 0; margin: 0 32px 8px 0; color: #555; font-size: 13px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
 /* 확인 걸음 — [신청하기]를 누른 뒤. 안내 문단(한 문장씩 · 가운데) + [뒤로] · [확인] 반반 줄(사이 8 = 승인 카드 단추 줄 · 연동 카드 .pair 와 같은 값).
    화면 규칙 apply-sheet-simple ⑫ */
 .confirm { display: grid; gap: 20px; min-width: 0; }

@@ -49,8 +49,8 @@ export function VaultActivity() {
       <h2 id="vault-week" className={styles.protCardTitle}>최근 7일</h2>
       <dl className={styles.protCounts}>
         <div><dt>읽음</dt><dd>{summary.reads}</dd></div>
-        <div><dt>보냄</dt><dd>{summary.sends}</dd></div>
-        <div><dt>지움 · 바꿈</dt><dd>{summary.changes}</dd></div>
+        <div><dt>전송</dt><dd>{summary.sends}</dd></div>
+        <div><dt>삭제 · 변경</dt><dd>{summary.changes}</dd></div>
       </dl>
       <p className={styles.protSub}>{summary.providersText || "이번 주에 쓴 서비스가 없어요"}</p>
     </section>

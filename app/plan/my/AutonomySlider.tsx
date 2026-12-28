@@ -68,6 +68,6 @@ export function AutonomySlider({ initial }: { initial: AutonomyLevel }) {
       </div>
     </div>
     <p className={styles.saveNote} role="status" data-failed={note === "failed" ? "" : undefined}>{note === "saved" ? "저장했어요" : note === "failed" ? "지금은 저장하지 못했어요. 잠시 후 다시 움직여 주세요." : ""}</p>
-    <p className={styles.v2LevelNote} data-my-autonomy-note="">{ALWAYS_ASK_LINE} 세부는 대화에서 말로 바꿀 수 있어요.<br /><Link href="/plan/talk" className={styles.v2Link} data-my-autonomy-talk="">대화에서 말하기</Link></p>
+    <p className={styles.v2LevelNote} data-my-autonomy-note="">{ALWAYS_ASK_LINE} 세부 설정은 대화로 변경할 수 있어요.<br /><Link href="/plan/talk" className={styles.v2Link} data-my-autonomy-talk="">대화로 변경하기</Link></p>
   </section>;
 }

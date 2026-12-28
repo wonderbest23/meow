@@ -43,7 +43,7 @@ export default function OperationsHub({ planId, sample, homepage, onOpen, launch
     {!launchPending && <div className={styles.now}>
       <span className={styles.tag}>지금 할 일</span>
       <strong>{period?.nextAction || (records ? "이번 기간 실적을 기록해 보세요" : "기록을 확인하고 있어요")}</strong>
-      <AppButton type="button" variant="primary" size="small" onClick={() => onOpen("periods")}>하러 가기<ArrowRight size={16} aria-hidden="true" /></AppButton>
+      <AppButton type="button" variant="primary" size="small" onClick={() => onOpen("periods")}>바로가기<ArrowRight size={16} aria-hidden="true" /></AppButton>
     </div>}
     <ul className={styles.apps}>{tiles.map(tile => {
       const inner = <><span className={styles.icon} data-app={tile.key}>{tile.icon}{tile.key === "inquiries" && !!waiting && <em>{waiting}</em>}</span><b>{tile.label}</b><small>{tile.note}</small></>;

@@ -143,7 +143,7 @@ function editorSave(draft: LandingDraft, act: (over: EditorOverrides) => EditorO
 const editorRevive = (draft: LandingDraft, ids: string[]) => editorSave(draft, (over) => reviveEditorHidden(over, ids));
 /*
  * 디자인을 바꾸는 길 셋 — 화면이 부르는 그 함수로.
- *   패널(components/homepage-kit-panel.tsx pickTemplate)   switchHomepageDesign — 업종 · 업종 코드를 넘기지 않는다
+ *   디자인 바꾸기 함수(lib/landing/ai-fill.ts)              switchHomepageDesign — 업종 · 업종 코드를 넘기지 않는다. 시안 고르기가 부른다(패널의 디자인 고르기는 2026-12-28 없앴다 — 디자인은 편집기 안에서만)
  *   편집기 안(components/brainwave-editor.tsx changePage)   switchEditorDesign → 저장(editorPageData)
  *   시안 고르기(app/plan/homepage/HomepagePickThree.tsx)    draftForOption
  */
@@ -157,7 +157,7 @@ const editorSwitch = (draft: LandingDraft, page: string): LandingDraft => {
   return editorSave(draft, (over) => switchEditorDesign(draft.pageData!, at, over, page, source), { ...at, page, contentMode: "business", businessContent: source, sourceSnapshot: undefined });
 };
 const optionSwitch = (draft: LandingDraft, page: string): LandingDraft => landingDraftSchema.parse(draftForOption(draft, { page, theme: undefined }));
-const SWITCHES: Array<[string, (draft: LandingDraft, page: string) => LandingDraft]> = [["패널", panelSwitch], ["편집기 안", editorSwitch], ["시안 고르기", optionSwitch]];
+const SWITCHES: Array<[string, (draft: LandingDraft, page: string) => LandingDraft]> = [["함수", panelSwitch], ["편집기 안", editorSwitch], ["시안 고르기", optionSwitch]];
 
 /*
  * 사진 모음의 전 업종 — 업종 칸(업종 코드 이름)으로만 알아보는 가게. 상호 · 상품 · 설명에는 업종 낱말이 없다(운영에서 흔하다: "루나" · "달빛상회").
@@ -447,7 +447,8 @@ rule("④ 사장님이 올린 사진 · 다시 고른 고정 사진은 숨기지
   assert.ok(editor.includes("switchEditorDesign(data, "), "편집기 안 디자인 바꾸기는 switchEditorDesign 을 지난다");
   assert.ok(!editor.includes("carryCopyToDesign"), "편집기가 글만 옮기는 옛 길을 직접 부르지 않는다");
   const panel = readFileSync(join(process.cwd(), "components", "homepage-kit-panel.tsx"), "utf8");
-  assert.ok(panel.includes("switchHomepageDesign(base, id, () => createBusinessTemplate(businessContent, id))"), "패널 디자인 바꾸기는 switchHomepageDesign 을 지난다");
+  assert.ok(!/switchHomepageDesign|createBusinessTemplate|withTheme/.test(panel), "패널은 디자인 · 색을 직접 바꾸지 않는다(편집기 한 곳)");
+  assert.ok(readFileSync(join(process.cwd(), "lib", "landing", "pick-three.ts"), "utf8").includes("switchHomepageDesign(base, option.page, () => createBusinessTemplate(businessContent, option.page))"), "시안 고르기는 switchHomepageDesign 을 지난다");
   const hiddenBefore = { texts: {}, images: { a: "old.jpg" }, links: {}, sizes: {}, hidden: ["a", "b"], order: [] };
   const uploaded = mergeEditorAsyncPatch(hiddenBefore, 1, { session: 1, kind: "images", before: { a: "old.jpg" }, changes: { a: OWNER } });
   assert.deepEqual(uploaded.state.hidden, ["b"], "올린 사진 자리는 연다");

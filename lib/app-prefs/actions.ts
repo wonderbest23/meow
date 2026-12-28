@@ -17,7 +17,7 @@ import { fail, ok, type ActionResult, type ActionTable, type DocStore, type Scre
  */
 export const APP_PREFS_ACTIONS = ["welcome_chat_now", "share_screenshot", "copy_text", "share_text", "issue_report", "leave_room", "set_room_notifications", "set_room_pinned", "extra_conversation_rename", "extra_conversation_store", "extra_conversation_delete", "set_guide_dismissed", "mark_seen", "set_language", "tab_layout_move"] as const;
 export const LANGUAGES = [{ id: "ko", label: "한국어" }, { id: "en", label: "English" }, { id: "ja", label: "日本語" }, { id: "tr", label: "Türkçe" }, { id: "zh-Hant", label: "繁體中文" }] as const;
-export const REPORT_CATEGORIES = [{ id: "chat", label: "대화" }, { id: "work", label: "대신 하는 일" }, { id: "payment", label: "결제" }, { id: "account", label: "계정" }, { id: "other", label: "그 밖" }] as const;
+export const REPORT_CATEGORIES = [{ id: "chat", label: "대화" }, { id: "work", label: "대행 업무" }, { id: "payment", label: "결제" }, { id: "account", label: "계정" }, { id: "other", label: "기타" }] as const;
 export const TABS = ["talk", "explore", "people", "files", "my"] as const;
 export const GUIDES = ["talk-first", "explore-intro", "people-intro", "files-intro", "connections-intro"] as const;
 export const SENSITIVE_CLEAR_MS = 60_000;
@@ -69,7 +69,7 @@ export const APP_PREFS_TABLE: ActionTable<AppPrefsCtx> = {
       const sent = await ctx.report.send({ id, body: `[문제 신고 · ${category.label}]\n${v.description as string}${images.length ? `\n(그림 ${images.length}장 첨부)` : ""}` });
       if (!sent) return fail("REPORT_FAILED", "신고를 보내지 못했어요. 잠시 후 다시 해 주세요.");
       doc.reports = [...doc.reports, { id, category: category.id, description: (v.description as string).slice(0, 200), images: images.length, at: ctx.now.toISOString() }].slice(-20);
-      return ok("신고를 보냈어요. 답은 문의 · 문제 알리기에서 볼 수 있어요.");
+      return ok("신고를 보냈어요. 답은 문의 · 문제 신고에서 볼 수 있어요.");
     }),
   },
   leave_room: { params: { room_id: ID }, run: (v, ctx) => edit(ctx, (doc) => { const r = room(doc, v.room_id as string); if (r.leftAt) return fail("ALREADY_LEFT", "이미 나간 대화방이에요."); r.leftAt = ctx.now.toISOString(); r.pinned = false; return ok("대화방에서 나갔어요."); }) },
@@ -114,17 +114,17 @@ const TAB_LABEL: Record<string, string> = { talk: "대화", explore: "찾아보�
 export function appPrefsScreen(doc: AppPrefsDoc): ScreenSection[] {
   const rooms = Object.entries(doc.rooms).filter(([, r]) => !r.deletedAt && !r.leftAt);
   return [
-    { id: "language", title: "언어", rows: LANGUAGES.map((lang) => ({ id: lang.id, label: lang.label, value: doc.language === lang.id ? "✓ 쓰는 중" : undefined, buttons: doc.language === lang.id ? [] : [{ label: "고르기", action: "set_language", params: { language: lang.id } }] })) },
+    { id: "language", title: "언어", rows: LANGUAGES.map((lang) => ({ id: lang.id, label: lang.label, value: doc.language === lang.id ? "✓ 쓰는 중" : undefined, buttons: doc.language === lang.id ? [] : [{ label: "선택", action: "set_language", params: { language: lang.id } }] })) },
     { id: "tabs", title: "아래 탭 순서", rows: doc.tabs.map((tab, index) => ({ id: tab, label: `${index + 1}. ${TAB_LABEL[tab]}`, buttons: tab === "talk" || index <= 1 ? [] : [{ label: "앞으로", action: "tab_layout_move", params: { id: tab, after: doc.tabs[index - 2]! } }] })) },
     { id: "guides", title: "안내", rows: GUIDES.map((guide) => ({ id: guide, label: GUIDE_LABEL[guide], toggle: { action: "set_guide_dismissed", params: { guide }, key: "dismissed", on: Boolean(doc.guides[guide]) } })), buttons: [{ label: "첫 대화 다시 시작", action: "welcome_chat_now" }] },
     { id: "rooms", title: "대화방", empty: "아직 바꾼 대화방이 없어요. 대화방에서 길게 누르면 여기 모여요.", rows: rooms.map(([id, r]) => ({ id, label: r.title ?? "대화", value: [r.pinned ? "고정" : "", r.muted ? "알림 끔" : "", r.stored ? "보관" : ""].filter(Boolean).join(" · ") || undefined, toggle: { action: "set_room_notifications", params: { room_id: id }, key: "muted", on: Boolean(r.muted) }, buttons: [
-      { label: r.pinned ? "고정 풀기" : "고정", action: "set_room_pinned", params: { room_id: id, pinned: !r.pinned } },
-      { label: "이름 바꾸기", action: "extra_conversation_rename", params: { id }, fields: [{ name: "title", label: "새 이름", required: true, max: 40 }] },
-      { label: r.stored ? "보관 풀기" : "보관", action: "extra_conversation_store", params: { id, stored: !r.stored } },
+      { label: r.pinned ? "고정 해제" : "고정", action: "set_room_pinned", params: { room_id: id, pinned: !r.pinned } },
+      { label: "이름 변경", action: "extra_conversation_rename", params: { id }, fields: [{ name: "title", label: "새 이름", required: true, max: 40 }] },
+      { label: r.stored ? "보관 해제" : "보관", action: "extra_conversation_store", params: { id, stored: !r.stored } },
       { label: "나가기", action: "leave_room", params: { room_id: id }, danger: true, confirm: "이 대화방에서 나갈까요?" },
-      { label: "지우기", action: "extra_conversation_delete", params: { id }, danger: true, confirm: "이 대화를 지울까요? 되돌릴 수 없어요." },
+      { label: "삭제", action: "extra_conversation_delete", params: { id }, danger: true, confirm: "이 대화를 지울까요? 되돌릴 수 없어요." },
     ] })) },
-    { id: "report", title: "문제 신고", rows: doc.reports.slice(-3).reverse().map((report) => ({ id: report.id, label: REPORT_CATEGORIES.find((c) => c.id === report.category)?.label ?? "그 밖", value: `${report.at.slice(0, 10)} · ${report.description.slice(0, 40)}${report.images ? ` · 그림 ${report.images}장` : ""}` })), empty: "보낸 신고가 없어요.", buttons: [{ label: "문제 알리기", action: "issue_report", fields: [{ name: "category", label: `분류(${REPORT_CATEGORIES.map((c) => c.id).join(" · ")})`, max: 10, value: "other" }, { name: "description", label: "무슨 일이 있었나요", required: true, max: 2000 }, { name: "images", label: "그림(3장까지)", type: "image" }] }] },
+    { id: "report", title: "문제 신고", rows: doc.reports.slice(-3).reverse().map((report) => ({ id: report.id, label: REPORT_CATEGORIES.find((c) => c.id === report.category)?.label ?? "기타", value: `${report.at.slice(0, 10)} · ${report.description.slice(0, 40)}${report.images ? ` · 그림 ${report.images}장` : ""}` })), empty: "보낸 신고가 없어요.", buttons: [{ label: "문제 알리기", action: "issue_report", fields: [{ name: "category", label: `분류(${REPORT_CATEGORIES.map((c) => c.id).join(" · ")})`, max: 10, value: "other" }, { name: "description", label: "무슨 일이 있었나요", required: true, max: 2000 }, { name: "images", label: "그림(3장까지)", type: "image" }] }] },
   ];
 }
 const GUIDE_LABEL: Record<(typeof GUIDES)[number], string> = { "talk-first": "대화 첫 안내 닫기", "explore-intro": "찾아보기 안내 닫기", "people-intro": "사람 안내 닫기", "files-intro": "모음함 안내 닫기", "connections-intro": "연결 안내 닫기" };

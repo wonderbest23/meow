@@ -91,19 +91,19 @@ export function characterScreen(doc: CharacterDoc): ScreenSection[] {
   const glyph = JAUM_CHAR[doc.body.glyph as keyof typeof JAUM_CHAR] ?? "ㅍ";
   return [
     { id: "me", title: "캐릭터", rows: [
-      { id: "name", label: doc.name ?? "이름 없음", value: `${doc.body.kind === "jaum" ? `글자 ${glyph}` : "단색"} · ${ko(doc.body.material)} · 레벨 ${doc.level}`, buttons: [{ label: "이름 바꾸기", action: "save_character_name", fields: [{ name: "name", label: "이름(12자까지)", required: true, max: 12, value: doc.name ?? "" }] }] },
-      { id: "glyph", label: "글자 몸", value: JAUM.map((g) => (g === doc.body.glyph ? `[${JAUM_CHAR[g]}]` : JAUM_CHAR[g])).join(" "), buttons: [{ label: "글자 고르기", action: "set_character_body", params: { kind: "jaum" }, fields: [{ name: "glyph", label: `자음(${JAUM.join(" · ")})`, required: true, max: 10, value: doc.body.glyph }] }] },
-      { id: "avatar", label: "모습", value: `${ko(doc.avatar)} · 지난 모습 ${doc.avatars.length}개`, buttons: [...AVATARS.filter((a) => a !== doc.avatar).slice(0, 3).map((a) => ({ label: ko(a), action: "select_character_avatar", params: { key: a } })), ...doc.avatars.filter((a) => a !== doc.avatar).slice(0, 2).map((a) => ({ label: `${ko(a)} 지우기`, action: "delete_character_avatar", params: { key: a }, danger: true }))] },
+      { id: "name", label: doc.name ?? "이름 없음", value: `${doc.body.kind === "jaum" ? `글자 ${glyph}` : "단색"} · ${ko(doc.body.material)} · 레벨 ${doc.level}`, buttons: [{ label: "이름 변경", action: "save_character_name", fields: [{ name: "name", label: "이름(12자까지)", required: true, max: 12, value: doc.name ?? "" }] }] },
+      { id: "glyph", label: "글자 몸", value: JAUM.map((g) => (g === doc.body.glyph ? `[${JAUM_CHAR[g]}]` : JAUM_CHAR[g])).join(" "), buttons: [{ label: "글자 선택", action: "set_character_body", params: { kind: "jaum" }, fields: [{ name: "glyph", label: `자음(${JAUM.join(" · ")})`, required: true, max: 10, value: doc.body.glyph }] }] },
+      { id: "avatar", label: "아바타", value: `${ko(doc.avatar)} · 이전 아바타 ${doc.avatars.length}개`, buttons: [...AVATARS.filter((a) => a !== doc.avatar).slice(0, 3).map((a) => ({ label: ko(a), action: "select_character_avatar", params: { key: a } })), ...doc.avatars.filter((a) => a !== doc.avatar).slice(0, 2).map((a) => ({ label: `${ko(a)} 삭제`, action: "delete_character_avatar", params: { key: a }, danger: true }))] },
     ] },
     { id: "colors", title: "색", rows: [
       { id: "combo", label: `색 조합 ${doc.combo + 1}/${COMBOS.length}`, value: `몸 ${ko(doc.colors.body)} · ${ko(doc.colors.line)}`, buttons: [{ label: "다시 뽑기", action: "redraw_color_combo" }, { label: "선 뽑기", action: "draw_character_line" }] },
     ] },
     { id: "play", title: "놀이", rows: [
       { id: "level", label: `레벨 ${doc.level} · 젤리 ${doc.jelly}개`, value: `에너지 ${doc.energy}%`, buttons: [{ label: "레벨 올리기", action: "level_up_character" }, { label: "출석 젤리", action: "claim_checkin_jelly" }, { label: "오늘 젤리", action: "charge_jelly" }, { label: "에너지 채우기", action: "charge_energy" }] },
-      { id: "say", label: "말풍선", value: doc.say ?? undefined, buttons: [{ label: "말하게 하기", action: "character_say", fields: [{ name: "text", label: "할 말(60자)", required: true, max: 60 }] }, { label: "자세 뽑기", action: "draw_character_pose" }, { label: "친구 생물", action: "draw_critter" }] },
-      { id: "bgm", label: "배경 음악", value: doc.bgm === "play" ? "트는 중" : "멈춤", buttons: [{ label: doc.bgm === "play" ? "멈추기" : "틀기", action: "bgm_command", params: { command: doc.bgm === "play" ? "pause" : "play" } }] },
+      { id: "say", label: "말풍선", value: doc.say ?? undefined, buttons: [{ label: "말풍선 입력", action: "character_say", fields: [{ name: "text", label: "할 말(60자)", required: true, max: 60 }] }, { label: "자세 뽑기", action: "draw_character_pose" }, { label: "친구 생물", action: "draw_critter" }] },
+      { id: "bgm", label: "배경 음악", value: doc.bgm === "play" ? "재생 중" : "정지", buttons: [{ label: doc.bgm === "play" ? "정지" : "재생", action: "bgm_command", params: { command: doc.bgm === "play" ? "pause" : "play" } }] },
       { id: "chrome", label: "홈 꾸밈 숨기기", toggle: { action: "set_home_chrome_hidden", params: {}, key: "hidden", on: doc.chromeHidden } },
     ] },
-    { id: "stage", title: "3D 무대", rows: [{ id: "assets", label: "무대 자료", value: { none: "받기 전", requested: "앱에서 받을 준비", ready: "준비됨", canceled: "멈춤" }[doc.assets], note: OTHER_OWNER, buttons: [{ label: "음성 대화", action: "enter_voice_call_from_stage" }, { label: "받을 준비", action: "world_assets_download" }] }] },
+    { id: "stage", title: "3D 무대", rows: [{ id: "assets", label: "무대 자료", value: { none: "받기 전", requested: "앱에서 받을 준비", ready: "준비됨", canceled: "정지" }[doc.assets], note: OTHER_OWNER, buttons: [{ label: "음성 대화", action: "enter_voice_call_from_stage" }, { label: "받을 준비", action: "world_assets_download" }] }] },
   ];
 }

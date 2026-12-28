@@ -12,7 +12,7 @@ import { PersonDots } from "../PersonDots";
 import { ScreenBackdrop } from "../../../../../components/screen-backdrop";
 import styles from "./level.module.css";
 
-export const LEVEL_TITLE = "말해도 되는 범위";
+export const LEVEL_TITLE = "공개 범위";
 
 /*
  * 공개 범위 단계 화면(/plan/people/<번호>/level) — 참고 앱 실측(명세 10 §12-4 · 캡처 12-4-d · e, 값은 level.module.css).
@@ -76,12 +76,12 @@ export default function PersonLevel({ id }: { id: string }) {
       <div ref={ref} className={sheetStyles.sheet} role="dialog" aria-modal="true" aria-label={detail.name} data-person-level-sheet="">
         <span className={sheetStyles.handle} aria-hidden="true" />
         <div className={styles.sheetHead}>
-          <button type="button" className={styles.step} aria-label="앞 단계" disabled={shown <= 1} onClick={() => setShown((shown - 1) as Level)} data-person-level-prev=""><ChevronLeft strokeWidth={2.4} aria-hidden="true" /></button>
+          <button type="button" className={styles.step} aria-label="이전 단계" disabled={shown <= 1} onClick={() => setShown((shown - 1) as Level)} data-person-level-prev=""><ChevronLeft strokeWidth={2.4} aria-hidden="true" /></button>
           <h2 className={styles.sheetTitle}><PersonDots on={detail.dots} size={12} />{detail.name}</h2>
           <button type="button" className={styles.step} aria-label="다음 단계" disabled={shown >= 4} onClick={() => setShown((shown + 1) as Level)} data-person-level-next=""><ChevronRight strokeWidth={2.4} aria-hidden="true" /></button>
         </div>
         <p className={styles.sheetDesc}>{detail.detail}</p>
-        <p className={styles.exampleLabel}>이렇게 말해요</p>
+        <p className={styles.exampleLabel}>대화 예시</p>
         <div className={styles.examples} data-person-level-examples="">
           {detail.examples.map((line, index) => <div key={index} className={styles.say} data-side={line.side}>
             {line.side === "them" && <span className={styles.mini} aria-hidden="true">{person.name.slice(0, 1)}</span>}
@@ -89,7 +89,7 @@ export default function PersonLevel({ id }: { id: string }) {
             {line.side === "mine" && <span className={styles.mini} aria-hidden="true"><img src="/today-startup-mark-2026-128.webp" alt="" width={22} height={22} /></span>}
           </div>)}
         </div>
-        <button type="button" className={styles.pick} onClick={() => { choose(shown); setShown(null); }} data-person-level-pick="">이 단계로 고르기</button>
+        <button type="button" className={styles.pick} onClick={() => { choose(shown); setShown(null); }} data-person-level-pick="">이 단계로 선택</button>
       </div>
     </>}
   </main>;

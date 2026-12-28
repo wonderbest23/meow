@@ -196,7 +196,7 @@ async function runPersona(p: Persona, index: number) {
     if (filled.length) parts["먼저 채웠어요(눌러서 고칠 수 있음)"] = filled.join(" · ");
     const sector = sectorCard();
     if (pendingCheck) parts["확인"] = `${pendingCheck.prompt} (보기: 맞아요 / 다시 적기)`;
-    else if (sector) parts["업종 확인"] = `말씀하신 사업은 '${sector.label}'에 더 가까워 보여요. 업종을 ${sector.label}(으)로 바꿀까요?\n지금 고른 업종: ${sector.current}\n보기: 바꾸기 / 그대로 둘게요`;
+    else if (sector) parts["업종 확인"] = `말씀하신 사업은 '${sector.label}'에 더 가까워 보여요. 업종을 ${sector.label}(으)로 바꿀까요?\n선택한 업종: ${sector.current}\n보기: 바꾸기 / 그대로 둘게요`;
     else if (plan.nextQuestion) {
       const q = questionOf(plan.nextQuestion);
       parts["지금 질문"] = `${q.label} — ${q.prompt}${q.unit ? ` (단위 ${q.unit})` : ""}${q.options?.length ? `\n보기: ${q.options.map((o: any) => o.label).join(" / ")}` : ""}\n[잘 모르겠어요] 단추 · [AI에게 질문] 단추 · 입력창`;

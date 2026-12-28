@@ -58,8 +58,9 @@ const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, 
  * 동의 글을 한 글자라도 바꾸면 버전을 올리고 여기에 새 줄을 더한다(옛 줄은 그대로 — 그 버전으로 동의한 신청 줄이 남아 있다). 화면만 고치는 PR 은 이 표를 건드리지 않는다.
  */
 // 2026-12-22 — 접힌 동의 줄에 적는 동의마다의 짧은 이름(apply.consent.short.*)을 더했다(사장님: 한 번에 모두 동의 · 동의가 너무 많은 자리를 차지한다). 동의 줄 · 자세한 글은 그대로
-const CONSENT_TEXT_LOCK: Record<string, string> = { "2026-12-09": "ab87b2586ac6e497bd91fdf4db6cc0b5b8494216416cc1ca7b3a7138df42ec52", "2026-12-22": "d7579c0bb880f948e3e9d51e818403adebd2ee7e412e67759ac04a8004a3ee66" };
-const consentTextPrint = () => createHash("sha256").update(Object.entries(CATALOGS).flatMap(([locale, catalog]) => Object.entries(catalog as Record<string, string>).filter(([key]) => /^apply\.(consent|to)\./.test(key)).map(([key, value]) => `${locale}\t${key}\t${value}`)).sort().join("\n")).digest("hex");
+// 2026-12-28 — 글 끝의 '(필수)'를 떼어 글 앞의 표시(consent.required)로 옮겼다(사장님: 동의 디자인은 이걸 참고해 — 요즘IT 1174). 그래서 지문에 그 표시도 넣는다. 무엇에 동의하는지는 그대로
+const CONSENT_TEXT_LOCK: Record<string, string> = { "2026-12-09": "ab87b2586ac6e497bd91fdf4db6cc0b5b8494216416cc1ca7b3a7138df42ec52", "2026-12-22": "d7579c0bb880f948e3e9d51e818403adebd2ee7e412e67759ac04a8004a3ee66", "2026-12-28": "345856c31b34be690f4594e519b601457be79dd643773cf534f3837bbe8961f5" };
+const consentTextPrint = () => createHash("sha256").update(Object.entries(CATALOGS).flatMap(([locale, catalog]) => Object.entries(catalog as Record<string, string>).filter(([key]) => /^apply\.(consent|to)\.|^consent\.required$/.test(key)).map(([key, value]) => `${locale}\t${key}\t${value}`)).sort().join("\n")).digest("hex");
 
 function world(options: { daily?: number; clock?: { now: Date } } = {}) {
   const store = memoryApplyStore();
@@ -172,7 +173,7 @@ async function main() {
     assert.deepEqual([...APPLY_CONSENTS], ["privacy", "provide"]);
     // 동의 글 · 버전 — 글을 바꾸면 버전을 올리고 잠금 표에 새 줄(이 PR 처럼 화면만 고칠 때는 지문이 그대로다)
     assert.equal(CONSENT_TEXT_LOCK[APPLY_CONSENT_VERSION], consentTextPrint(), `동의 글(apply.consent.* · apply.to.*)이 버전 ${APPLY_CONSENT_VERSION} 의 글과 달라요 — 글을 바꿨으면 버전을 올리고 잠금 표에 더한다`);
-    assert.equal(APPLY_CONSENT_VERSION, "2026-12-22");
+    assert.equal(APPLY_CONSENT_VERSION, "2026-12-28");
     /*
      * 화면 — 체크 상자는 둘:
      *   ㉠ 표(APPLY_CONSENTS)를 돌며 동의마다 하나 — 제 값(agree[name])만 바꾼다(따로 체크 · 따로 해제)
@@ -239,8 +240,8 @@ async function main() {
       for (const [key, value] of Object.entries(catalog as Record<string, string>)) if (key.startsWith("apply.")) assert.doesNotMatch(value, /\b(fee|fees|commission|referral|discount|partner(ed)?|recommend(ed)?|best|top ?1|no\.? ?1)\b|手数料|紹介料|割引|提携|おすすめ|佣金|手续费|折扣|合作伙伴|推荐|hoa hồng|phí giới thiệu|giảm giá|đối tác|đề xuất/i, `${locale} ${key}: ${value}`);
     }
     for (const text of [APPLY_TOOL.description]) assert.doesNotMatch(text, /\bfee|commission|discount|partner|recommend/i);
-    // 세무사 갈래 안내 — 손님이 고르기 전에는 연락처를 세무사에게 넘기지 않는다 · 연결 요금 없음
-    assert.ok(koTexts.some((text) => text.includes("손님이 고르기 전에는 연락처를 세무사에게 넘기지 않아요")), "세무사 안내 한 줄");
+    // 세무사 갈래 안내 — 세무사를 선택하기 전에는 연락처를 세무사에게 넘기지 않는다 · 연결 요금 없음
+    assert.ok(koTexts.some((text) => text.includes("세무사를 선택하기 전에는 연락처를 세무사에게 넘기지 않아요")), "세무사 안내 한 줄");
     assert.ok(read("app/plan/talk/TalkApply.tsx").includes("apply.tax.guard"), "시트가 그 줄을 보인다");
   });
 

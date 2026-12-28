@@ -8,7 +8,7 @@ import PlanLoading from "../PlanLoading";
 import frame from "../chat/page.module.css";
 import { AppButton } from "../../../components/app-button";
 
-export const BOARD_TITLE = "대신 준비해 드리는 일";
+export const BOARD_TITLE = "업무 대행";
 
 /* 실행판 · 준비 화면의 틀 — 머리줄(제목 · 뒤로)과 왼쪽 목록은 다른 /plan 화면과 같다 */
 export function AgentFrame({ title, subtitle, backHref, children }: { title: string; subtitle?: string; backHref?: string; children: ReactNode }) {

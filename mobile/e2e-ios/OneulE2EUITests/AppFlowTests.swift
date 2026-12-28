@@ -68,10 +68,10 @@ final class AppFlowTests: E2ECase {
                 try wait(web.staticTexts["내 설정"], "내 설정 제목", 20)
                 try wait(text("오늘 사용량"), "오늘 사용량 카드", 10)
             },
-            E2EStep(id: "12", title: "내 설정 - 얼마나 맡기실래요") { [self] in
-                try tap(link("얼마나 맡기실래요"), "설정 줄 '얼마나 맡기실래요'")
+            E2EStep(id: "12", title: "내 설정 - 자동 처리 범위") { [self] in
+                try tap(link("자동 처리 범위"), "설정 줄 '자동 처리 범위'")
                 try wait(link("내 설정으로 돌아가기"), "← 내 설정으로 돌아가기", 20)
-                try wait(web.staticTexts["얼마나 맡기실래요"], "설정 화면 제목", 10)
+                try wait(web.staticTexts["자동 처리 범위"], "설정 화면 제목", 10)
             },
             E2EStep(id: "13", title: "설정에서 돌아오기") { [self] in
                 try tap(link("내 설정으로 돌아가기"), "← 내 설정으로 돌아가기")

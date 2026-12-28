@@ -121,7 +121,7 @@ async function main() {
     assert.equal((await send({ action: "answer", questionId: "business", value: "동네 아파트 상가 브런치 카페" })).sectorSuggestion?.sector, "food_beverage");
     // 채팅 화면이 확인 문구와 두 버튼을 그린다
     const ui = readFileSync(new URL("../app/plan/chat/BusinessIntake.tsx", import.meta.url), "utf8");
-    assert.ok(ui.includes("에 더 가까워 보여요. {sectorCheckPrompt(sectorSuggestion)}") && ui.includes(">바꾸기</AppButton>") && ui.includes(">그대로 둘게요</AppButton>") && ui.includes('action: "sector-keep"'));
+    assert.ok(ui.includes("에 더 가까워 보여요. {sectorCheckPrompt(sectorSuggestion)}") && ui.includes(">변경</AppButton>") && ui.includes(">그대로 둘게요</AppButton>") && ui.includes('action: "sector-keep"'));
     // 표지: 사업 설명으로 찾은 업종 가이드 이름(넓은 업종 이름 대신)
     const route = readFileSync(new URL("../app/api/plan/document/route.ts", import.meta.url), "utf8");
     assert.ok(route.includes("documentBusiness(plan, snapshot.business)"));
@@ -274,7 +274,7 @@ async function main() {
     assert.ok(payment.checks?.length && payment.checks.some(item => item.includes("수수료")));
     assert.ok(!/신청 내용과 고객 연락 방법|결제 연동\(PG\)/.test(JSON.stringify(payment)), JSON.stringify(payment));
     const launchUi = readFileSync(new URL("../app/plan/workspace/LaunchWorkspace.tsx", import.meta.url), "utf8");
-    assert.ok(launchUi.includes("current.checks?.length") && launchUi.includes("<h3>확인할 것</h3>"));
+    assert.ok(launchUi.includes("current.checks?.length") && launchUi.includes("<h3>확인 사항</h3>"));
   }
 
   // ── 10. 375px 표: 세 칸 이하 표는 화면 폭에 맞추고 칸 여백을 줄인다 ──

@@ -125,7 +125,7 @@ async function main() {
     await c.page.evaluate(() => document.querySelector("[data-thinking-fixture=failed]")?.scrollIntoView({ block: "center" })); await sleep(400);
     await shot(c.page, "07-끝내지못함");
     const failedHead = await c.page.$eval("[data-thinking-fixture=failed] [data-thinking-head]", (el) => (el.textContent ?? "").trim());
-    check(/^끝내지 못함 · /.test(failedHead), `끝내지 못하면 '끝내지 못함 · N초'(${failedHead})`);
+    check(/^실패 · /.test(failedHead), `끝내지 못하면 '실패 · N초'(${failedHead})`);
 
     console.log("라 — 연결 카드로 끝난 차례");
     const d = await open();
