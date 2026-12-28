@@ -4,6 +4,7 @@ import { requireGuestIdentity } from "../../../../lib/api-auth";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
 import { resolveTextLLMConfig } from "../../../../lib/llm/config";
 import { completeJson } from "../../../../lib/llm/complete";
+import { PUBLIC_SAMPLE } from "../../../../lib/plan-builder/sample-id";
 import {
   faqAnswer,
   findSupportFaq,
@@ -29,8 +30,8 @@ const requestSchema = z.object({
  */
 const ASSISTANT_LINKS = {
   "plan-start": { href: "/plan/chat?new=1", label: "새 사업 기획 시작하기" },
-  "plan-samples": { href: "/plan", label: "내 사업 열기" },
-  "plan-document": { href: "/plan", label: "내 사업에서 계획서 열기" },
+  "plan-samples": { href: PUBLIC_SAMPLE.href.plan, label: "완성 예시 보기" },
+  "plan-document": { href: "/plan?view=all", label: "내 사업에서 계획서 열기" },
   "plan-me": { href: "/plan/me", label: "마이페이지 열기" },
   "refund-info": { href: "/plan/info?doc=refund", label: "취소·환불 기준 보기" },
   inquiries: { href: "/plan/inquiries", label: "손님 문의 열기" },
@@ -151,8 +152,8 @@ export async function POST(request: Request) {
         "서비스 지식으로 확정할 수 없거나 실제 주문·계정·프로젝트 확인이 필요하면 needsOperator를 true로 하세요.",
         "답의 다음 행동이 아래 화면 중 하나면 link에 그 id를 넣으세요. 해당 없으면 link를 생략하세요.",
         "- plan-start: 새 대화로 사업 시작하기",
-        "- plan-samples: 내 사업 목록 / 완성 예시 보기",
-        "- plan-document: 사업계획서 보기·내려받기",
+        "- plan-samples: 완성 예시 보기",
+        "- plan-document: 내 사업 목록 / 사업계획서 보기·내려받기",
         "- plan-me: 마이페이지(결제 내역·계정)",
         "- refund-info: 취소·환불 기준 안내",
         "- inquiries: 손님 문의(홈페이지로 들어온 손님 문의 모아 보기)",

@@ -2,6 +2,7 @@ import { withIeyo } from "../josa";
 import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PLAN_FREE_DAILY_LIMIT } from "../payments/domain";
 import { PPT_GENERATION_VERIFIED } from "../plan-builder/deck-availability";
 import { journeyStepsText } from "../plan-builder/journey-steps";
+import { PUBLIC_SAMPLE } from "../plan-builder/sample-id";
 import { RETENTION_DAYS } from "../retention/rules";
 
 const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
@@ -104,8 +105,8 @@ export const supportFaqCategories: SupportFaqCategory[] = [
     description: "무료로 쓸 수 있는 것",
     items: [
       { id: "sample-free", question: "어디까지 무료인가요?", answer: `대화는 무료예요(하루에 쓸 수 있는 양만 정해져 있어요). 사업 방향을 한 장으로 정리하는 것도, 홈페이지를 만들고 공개하는 것도 무료예요. ${FREE_RULE}.`, keywords: ["어디까지 무료", "무료 범위", "결제 전", "체험", "무료 체험"], link: { href: "/plan/talk?new=1", label: "사업 이야기 시작하기" } },
-      { id: "sample-docs", question: "완성본 예시를 미리 볼 수 있나요?", answer: "네. ‘내 사업’ 화면 아래 ‘완성 예시 보기’를 펼치면 실제 인공지능으로 만든 완성 예시(소그룹 필라테스 ‘퇴근필라’)를 처음부터 끝까지 읽어볼 수 있어요. 첫 화면에서는 다른 예시의 PDF도 받아볼 수 있어요.", keywords: ["샘플", "미리 보", "예시", "완성본"], link: { href: "/plan", label: "완성 예시 보기" } },
-      { id: "sample-quality", question: "예시와 내 계획서 품질이 같은가요?", answer: "네. 예시는 별도 손질 없이 실제 서비스와 같은 인공지능·같은 과정으로 만든 문서예요. 대화에서 구체적으로 알려 주실수록 결과도 더 구체적으로 나와요.", keywords: ["품질", "샘플과 같", "예시와 같", "진짜로 이렇게"] },
+      { id: "sample-docs", question: "완성본 예시를 미리 볼 수 있나요?", answer: `네. 실제 인공지능으로 만든 ‘${PUBLIC_SAMPLE.name}’ 계획서를 처음부터 끝까지 읽어 보고 파일로도 받아 볼 수 있어요. 로그인하지 않아도 돼요.`, keywords: ["샘플", "미리 보", "예시", "완성본"], link: { href: PUBLIC_SAMPLE.href.plan, label: "완성 예시 보기" } },
+      { id: "sample-quality", question: "예시와 내 계획서 품질이 같은가요?", answer: "네. 예시는 실제 서비스와 같은 인공지능·같은 과정으로 만든 문서예요. 찾은 가게 이름과 주소만 가렸어요. 대화에서 구체적으로 알려 주실수록 결과도 더 구체적으로 나와요.", keywords: ["품질", "샘플과 같", "예시와 같", "진짜로 이렇게"] },
     ],
   },
   {
@@ -157,7 +158,7 @@ export const supportPlatformFacts = [
   `무료 범위: 대화(하루에 쓸 수 있는 양만 정해져 있고 매일 다시 채워져요), 무료 창업 상담, 사업 방향 정리는 무료예요. ${FREE_RULE}.`,
   `사업계획서는 로그인하면 결제 없이 전체 항목 작성과 ${FILES} 내려받기를 쓸 수 있어요. ${PPT_NOTE}`,
   "다 쓴 계획서는 AI로 다시 쓰지 않아요(다시 생성 상품도 없어요). 글은 계획서 화면의 ‘직접 고치기’로 횟수 제한 없이 무료로 고쳐요. 답(가격·비용 등)은 계획서를 만들기 전에 대화에서 확인하고 고쳐요.",
-  "완성 예시는 ‘내 사업’ 화면 아래 ‘완성 예시 보기’에 있는 소그룹 필라테스 ‘퇴근필라’ 사업계획서예요. 로그인 없이 전체를 읽을 수 있어요.",
+  `완성 예시는 가상 사업 ‘${PUBLIC_SAMPLE.name}’의 사업계획서와 홈페이지예요(${PUBLIC_SAMPLE.href.plan}). 로그인 없이 전체를 읽고 PDF·Word로 받을 수 있어요.`,
   `홈페이지는 완성한 계획서 화면의 ‘다음 단계 · 홈페이지 만들기’에서 초안을 만들고 미리 봐요. 편집과 공개는 로그인하면 무료로 열리며 무료 주소로 공개돼요. 내 도메인 연결은 별도 상품(${won(DOMAIN_PRODUCT_AMOUNT)}/1년)이에요.`,
   "재무 숫자는 대화에서 알려 준 가격·원가·고정비 등을 근거로 12개월 손익표를 계산해 넣어요. 확인되지 않은 매출·고객·제휴를 완료 사실처럼 쓰지 않으며, 근거가 부족한 부분은 ‘추가 정의 필요’로 표시해요.",
   `대화와 계획서는 자동 저장돼요. ‘대화’ 탭은 로그인한 뒤에 쓸 수 있고, 대화 기록은 이 기기와 계정에 함께 둬서 휴대전화와 PC에서 같은 계정으로 이어서 할 수 있어요. 계정에 둔 대화는 마지막 말로부터 ${RETENTION_DAYS.talkHistory}일이 지나면 지워요. 로그인 전에 이 브라우저에서 시작한 사업 정리는 같은 브라우저에서 로그인하면 계정으로 옮겨요.`,

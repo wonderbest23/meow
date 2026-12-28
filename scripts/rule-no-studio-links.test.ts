@@ -30,10 +30,6 @@ const EXCEPT: Record<string, Array<[RegExp, string]>> = {
   "lib/talk/talk-links.ts": [[/case "\/plan\/(document|homepage|chat)":/, "옛 주소를 대화의 일로 바꾸는 표 자체"]],
   "lib/talk/tools.ts": [[/^\s*(plan|direction|homepage): \(planId\) => `\/plan\/(document|studio|homepage)\?planId=/, "결과 카드 [열기] 시트(iframe) 안의 보기 — 링크가 아니라 단추로 여는 보기"]],
   "app/plan/talk/TalkCards.tsx": [[/<ResultCard what="plan" [^>]*href=\{`\/plan\/document\?planId=/, "결과 카드 [열기] 시트(iframe) 안의 보기 — 링크가 아니라 단추로 여는 보기"]],
-  "components/home-prompt-sections.tsx": [
-    [/^const SAMPLE_(PLAN|HOMEPAGE) = "\/plan\/(document|homepage)\?planId=sample_coffee";$/, "첫 화면 '결과물' 구간의 완성 예시 보기 — 새 대화가 아니라 로그인 없이 여는 예시 문서"],
-    [/^const SAMPLE_OPERATIONS = studioHref\("sample_coffee", "operations"\);$/, "첫 화면 '결과물' 구간의 완성 예시 보기 — 새 대화가 아니라 로그인 없이 여는 예시 시작 준비"],
-  ],
   "app/plan/talk/TalkNav.tsx": [[/<Link href=\{`\/plan\/(document|homepage)\$\{query\}`\}/, "다른 PR 이 고치는 중 — 누르면 틀의 onClickCapture(talkLinkAction)가 대화에서 그 일을 시작한다(scripts/rule-menu-send-on-talk.test.ts)"]],
 };
 const OLD_IN_STRING = /["'`](\/plan\/(?:studio|chat|document|homepage))(?=[?"'`$/]|\$\{)/;

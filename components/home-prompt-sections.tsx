@@ -14,7 +14,7 @@
  * 예전 구간(계획부터 개업까지 목록 · 다섯 단계 예시 · 결과물 넷 · 계획 다음의 일)의 입구는 결과물 구간의 예시 링크 · '내 사업으로 해 보기'로 모았다.
  * 참고 사이트처럼 구간이 스크롤에 맞춰 떠오르는 움직임은 두지 않는다(실측: 없음).
  *
- * 링크는 실제로 열리는 곳으로만 보낸다: 예시 계획서·예시 홈페이지·예시 시작 준비(sample_coffee, 로그인 없이 열람), 새 대화, 약관.
+ * 링크는 실제로 열리는 곳으로만 보낸다: 예시 계획서·예시 홈페이지·예시 유지보수(PUBLIC_SAMPLE — 주소 · 그림 · 이름이 한 곳, 로그인 없이 열람), 새 대화, 약관.
  * 가격은 lib/payments/domain.ts 값을 그대로 쓴다(화면에 숫자를 적어 두지 않는다).
  */
 import { withIeyo } from "../lib/josa";
@@ -22,7 +22,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { ChevronRight, ClipboardCheck, Download, FileText, Globe, ListChecks, MessageCircle, ReceiptText, type LucideIcon } from "lucide-react";
 import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PLAN_FREE_DAILY_LIMIT } from "../lib/payments/domain";
 import { PPT_GENERATION_VERIFIED } from "../lib/plan-builder/deck-availability";
-import { studioHref } from "../lib/plan-builder/studio";
+import { PUBLIC_SAMPLE } from "../lib/plan-builder/sample-id";
 import { TALK_HOME } from "../lib/talk/entry";
 import { HOME_ENTRY_SAY, homeStartHref, tabStorage, type HomeEntry } from "../lib/talk/home-start";
 import { IphoneMockup } from "./iphone-mockup";
@@ -32,10 +32,6 @@ const PhoneScreen = dynamic(() => import("./intro-site/phone-screen").then((modu
 import styles from "./home-prompt-sections.module.css";
 
 const won = (amount: number) => `${amount.toLocaleString("ko-KR")}원`;
-const SAMPLE_PLAN = "/plan/document?planId=sample_coffee";
-const SAMPLE_HOMEPAGE = "/plan/homepage?planId=sample_coffee";
-/* 예시 사업의 개업 준비 — 작업실에서 로그인 없이 열린다(sample-operations.ts) */
-const SAMPLE_OPERATIONS = studioHref("sample_coffee", "operations");
 /* 새 대화 — 대화 탭(옛 작업실 새 대화가 아니라 — 2026-12-08 사이트 점검, scripts/rule-no-studio-links.test.ts) */
 const NEW_CHAT = TALK_HOME;
 /* 오늘창업 iOS 앱(App Store 공개 조회로 확인한 주소 · 번들 com.oneulstart.app). 안드로이드 앱은 아직 없다. 우리 앱 안에서는 숨긴다 */
@@ -237,23 +233,23 @@ export function HomePromptSections(_props: { signedIn?: boolean | null } = {}) {
 
     <section id="results" className={styles.results} aria-labelledby="home-result-title">
       <div className={styles.resultsMedia} aria-hidden="true">
-        <img src="/home-media/showcase/pilates-plan-tall-m.webp" width={780} height={4800} loading="lazy" decoding="async" alt="" />
+        <img {...PUBLIC_SAMPLE.image.plan} loading="lazy" decoding="async" alt="" />
       </div>
       <div className={styles.resultsCopy}>
         <p className={styles.resultsEyebrow}>결과물</p>
         <h2 id="home-result-title" className={styles.resultsTitle}>읽고, 고치고,<br />바로 쓰는 결과물</h2>
         <ul className={styles.resultsLinks}>
-          <li><a href={SAMPLE_PLAN}>예시 사업계획서<ChevronRight size={20} aria-hidden="true" /></a></li>
-          <li><a href={SAMPLE_HOMEPAGE}>예시 홈페이지<ChevronRight size={20} aria-hidden="true" /></a></li>
-          <li><a href={SAMPLE_OPERATIONS}>예시 시작 준비<ChevronRight size={20} aria-hidden="true" /></a></li>
-          <li><a href="/samples/sample_coffee.pdf" target="_blank" rel="noopener noreferrer">완성 예시 PDF<span className={styles.srOnly}> (새 창)</span><span aria-hidden="true">↗</span></a></li>
+          <li><a href={PUBLIC_SAMPLE.href.plan}>예시 사업계획서<ChevronRight size={20} aria-hidden="true" /></a></li>
+          <li><a href={PUBLIC_SAMPLE.href.homepage}>예시 홈페이지<ChevronRight size={20} aria-hidden="true" /></a></li>
+          <li><a href={PUBLIC_SAMPLE.href.operations}>예시 유지보수<ChevronRight size={20} aria-hidden="true" /></a></li>
+          <li><a href={PUBLIC_SAMPLE.href.pdf} target="_blank" rel="noopener noreferrer">완성 예시 PDF<span className={styles.srOnly}> (새 창)</span><span aria-hidden="true">↗</span></a></li>
         </ul>
         <div className={styles.demoStarts}>
           <span>내 사업으로 해 보기</span>
           {STARTS.map(card => <a key={card.title} href={NEW_CHAT} title={card.action} onClick={() => { homeStartHref(tabStorage(), HOME_ENTRY_SAY[card.entry], Date.now()); }}>{card.title}<ChevronRight size={16} aria-hidden="true" /></a>)}
         </div>
         {/* 넓은 화면에서는 왼쪽, 휴대폰에서는 아래에 오는 카드 — 자리를 가리키지 않고 말한다 */}
-        <p className={styles.resultsCredit}>화면 예시는 실제 AI로 만든 예시 사업 ‘퇴근필라’의 사업계획서예요. 가상 사업이라 실제 고객이나 실적이 아니에요.</p>
+        <p className={styles.resultsCredit}>화면 예시는 실제 AI로 만든 예시 사업 ‘{PUBLIC_SAMPLE.name}’의 사업계획서예요. 가상 사업이라 실제 고객이나 실적이 아니에요.</p>
       </div>
     </section>
 

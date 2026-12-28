@@ -247,7 +247,8 @@ for (const task of ready) {
   const sheet = read("app/plan/explore/ExploreSheet.tsx");
   for (const part of ["does", "bring", "get", "self", "tools"]) assert.match(sheet, new RegExp(`data-explore-sheet-part="${part}"`), `시트가 '${part}' 칸을 그린다`);
   assert.match(sheet, /<button type="button"[^>]*onClick=\{\(\) => onPick\(item\)\}[^>]*data-explore-sheet-instead=/, "대신 할 일은 그 일의 시트로 바꾸는 단추(링크가 아니다 — 준비 중 시트에는 링크가 없다)");
-  assert.equal((sheet.match(/<a\b/g) ?? []).length, 1, "시트의 링크는 [이 일 맡기기] 하나");
+  assert.equal((sheet.match(/<a\b/g) ?? []).length, 2, "시트의 링크는 [이 일 맡기기]와 예시 그림 둘뿐");
+  assert.match(sheet, /const sample = href \? detail\?\.sample/, "예시 그림도 준비 중 시트에는 없다(어느 일에 붙는지는 scripts/rule-sample-links.test.ts)");
   assert.match(sheet, /const self = steps\.length \? steps : detail\?\.self \?\? \[\]/, "④는 설명서 손님 몫이 정본, 없으면 자료");
   assert.match(sheet, /titleRef\.current\?\.focus\(/, "열면 초점은 맨 위 제목");
   assert.match(read("app/plan/explore/Explore.tsx"), /<ExploreSheet key=\{open\.id\}[^\n]*onPick=\{show\}/, "대신 할 일을 누르면 그 일의 시트로 바뀐다(새로 그린다)");

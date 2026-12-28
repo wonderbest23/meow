@@ -1,3 +1,4 @@
+import { isSampleId } from "../plan-builder/sample-id";
 import { STUDIO_PATH } from "../plan-builder/studio";
 import type { TalkSendKey } from "./send-once";
 
@@ -8,6 +9,7 @@ import type { TalkSendKey } from "./send-once";
  * 규칙: 손님 화면의 링크는 옛 스튜디오(/plan/studio)로 가지 않는다 — 대화 틀 안에서는 이 표 하나가 옛 주소를 대화의 일로 바꾼다.
  *   계획서 · 홈페이지 = 대화에 그 일의 첫마디를 보낸다(이미 있는 계획서 카드 흐름 — 만들어 둔 것이 있으면 '만들어 둔 계획서' 카드, 없으면 만들기 확인 카드)
  *   옛 대화 · 작업실의 다른 칸 = 그 사업의 대화로만 간다(보낼 말 없음)
+ * 완성 예시(sample_*)는 내 사업이 아니라 구경하는 문서라 바꾸지 않는다 — 그대로 예시가 열린다(scripts/rule-sample-links.test.ts 5).
  * 대화 카드의 [열기]는 링크가 아니라 시트(단추)라 이 표를 지나지 않는다. 대화 틀 밖 화면은 그대로다.
  * 규칙 시험: scripts/rule-no-studio-links.test.ts · scripts/rule-menu-send-on-talk.test.ts
  */
@@ -24,6 +26,7 @@ export function talkLinkAction(href: string, origin = "https://oneulstart.com"):
   if (url.origin !== new URL(origin).origin) return null;
   const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
   const raw = url.searchParams.get("planId");
+  if (isSampleId(raw)) return null;
   const planId = raw && PLAN_ID.test(raw) ? raw : null;
   const tab = url.searchParams.get("tab");
   switch (path) {

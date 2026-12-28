@@ -43,6 +43,7 @@ import { nativePlatform } from "../../../lib/native-app";
 import { LANDING_IDEA_PARAM, clearLandingIdea, readLandingIdea, stashLandingIdea, withoutLandingIdea } from "../../../lib/plan-builder/landing-idea";
 import { ENTRY_PARAM, isEntryMode, STUDIO_PATH, studioHref, type StudioTab } from "../../../lib/plan-builder/studio";
 import { homepageHref } from "../../../lib/plan-builder/journey";
+import { PUBLIC_SAMPLE } from "../../../lib/plan-builder/sample-id";
 import { useChipFlight } from "./intake-ui/use-chip-flight";
 import StudioIntakeSummary, { intakeSummaryRows } from "../studio/StudioIntakeSummary";
 import { GUEST_NEXT_KEY, useStudioCommand, useStudioEditChapterList, useStudioEditPreviewChapters, useStudioNav, useStudioPane, type StudioComposeRequest, type StudioEditHandler, type StudioEditTarget } from "../studio/StudioContext";
@@ -90,12 +91,12 @@ function LoginGate({ guestStudio = false, wide = false }: { guestStudio?: boolea
     if (!guestStudio) return;
     try { sessionStorage.setItem(GUEST_NEXT_KEY, next); } catch { /* 못 적으면 로그인 뒤 새 대화로 간다 */ }
     // PC는 오른쪽에 계획서가 같이 보이고, 휴대폰은 예시 목록 · 대화 · 로그인 단추가 있는 대화 칸부터 연다
-    window.location.replace(`/plan/studio?planId=sample_banchan_easy${wide ? "&tab=plan" : ""}`);
+    window.location.replace(`/plan/studio?planId=${PUBLIC_SAMPLE.id}${wide ? "&tab=plan" : ""}`);
   }, [guestStudio, wide, next]);
   if (guestStudio) return <PlanLoading fill note="완성 예시를 열고 있어요" />;
   return <><div className={styles.loginNotice}>
     <strong>지금은 로그인 전이라 예시만 볼 수 있어요</strong>
-    <div><a href="/plan/document?planId=sample_banchan_easy">완성 예시 보기<ChevronRight size={15} aria-hidden="true" /></a></div>
+    <div><a href={PUBLIC_SAMPLE.href.plan}>완성 예시 보기<ChevronRight size={15} aria-hidden="true" /></a></div>
   </div><InlineLogin next={next} /></>;
 }
 

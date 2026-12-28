@@ -113,8 +113,25 @@
 .steps { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .steps li { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 11px; align-items: start; color: var(--ui-ink); font-size: 16px; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; }
 .stepNo { color: var(--ui-sub); font-size: 15px; line-height: 21px; font-variant-numeric: tabular-nums; }
-.sheetFoot { margin-top: 20px; }
-/* 시트 안 글 — 해 드리는 일 · 미리 알려 주시면 좋아요 · 받는 것 · 쓰는 도구 · 준비 중 까닭 */
+.sheetFoot { margin-top: 16px; }
+/* 결과물 그림 — 옆으로 넘겨 본다. 다음 장이 조금 보여 더 있는 줄 안다 */
+.sheetSample { display: block; margin: 20px 0 0; color: var(--ui-ink); text-decoration: none; }
+.sheetSample:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.sheetSampleHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sheetSampleHead b { font-size: 17px; font-weight: 700; line-height: 22px; }
+.sheetSampleHead i { color: var(--ui-sub); font-size: 15px; font-weight: 400; font-style: normal; }
+.sheetSampleHead span { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--ui-sub); font-size: 14px; line-height: 20px; }
+.sheetPages { display: flex; gap: 10px; margin: 12px -20px 0; padding: 0 20px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding: 0 20px; scrollbar-width: none; }
+.sheetPages::-webkit-scrollbar { display: none; }
+.sheetPages img { flex: none; box-sizing: border-box; width: auto; height: min(44dvh, 368px); border: 1px solid var(--ui-hair); background: var(--ui-card); scroll-snap-align: start; }
+/* 나머지 설명 글 — 접어 둔다 */
+.sheetMore { margin: 16px 0 0; }
+.sheetMore summary { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--ui-sub); font-size: 15px; line-height: 20px; list-style: none; cursor: pointer; }
+.sheetMore summary::-webkit-details-marker { display: none; }
+.sheetMore summary:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+.sheetMore[open] summary svg { transform: rotate(180deg); }
+.sheetMore summary + .sheetSub { margin-top: 4px; }
+/* 시트 안 글 — 받는 것 · 준비 중 까닭 · 접힌 설명(해 드리는 일 · 미리 알려 주시면 좋아요 · 직접 하실 일 · 쓰는 도구) */
 .sheetText { margin: 8px 0 0; color: var(--ui-ink); font-size: 16px; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; }
 .sheetNote { margin: 6px 0 0; color: var(--ui-sub); font-size: 14px; line-height: 1.31; word-break: keep-all; }
 .sheetDots { display: grid; gap: 6px; margin: 8px 0 0; padding: 0 0 0 20px; color: var(--ui-ink); font-size: 16px; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; }
