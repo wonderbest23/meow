@@ -85,7 +85,7 @@ export function ExploreSheet({ task, steps, onStart, onClose, onPick }: { task: 
           <span className={styles.sheetPages} data-explore-sheet-pages="">{PUBLIC_SAMPLE.pages[sample].map((page) => <img key={page.src} {...page} alt="" decoding="async" />)}</span>
         </a> : made !== null ? <div className={styles.sheetMade} data-explore-sheet-made="" aria-busy={made ? undefined : true}>
           <span className={styles.sheetSampleHead}><b>{EXPLORE_SHEET_TEXT.sample} <i>{EXPLORE_SHEET_TEXT.sampleTag}</i></b><span>{EXPLORE_SHEET_TEXT.sampleOpen}<ChevronRight size={16} strokeWidth={2} aria-hidden="true" /></span></span>
-          <div className={styles.sheetPaper} inert>{made ? <TaskSampleResult sample={made} /> : null}</div>
+          <div className={styles.sheetPaper} inert data-explore-paper="" data-explore-sheet-part={made ? "get" : undefined}>{made ? <TaskSampleResult sample={made} /> : null}</div>
           {made ? <button type="button" className={styles.sheetMadeOpen} aria-label={`${task.title} ${EXPLORE_SHEET_TEXT.sampleTag} ${EXPLORE_SHEET_TEXT.sampleOpen}`} onClick={() => show(true)} data-explore-sheet-sample="" /> : null}
         </div> : detail ? <>
           <h3 className={styles.sheetSub}>{EXPLORE_SHEET_TEXT.get}</h3>

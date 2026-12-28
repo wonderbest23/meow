@@ -1,6 +1,6 @@
 /*
  * 찾아보기 · 사업 구경 '눌러서 보이는 화면' — 누르면 뜨는 화면이 비거나 막히지 않는다(2026-12-08 사장님: "눌러서 보이는 화면들도 운영에 바로 도입할 수 있게").
- *   일감 시트   지금 되는 일: ① 해 드리는 일 ② 미리 알려 주시면 좋아요 ③ 받는 것 ⑤ 쓰는 도구가 보인다
+ *   일감 시트   지금 되는 일: ① 해 드리는 일 ② 미리 알려 주시면 좋아요 ③ 받는 것(실제로 맡겨 받은 결과, 없으면 글) ⑤ 쓰는 도구가 보인다
  *               준비 중인 일: 왜 아직인지 + 대신 할 일 단추 → 누르면 그 일의 시트로 바뀌고 [이 일 맡기기]가 있다
  *   예시 참여   단추 → 확인 시트(금액) → [확인] → 결과(바뀐 것) → [내 참여 보기] → '내 참여 · 저장'에 그 사업 줄이 있다
  *   돌아오기    펀딩 칸에서 상세로 갔다 ←로 오면 같은 칸
@@ -22,6 +22,8 @@ export default async function showcasePress({ page, BASE, width, mobile, violati
   const openTask = async (id) => { await click(`[data-explore-open="${id}"]`); return page.waitForSelector(`dialog[data-explore-sheet="${id}"][open]`, { timeout: 5000 }).then(() => true).catch(() => false); };
   if (!(await openTask("market-check"))) bad("지금 되는 일(market-check) 시트가 열리지 않았어요");
   else {
+    // 받는 것(예시)은 시트가 열린 뒤 받아 온다 — 온 뒤에 센다(안 오면 아래에서 빈칸으로 잡힌다)
+    await page.waitForFunction(() => document.querySelector("dialog[open] [data-explore-sheet-part=get]")?.children.length, { timeout: 8000 }).catch(() => {});
     const parts = await page.evaluate(() => [...document.querySelectorAll("dialog[open] [data-explore-sheet-part]")].filter((el) => el.children.length).map((el) => el.dataset.exploreSheetPart));
     for (const part of ["does", "bring", "get", "tools"]) if (!parts.includes(part)) bad(`지금 되는 일 시트에 '${part}' 칸이 비었어요`);
     if (!(await page.$("dialog[open] [data-explore-sheet-start]"))) bad("지금 되는 일 시트에 [이 일 맡기기]가 없어요");

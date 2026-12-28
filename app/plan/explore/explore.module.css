@@ -128,15 +128,15 @@
 /* 실제로 맡겨 받은 결과 — 종이 한 장의 윗부분(아래 테가 없다 — 종이가 이어진다). 덮은 단추 하나가 전체를 연다 */
 .sheetMade { position: relative; margin: 20px 0 0; color: var(--ui-ink); }
 .sheetPaper { position: relative; box-sizing: border-box; height: min(44dvh, 368px); margin: 12px 0 0; padding: 18px 16px 0; border: 1px solid var(--ui-hair); border-bottom: 0; background: var(--ui-card); overflow: hidden; }
-/* 종이 안의 표는 폭에 맞춘다 — 옆으로 밀 수 없는 첫 화면이라 오른쪽 칸이 잘려 보였다(전체 보기에서는 문서 보기처럼 옆으로 민다) */
-.sheetPaper table { width: 100%; }
-.sheetPaper th, .sheetPaper td { min-width: 0; padding-inline: 6px; font-size: 13px; word-break: keep-all; overflow-wrap: break-word; }
-.sheetPaper th { white-space: normal; }
-.sheetPaper table[data-fit] tbody td { overflow-wrap: break-word; }
+/* 종이 안의 표는 폭에 맞춘다 — 옆으로 밀 수 없는 첫 화면이라 오른쪽 칸이 잘려 보였다(전체 보기에서는 문서 보기처럼 옆으로 민다). [data-explore-paper] 를 붙여 문서 보기의 모양(.doc th)보다 세게 한다 — 운영 빌드는 CSS 파일을 싣는 차례가 달라, 세기가 같으면 진다(2026-12-28) */
+.sheetPaper[data-explore-paper] table { width: 100%; }
+.sheetPaper[data-explore-paper] th, .sheetPaper[data-explore-paper] td { min-width: 0; padding-inline: 6px; font-size: 13px; word-break: keep-all; overflow-wrap: break-word; }
+.sheetPaper[data-explore-paper] th { white-space: normal; }
+.sheetPaper[data-explore-paper] table[data-fit] tbody td { overflow-wrap: break-word; }
 /* 칸이 넷 이상인 표 — 글자를 한 단계 줄여 낱말이 덜 끊기게 */
-.sheetPaper table:not([data-fit]) :is(th, td) { padding-inline: 5px; font-size: 12px; line-height: 17px; }
+.sheetPaper[data-explore-paper] table:not([data-fit]) :is(th, td) { padding-inline: 5px; font-size: 12px; line-height: 17px; }
 /* 가장 좁은 휴대폰(320) — 칸이 넷 이상이면 더 줄인다(크게는 전체 보기에서). 금액은 줄에서 갈라지지 않는다 */
-@media (max-width: 359px) { .sheetPaper table:not([data-fit]) :is(th, td) { padding-inline: 3px; font-size: 10px; } }
+@media (max-width: 359px) { .sheetPaper[data-explore-paper] table:not([data-fit]) :is(th, td) { padding-inline: 3px; font-size: 10px; } }
 .sheetMadeOpen { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
 .sheetMadeOpen:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .sheetHead[data-whole] { grid-template-columns: 44px minmax(0, 1fr); align-items: center; margin: 8px 0 8px -12px; }

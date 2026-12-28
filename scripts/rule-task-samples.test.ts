@@ -76,5 +76,30 @@ rule("4) 시트 — 결과 먼저 · 밑에 글 없음 · 누르면 전체 · �
   assert.ok(sheet.indexOf("styles.sheetFoot") > sheet.indexOf("</details>") && !/whole[^\n]*styles\.sheetFoot/.test(sheet), "맡기기 단추는 전체 보기에서도 보인다");
 });
 
+/* 2026-12-28 운영과 같은 빌드에서만 예시 표 여덟 개의 오른쪽이 잘렸다 — 첫 화면의 표 모양(.sheetPaper)과 문서 보기의 모양(.doc)이 세기가 같아, 나중에 실린 파일이 이겼다. 개발 화면과 운영 빌드는 싣는 차례가 다르다 */
+rule("5) 종이 안의 표 모양은 CSS 파일이 실리는 차례와 상관없이 문서 보기의 모양을 이긴다", () => {
+  const plain = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\//g, "").replace(/@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g, "$1");
+  /** 고르는 글의 세기 — [class · 속성 , 태그]. :is · :not 은 안의 것으로 센다 */
+  const weigh = (selector: string) => { const flat = selector.replace(/:(?:is|not|where)\(([^()]*)\)/g, (_, inner: string) => inner.split(",")[0].trim().replace(/^(?=[a-z])/, " ")); return [(flat.match(/\.[\w-]+|\[[^\]]*\]/g) ?? []).length, (flat.replace(/\.[\w-]+|\[[^\]]*\]/g, " ").match(/(?:^|[\s>+~])[a-z][a-z0-9]*/g) ?? []).length]; };
+  const LONG: Record<string, string[]> = { padding: ["padding-block", "padding-inline"] };
+  const rows = (path: string, root: string) => [...plain(path).matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, selectors, body]) => selectors.split(/,(?![^(]*\))/).map((one) => one.trim()).filter((one) => new RegExp(`^\\.${root}\\b`).test(one)).flatMap((selector) => {
+    const last = selector.split(/\s+(?![^(]*\))/).at(-1)!, tags = ["table", "th", "td"].filter((tag) => new RegExp(`(?:^|[(,\\s])${tag}\\b`).test(last.replace(/^table:not\(\[data-fit\]\)|^table\[data-fit\]/, "table")));
+    const fits = /:not\(\[data-fit\]\)/.test(selector) ? [false] : /\[data-fit\]/.test(selector) ? [true] : [true, false];
+    return body.split(";").map((line) => line.split(":").map((part) => part.trim())).filter(([name, value]) => name && value).flatMap(([name, value]) => (LONG[name] ?? [name]).flatMap((prop) => tags.flatMap((tag) => fits.map((fit) => ({ selector, prop, value, tag, fit, weight: weigh(selector) })))));
+  }));
+  const paper = rows("app/plan/explore/explore.module.css", "sheetPaper"), doc = rows("components/talk-doc-viewer.module.css", "doc");
+  const stronger = (a: number[], b: number[]) => a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
+  let seen = 0; const lost = new Set<string>();
+  for (const tag of ["table", "th", "td"]) for (const fit of [true, false]) for (const prop of new Set(paper.map((row) => row.prop))) {
+    const of = (list: typeof paper) => list.filter((row) => row.tag === tag && row.fit === fit && row.prop === prop).reduce<(typeof paper)[number] | null>((best, row) => (!best || !stronger(best.weight, row.weight) ? row : best), null);
+    const mine = of(paper), theirs = of(doc);
+    if (!mine || !theirs) continue;
+    seen += 1;
+    if (mine.value !== theirs.value && !stronger(mine.weight, theirs.weight)) lost.add(`${mine.selector} { ${prop}: ${mine.value} } ← ${theirs.selector} { ${theirs.value} }`);
+  }
+  assert.ok(seen >= 12, `견준 모양이 ${seen}개뿐이다`);
+  assert.deepEqual([...lost], [], "싣는 차례에 따라 지는 모양");
+});
+
 if (failed) { console.error(`rule-task-samples: ${failed}개 실패`); process.exit(1); }
 console.log("rule-task-samples ok");
