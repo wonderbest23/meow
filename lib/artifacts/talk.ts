@@ -167,7 +167,7 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
   {
     name: "make_document", status: "ready", activity: STATUS_WORDS.command, ends: made,
     when: `the founder asks for a document file - a PPT, Word, Excel or PDF (for example 메뉴판 PDF, 행사 안내 PPT, 매출 정리 엑셀), or a change to one already made; ${PREPARING}. ${noTopic("a document", "문서 만들어 줘", "메뉴판 PDF")}`,
-    description: `Make a document file and save it in 모음함 (a card appears). Pass \`title\`, \`format\` (pptx, docx, xlsx or pdf - pick from what the founder said; PPT=pptx, 워드=docx, 엑셀=xlsx) and \`request\`. To change one already made, also pass \`artifact_id\`: a new version is saved and the old one stays. The content is written separately from your request using only what the founder said; unknown values are left as 확인 필요. For a ${FIELD_KINDS.map((kind) => kind.title).join(", ")}, also pass \`fields\` with every value the founder gave in this chat (${FIELD_KINDS.flatMap((kind) => kindFields(kind).filter((field) => field.required).map((field) => field.id)).join(", ")}). If one is already made, always say which: its \`artifact_id\` when the founder changes it (a corrected name too), or \`artifact_id\` "new" when it is for another person.`,
+    description: `Make a document file and save it in 모음함 (a card appears). Pass \`title\`, \`format\` (pptx, docx, xlsx or pdf - pick from what the founder said; PPT=pptx, 워드=docx, 엑셀=xlsx) and \`request\`. To change one already made, also pass \`artifact_id\`: a new version is saved and the old one stays. The content is written separately from your request using only what the founder said; unknown values are left as 확인 필요. The writer cannot open pages you looked up: put every looked-up value into \`request\` together with where it came from and its date. For a ${FIELD_KINDS.map((kind) => kind.title).join(", ")}, also pass \`fields\` with every value the founder gave in this chat (${FIELD_KINDS.flatMap((kind) => kindFields(kind).filter((field) => field.required).map((field) => field.id)).join(", ")}). If one is already made, always say which: its \`artifact_id\` when the founder changes it (a corrected name too), or \`artifact_id\` "new" when it is for another person.`,
     input_schema: { type: "object", properties: { ...COMMON, format: { type: "string", enum: [...DOC_FORMATS] }, fields: fieldsSchema(FIELD_KINDS) }, required: ["title", "format", "request"] },
     available: (context) => Boolean(context.artifacts),
     async run(context, input, callId) {
@@ -188,6 +188,7 @@ export const ARTIFACT_TOOLS: TalkTool[] = [
       const contract = whose && values ? contractBuild(context, whose, values, title, fields, notes) : null;
       const result = await makeDocument(deps, { ownerHash: context.ownerHash, planId: context.planId, title, brief: kind && values ? withFields(brief, kind, values) : brief, artifactId: target, format: input.format, ...(contract?.make ?? {}) });
       contract?.tell(result, target);
+      if (result.ok && result.remind && context.turn) (context.turn.tail ??= []).push(result.remind);
       // 올리고 내리는 폭만 넘겨 아무것도 바뀌지 않았으면 적힌 값에서 셈한 금액을 알려 준다
       const sums = whose && !result.ok && result.code === "unchanged" ? changedMoney(kind, whose.written, String(context.said.at(-1) ?? "")) : "";
       // 한 조각만 넘겼거나('7시까지') 근거를 찾지 못했다 — 지금 적힌 값과 함께, 바뀐 뒤의 값 전체를 다시 넘기게

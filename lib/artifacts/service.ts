@@ -1,3 +1,4 @@
+import { commonBaseAsk, mustReminder, withCommonBase, type CommonBaseInput } from "../talk/common-base";
 import { maskPii } from "../talk/pii";
 import type { ArtifactAuthor } from "./author";
 import { ARTIFACT_LIMITS } from "./config";
@@ -21,6 +22,8 @@ export type ArtifactDeps = {
   image: ImageEngine | null;
   /** 손님이 말한 사업 정보 몇 줄(없으면 빈 글) */
   business?: () => Promise<string>;
+  /** 공통 기준의 재료 — 손님이 한 말 · 이번 차례에 찾은 곳 · 오늘(lib/talk/common-base.ts). 없으면 예전 그대로 */
+  base?: () => CommonBaseInput;
 };
 export type MakeInput = { ownerHash: string; planId: string | null; title: string; brief: string; artifactId?: string | null };
 
@@ -33,7 +36,7 @@ export function artifactIcon(value: unknown): string | null {
   return parts.length === 1 && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(text) && !/[\p{L}\p{N}]/u.test(text.replace(/\p{Regional_Indicator}/gu, "")) ? text : null;
 }
 export type MakeFailure = { ok: false; code: "not_found" | "author_failed" | "invalid" | "full" | "store_failed" | "engine_off" | "unchanged"; why?: string };
-export type MakeResult = { ok: true; summary: ArtifactSummary; version: ArtifactVersion; created: boolean } | MakeFailure;
+export type MakeResult = { ok: true; summary: ArtifactSummary; version: ArtifactVersion; created: boolean; /** 처음 만든 문서에 빠진 지킬 것 — 종이가 아니라 대화로 사장님께 알린다(lib/talk/common-base.ts mustReminder) */ remind?: string } | MakeFailure;
 
 const line = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
 export const artifactTitle = (value: unknown) => line(value, ARTIFACT_LIMITS.title);
@@ -67,7 +70,10 @@ const inOrder = (value: unknown): unknown => (Array.isArray(value) ? value.map(i
 /** 칸 차례는 보지 않는다 — 저장소(jsonb)가 차례를 바꿔 돌려준다 */
 const same = (before: unknown, after: unknown) => JSON.stringify(inOrder(before)) === JSON.stringify(inOrder(after));
 
-const businessNote = async (deps: ArtifactDeps) => maskPii((await deps.business?.().catch(() => "")) ?? "").slice(0, 2000);
+/** 쓰는 AI 에게 넘길 네 가지 — 없으면 칸을 만들지 않는다 */
+const baseAsk = (base: CommonBaseInput | null) => { const text = base ? commonBaseAsk(base) : ""; return text ? { base: text } : {}; };
+/** 사업 메모 — 이 차례가 저장된 가게가 아닌 다른 가게의 일이면 넘기지 않는다(친구 카페 메뉴판에 우리 꽃집 값이 섞이지 않게) */
+const businessNote = async (deps: ArtifactDeps, base: CommonBaseInput | null) => (base?.otherShop ? "" : maskPii((await deps.business?.().catch(() => "")) ?? "").slice(0, 2000));
 
 export async function makeMiniapp(deps: ArtifactDeps, input: MakeInput & { icon?: unknown }): Promise<MakeResult> {
   const title = artifactTitle(input.title), brief = artifactBrief(input.brief);
@@ -75,7 +81,8 @@ export async function makeMiniapp(deps: ArtifactDeps, input: MakeInput & { icon?
   const found = await target(deps, input, "miniapp");
   if (!found.ok) return found;
   const previous = found.previous?.content.kind === "miniapp" ? found.previous.content.html : undefined;
-  const raw = await deps.author.miniapp({ title, brief, ...(previous ? { previous } : {}), business: await businessNote(deps) }).catch(() => null);
+  const base = deps.base?.() ?? null;
+  const raw = await deps.author.miniapp({ title, brief, ...(previous ? { previous } : {}), ...baseAsk(base), business: await businessNote(deps, base) }).catch(() => null);
   if (!raw) return { ok: false, code: "author_failed" };
   const cleaned = cleanMiniappHtml(raw);
   if (!cleaned.ok) return { ok: false, code: "invalid", why: cleaned.why };
@@ -107,15 +114,20 @@ export async function makeDocument(deps: ArtifactDeps, input: MakeInput & { form
     if (sameDay?.ok && found.title === out.title && same(previous, named(sameDay.spec).spec)) return { ok: false, code: "unchanged" };
     return save(deps, input, "document", out.title, input.format, { kind: "document", format: input.format, spec: out.spec }, brief);
   }
-  const raw = await deps.author.document({ title, format: input.format, brief, ...(previous ? { previous } : {}), business: await businessNote(deps) }).catch(() => null);
+  const base = deps.base?.() ?? null;
+  const raw = await deps.author.document({ title, format: input.format, brief, ...(previous ? { previous } : {}), ...baseAsk(base), business: await businessNote(deps, base) }).catch(() => null);
   if (!raw) return { ok: false, code: "author_failed" };
   const cleaned = cleanDocSpec(raw, title);
   if (!cleaned.ok) return { ok: false, code: "invalid", why: cleaned.why };
   // 칸을 넣은 내용도 같은 검사를 지난다(넘치면 넣기 전 내용)
   const filled = input.fill ? cleanDocSpec(input.fill(cleaned.spec), title) : null;
-  const out = named(filled?.ok ? filled.spec : cleaned.spec);
+  const written = filled?.ok ? filled.spec : cleaned.spec;
+  // 처음 만든 문서에 찾은 곳이 빠졌으면 붙이고, 지킬 것이 빠졌으면 대화로 알린다. 고친 문서는 손님이 부탁한 것만 바뀐다(lib/talk/common-base.ts)
+  const checked = base && !previous ? cleanDocSpec(withCommonBase(written, { ...base, title, brief, format: input.format }), title) : null;
+  const out = named(checked?.ok ? checked.spec : written);
   if (sameFormat && found.title === out.title && same(previous, out.spec)) return { ok: false, code: "unchanged" };
-  return save(deps, input, "document", out.title, input.format, { kind: "document", format: input.format, spec: out.spec }, brief);
+  const saved = await save(deps, input, "document", out.title, input.format, { kind: "document", format: input.format, spec: out.spec }, brief), remind = base && !previous ? mustReminder(out.spec, { ...base, title, brief }) : "";
+  return saved.ok && remind ? { ...saved, remind } : saved;
 }
 
 const toBase64 = (bytes: Uint8Array) => { let text = ""; for (let index = 0; index < bytes.length; index += 0x8000) text += String.fromCharCode(...bytes.subarray(index, index + 0x8000)); return btoa(text); };

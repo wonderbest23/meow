@@ -128,7 +128,7 @@ async function main() {
     assert.match(pressPromiseRule(), /never press them, not even after approval/);
     const without = TALK_RULES.filter((item) => !GENERAL_BUSINESS_SPECIAL.some((extra) => extra.id === item.id));
     assert.equal(without.length, TALK_RULES.length - GENERAL_BUSINESS_SPECIAL.length);
-    assert.deepEqual(without.map((item) => item.id), ["role", "beginner", "business", "plan", ...TALK_RULES.map((item) => item.id).slice(TALK_RULES.findIndex((item) => item.id === "save"))], "다른 줄의 순서는 그대로");
+    assert.deepEqual(without.map((item) => item.id), ["role", "base", "beginner", "business", "plan", ...TALK_RULES.map((item) => item.id).slice(TALK_RULES.findIndex((item) => item.id === "save"))], "다른 줄의 순서는 그대로");
     // 사업으로 끌고 가는 옛 문장이 돌아오지 않았다
     for (const push of [/turn what they say into a workable business/i, /write the business plan, and carry out/i, /ask the founder what business/i, /what business they want/i]) assert.ok(!push.test(talkSystemPrompt()), `${push}`);
     // save_facts — 받아들인 글은 저장 근거 대조에만 더해진다(전화 · 서류 · 기억 대조는 손님 말만)

@@ -2,6 +2,7 @@ import raw from "../../data/facts/benefits.json";
 import { placeLabel, placeOf, type Place } from "../providers/place";
 import type { Watch } from "./watch";
 import { BASE_ZONES, PLACE_ZONES_ID, ZONE_RECHECK, ZONE_WATCH, basesOf, otherOf, percent, uniq, zoneName, zoneOf, zoneSplit, zoneTag, type BaseZone, type RegionBenefit, type Zone } from "./zones";
+import { standardWatch } from "./standards";
 
 export { PLACE_ZONES_ID, zoneName, zoneOf, zoneSplit, zoneTag } from "./zones";
 export type { BaseZone, RegionBenefit, Zone } from "./zones";
@@ -266,8 +267,9 @@ export function benefitState(text: unknown, said: readonly string[], today: stri
 /* ───────── 다시 읽기 목록 ───────── */
 export type WatchItem = { id: string; label: string; watch: Watch; /** 이 판이 시행되는 날(그 전에는 미리보기 주소로 읽는다) */ from?: string; /** 기다리는 글 — 줄을 숨기지 않는다(나오면 날마다 확인이 빨강) */ waiting?: boolean; /** 바탕 글의 판 — 줄을 숨기지 않는다(바뀌면 날마다 확인이 빨강 · 본문을 다시 읽어 견준다) */ recheck?: boolean };
 /** 오늘 견줄 것 — 구역 표 + 줄마다(끝난 줄은 뺀다 · 판은 모두 — 지난 판은 그 날짜로 고정한 주소를 읽는다) */
-export function watchItems(today: string): WatchItem[] {
+export function watchItems(today: string, options: { /** 어느 가게나 지킬 것(lib/facts/standards.ts)도 — 날마다 확인에만. 운영 서버의 다시 읽기는 응답 뒤 30초 안에 끝나야 해서 싣지 않는다 */ standards?: boolean } = {}): WatchItem[] {
   const items: WatchItem[] = ZONE_WATCH.map((watch) => ({ id: PLACE_ZONES_ID, label: "수도권 구역 표", watch }));
+  if (options.standards) items.push(...standardWatch(today));
   for (const watch of ZONE_RECHECK) items.push({ id: PLACE_ZONES_ID, label: "수도권 구역 표 — 바탕 글의 판", watch, recheck: true });
   for (const row of BENEFITS) {
     if (row.versions?.length ? today > row.versions.at(-1)!.through : Boolean(row.through && today > row.through)) continue;

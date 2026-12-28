@@ -19,6 +19,7 @@ import { hasLightQuestions } from "./light-questions";
 import { NEXT_SAY_TOOL, NEXT_SAY_TOOL_NAME, NO_ANSWER_NOTE, nextSayFor } from "./next-say";
 import { fillNextSay, needsFill, type NextSayFill } from "./next-say-fill";
 import type { TalkCard } from "./protocol";
+import { draftTurn } from "./common-base";
 import { dropRepeatedSentences } from "./repeat-blocks";
 import { cardSaidWhere } from "./card-said-where";
 import { listTitleSeparator, numberedItemsOnOwnLines } from "./list-items";
@@ -108,6 +109,8 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
   let choiceShown = false, nextRaw: unknown = undefined, nextStep = 0, textStep = 0, fixedAsk = false;
   // 지금 화면에 흘러나가 있는 글 덩어리(seg) — 보인 것이 없는 차례를 닫을 때 한 번에 거둔다(talkStreamText 와 같은 셈: retract 는 그 덩어리부터 뒤를 모두 거둔다)
   const liveSegs = new Set<number>();
+  /** 마지막으로 AI 글이 나간 걸음의 글(서버 도구가 돌면 그 뒤의 글) — 손님이 복사해 보내는 글이면 그 안의 되풀이는 그대로 둔다 */
+  let lastSaid = "";
   /** 일부러 조용히 닫는 차례 — 그 걸음의 도구가 모두 silent 를 돌려주고 차례를 끝냈다(같은 일이 돌고 있음 · 말없이 줄만 세움 — lib/talk/no-reply.ts) */
   let quietClose = false;
   const emit = (context.emit = (event) => { if (event.type === "card") shownCards.push(event.card); if (event.type === "choices") choiceShown = true; if (event.type === "card") { turn.cards += 1; const card = event.card as { kind?: unknown; mode?: unknown }; if (card.kind === "outbound" && card.mode === "sign") signCard = true; } if (event.type === "text" && typeof event.seg === "number") liveSegs.add(event.seg); if (event.type === "retract") for (const seg of [...liveSegs]) if (seg >= event.seg) liveSegs.delete(seg); final = said.apply(final, event); send(event.type === "activity" && toolUsed ? { ...event, toolUsed: true } : event); });
@@ -130,11 +133,12 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     // 이 차례에 없는 카드를 '아래 카드에서 …'라고 한 문장 — 앞 대화(기기가 보낸 기록의 카드 줄)에 그 종류 카드가 있으면 자리 말만 '위'로, 없으면 뺀다(history)
     // 서명 카드 없는 차례의 서명 약속은 아래 signPromiseKept 가 빼고 필요한 한 문장을 붙인다 — 그 문장은 그 규칙에 맡긴다(owned)
     if (reason !== "failed") final = cardSaidWhere(final, { cards: shownCards, say: turn.say, history: input.history, ...(signCard ? {} : { owned: signPromise }) });
-    if (reason !== "failed") final = customerText(final, { now: context.now?.(), message: input.message, listTitles: false });
+    if (reason !== "failed") final = customerText(final, { now: context.now?.(), message: input.message, listTitles: false, drafts: draftTurn(input.state) });
     // 내가 누르고 멈추는 것을 말하는 문장은 그 일을 하는 차례에만 — 카드를 냈거나 돌고 있는 일 · 기다리는 승인 요청이 있거나 이번 말이 부탁일 때(2026-12-11 점검 21차 20 · scripts/rule-self-conduct-only-when-asked.test.ts)
     if (reason !== "failed") final = dropUnaskedSelfConduct(final, { acted: turn.cards > 0 || workOnScreen(input.state), message: input.message });
     // 지금 이야기하는 사업이 아닌 저장된 사업에 잇는 문장은 뺀다 — 상태 덩어리의 표시 줄이 있을 때만(2026-12-11 점검 22차 20 · scripts/rule-saved-business-not-current.test.ts)
-    if (reason !== "failed") final = dropSavedBusinessTie(final, { names: savedAsideIn(input.state), message: input.message });
+    // 손님이 복사해 보내는 글에서는 줄을 지우지 않는다 — 누구 가게인지 못 읽은 차례에 '(광고)퇴근길 반찬가게' 줄이 통째로 빠졌다(꺼내지 말라는 상태 덩어리의 줄은 그대로 간다)
+    if (reason !== "failed" && !draftTurn(input.state)) final = dropSavedBusinessTie(final, { names: savedAsideIn(input.state), message: input.message });
     // 아직 문을 열기 전 손님의 정책자금 답 — 사업자등록 뒤에 신청한다는 문장 · 예비창업자가 물어볼 곳(상태 덩어리가 준 확인된 문장) 가운데 답에 없는 것만 첫 문단으로(2026-12-11 점검 24차 17 · scripts/rule-pre-opening-funds.test.ts)
     if (reason !== "failed") final = preOpeningTail(final, preOpeningIn(input.state));
     // 사업으로 잇는 한 줄(상태 덩어리가 준 문장)이 답에 있으면 맨 끝 문단에 그 한 문장만 — 같은 문단의 다른 권유 · 만들 것 목록은 뺀다(2026-12-10 점검 12차 22 · lib/talk/business-line.ts)
@@ -148,7 +152,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     if (reason !== "failed") final = listTitleSeparator(final);
     // 한 차례에 같은 내용은 한 번 — 모든 고치기 뒤 마지막(도구 앞뒤 · 여러 걸음 · 한 말풍선 안 · 코드가 붙인 줄까지). 같은 내용은 나중 자리에 더 자세한 글로, 같은 것의 '할게요' 뒤 '했어요'면 '할게요'를 뺀다.
     // 흐르는 동안 앞 말풍선에 보였던 글도 이 확정 답이 화면 말 · 기록을 바꾼다(2026-12-13 운영 '띄울게요' → '정리했어요' · 위생교육 두 번 — lib/talk/repeat-blocks.ts · scripts/rule-one-turn-no-repeat.test.ts)
-    if (reason !== "failed") final = dropRepeatedSentences(final, { cardTitles: shownCards.flatMap((card) => { const title = (card as { title?: unknown }).title; return typeof title === "string" ? [title] : []; }) });
+    if (reason !== "failed") final = dropRepeatedSentences(final, { ...(draftTurn(input.state) ? { keep: lastSaid } : {}), cardTitles: shownCards.flatMap((card) => { const title = (card as { title?: unknown }).title; return typeof title === "string" ? [title] : []; }) });
     // 답 없는 차례의 끝 그물 — 모든 거르기 뒤에도 손님에게 보일 것(확정 답 글 · 카드 · 보기)이 없는 손님 차례는 말없이 닫지 않는다(두 번째도 빈 답 · 도구 없이 빈 답 ·
     // 거르면 비는 글 · 자리표시만 · 걸음 상한). 흘러나간 글을 거두고 '답하지 못했어요' 실패 줄(손님이 다시 보낼 수 있게). 일부러 조용히 닫는 차례(quietClose) · 결과 차례(fallback)는 빼고
     // (2026-12-14 운영 '식품위생교육은 어디서 받아?' 빈 답 — 위 unseen · 표 data/talk/next-say.json noAnswer · scripts/rule-no-silent-answer.test.ts)
@@ -303,7 +307,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     seg = step;
     const spokeBefore: boolean = spoke;
     // 걸음이 바뀌면 문단도 바뀐다 — 도구를 부르기 전의 말과 그 뒤의 말이 한 줄로 붙지 않게, 이 걸음의 첫 글 앞에 빈 줄 하나
-    let gap = spoke, typed = false, wrote = false, held = "";
+    let gap = spoke, typed = false, wrote = false, held = "", restart = true;
     const call = () => deps.model({ system: deps.system, tools: definitions, messages, onText: (chunk) => {
       if (!chunk) return;
       // 거르는 차례 — 한 조각도 먼저 내보내지 않는다(거르기 전 숫자가 화면에 잠깐이라도 비치지 않게)
@@ -312,9 +316,11 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
       if (gap && !chunk.trim()) return;
       // AI 글 첫 조각 바로 앞 — 입력 중(thinking + typing), 걸음마다 한 번
       if (!typed) { typed = true; emit({ type: "activity", state: "thinking", label: TALK_TYPING, typing: true }); }
+      if (textStep !== step || restart) lastSaid = "";
+      lastSaid += chunk; restart = false;
       gap = false; spoke = true; wrote = true; firstSaid ||= step; textStep = step; if (chunk.trim()) saidAfterServer = true; emit({ type: "text", text, seg: step });
     }, ...(deps.serverTools?.length ? { serverTools: deps.serverTools, onServerTool: (name: string) => {
-      toolUsed = true; serverRan = true; saidAfterServer = false; toolCalls.push(name);
+      toolUsed = true; serverRan = true; saidAfterServer = false; restart = true; toolCalls.push(name);
       // 서버 도구(웹 검색)는 같은 걸음 안에서 돈다 — 도구 앞 말("찾아볼게요.")과 뒤 말이 한 글자도 띄지 않고 붙지 않게, 걸음이 바뀔 때와 같은 문단 나눔(2026-12-09 점검: "찾아볼게요.강남역 …")
       if (input.guard) { if (held.trim()) held = `${held.replace(/\s+$/, "")}${TOOL_TEXT_GAP}`; } else if (spoke) gap = true;
       emit({ type: "activity", state: "tool", label: SERVER_TOOL_ACTIVITY[name] ?? TALK_THINKING, tool: name });
@@ -325,7 +331,7 @@ export async function runTalkTurn(input: TalkTurnInput, deps: TalkTurnDeps): Pro
     if (!answer.ok && deps.retry && TALK_RETRYABLE.has(answer.failure ?? "")) {
       if (wrote) emit({ type: "retract", seg: step });
       if (firstSaid === step) firstSaid = 0;
-      spoke = spokeBefore; gap = spokeBefore; typed = false; wrote = false; held = "";
+      spoke = spokeBefore; gap = spokeBefore; typed = false; wrote = false; held = ""; restart = true;
       emit({ type: "activity", state: "retrying", label: TALK_RETRYING });
       answer = await call();
     }

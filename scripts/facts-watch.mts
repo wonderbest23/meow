@@ -21,11 +21,11 @@ const ahead = LAST_PROMULGATED;
 const read = officialReader(process.env.FACTS_WATCH_AGENT || FACTS_AGENT);
 // 못 읽은 줄이 있으면 잠깐 쉬었다가 다시 — 세 번까지(잠깐 끊긴 것과 늘 막힌 것을 가른다). 줄마다 읽힌 판정을 남긴다
 const TRIES = 3, REST_MS = 20_000;
-let checked = await checkFacts(today, read, { ahead });
+let checked = await checkFacts(today, read, { ahead, standards: true });
 // 지금 글을 못 읽은 줄도, 지금 글은 읽혔는데 앞으로 시행될 판만 못 읽은 줄(aheadUnread)도 다시 읽는다 — 둘 다 '확인이 안 된 줄'이다
 for (let attempt = 1; attempt < TRIES && checked.some((entry) => (entry.verdict.state === "unread" || entry.aheadUnread) && !entry.blocked.length); attempt++) {
   await new Promise((done) => setTimeout(done, REST_MS));
-  const again = await checkFacts(today, read, { ahead });
+  const again = await checkFacts(today, read, { ahead, standards: true });
   checked = checked.map((entry, at) => {
     const next = again[at];
     if (!next || next.verdict.state === "unread") return entry;
