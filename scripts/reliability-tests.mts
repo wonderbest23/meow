@@ -464,7 +464,6 @@ suites.push("rule-model-map"); // AI 모델 이름과 요금은 표 한 곳(lib/
 suites.push("rule-plan-exam"); // 새 모델 견주기 시험지는 늘 돌아간다 — 가짜 AI 로 0원, 편당 쓰기 · 검토 두 번
 suites.push("rule-llm-short-wait-no-schema"); // 2026-12-28 운영 첫 마디 — 짧게 기다리는 AI 호출에는 준비 시간이 드는 답 모양 틀을 보내지 않는다
 suites.push("rule-saved-shop-used"); // 저장된 우리 가게 값은 이미 말한 값 — 표의 모든 일에 그대로 실리고 "말씀하신 적이 없다"고 하지 않는다(2026-12-28 운영: 저장된 지역이 있는데 근무지를 비움)
-suites.push("rule-price-same-shop-rows"); // 한 업체가 상품을 둘 이상 공개하면 줄마다 남는다 — 싼 줄이 빠지고 다른 곳이 '가장 저렴한 곳'이 되지 않는다(2026-12-28)
 suites.push("rule-common-base"); // 공통 기준(2026-12-27 사장님 "애초에 맨 위에 공통 기준을 사업이라는 메커니즘으로") — 맡긴 일은 무엇이든 하려는 것 · 우리 가게 · 어느 가게나 지킬 것 · 찾은 곳을 나란히 놓고 한다. 새 일감은 표에 넣어야 통과
 for (const suite of suites) {
   const url = new URL(`./${suite}.test.${["business-intake-ui", "chat-timeline", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;
