@@ -270,12 +270,19 @@ function callSize(config: LLMConfig, params: LLMCompleteParams) {
   };
 }
 
+/**
+ * 답 모양 틀(구조화 출력)을 보내도 되는 가장 짧은 기다림. 이보다 짧게 기다리는 호출에는 틀을 보내지 않는다 — 모양은 지침의 글(출력 스키마)로 알려 주고, 받은 답은 부른 쪽이 검사한다.
+ * 틀은 처음 쓸 때 준비 시간이 더 들고 24시간 안 쓰면 다시 준비한다(공식 문서 structured-outputs/earlier-models). 2026-12-28 운영: 상한 2.5초인 일감 읽기가 하루의 첫 마디에 끊겼다(둘째 마디는 1.2초).
+ * 5초 — 하루 넘게 쉬었다 부른 손님 글 읽기(intake-read)가 3.7 ~ 4.8초, 이어 부르면 2.6초였다. 규칙 시험: scripts/rule-llm-short-wait-no-schema.test.ts
+ */
+export const SCHEMA_MIN_WAIT_MS = 5_000;
+
 function anthropicOutputParams(config: LLMConfig, params: LLMCompleteParams) {
   const effortCapable = anthropicTakesEffort(config.model);
   const effort = params.effort ?? "medium";
   const outputConfig = {
     ...(effortCapable ? { effort } : {}),
-    ...(params.anthropicJsonSchema && params.jsonSchema ? { format: { type: "json_schema", schema: anthropicCompatibleSchema(params.jsonSchema.schema) } } : {}),
+    ...(params.anthropicJsonSchema && params.jsonSchema && (params.timeoutMs ?? DEFAULT_TIMEOUT_MS) >= SCHEMA_MIN_WAIT_MS ? { format: { type: "json_schema", schema: anthropicCompatibleSchema(params.jsonSchema.schema) } } : {}),
   };
   return {
     max_tokens: Math.min(64_000, params.maxOutputTokens + (effortCapable ? THINKING_HEADROOM[effort] : 0)),

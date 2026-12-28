@@ -175,10 +175,20 @@ export function aboutOtherShop(business: { title: string; about?: string } | nul
   const names = savedNames(business), latest = said.at(-1) ?? "";
   return read?.shop === "other" || provablyOther(latest, names) || statedOther(said, names, read);
 }
-/** 상태 덩어리에 싣는 표시 줄 — 저장된 사업이 지금 사업이 아닐 때만(아니면 빈 글) */
-export function savedAsideState(business: { title: string; about?: string } | null, said: readonly string[], read?: JobRead): string {
+/*
+ * 누구 가게 일인지 못 읽은 차례(읽는 AI 가 늦음 · 실패) — 코드가 '이 가게 아님'이라고 단정하지 않고, 모른다고 적어 대화를 읽는 답하는 AI 가 정하게 한다.
+ * 2026-12-28 운영 첫 마디: 앞서 한 '홈페이지 초안부터 만들어 줘'의 홈페이지가 다른 업종(홈페이지 제작)으로 잡혀 저장된 치킨집에 '아님'이 붙었고, 구인 글의 가게 위치를 "말씀하신 적이 없어서" 비웠다.
+ *   맡긴 일의 이름과 손님의 업종을 낱말 표로 가르는 길은 독립 대조에서 세 번 모두 뚫렸다('세무사 사무실을 새로 열었어요' 다음의 '홈페이지 만들어 줘') — 뜻은 AI 가 읽는다.
+ *   머리가 SAVED_ASIDE_HEAD 가 아니라서 거르기(dropSavedBusinessTie)도 가게 이름이 든 줄을 지우지 않는다. 이번 말이 다른 가게라고 보일 수 있으면(aboutOtherShop) 예전 그대로 '아님'
+ * 규칙 시험: scripts/rule-common-base.test.ts 10-3
+ */
+export const SAVED_UNSURE_HEAD = "[저장된 가게 일인지 못 읽음]";
+const SAVED_UNSURE_NOTE = "The service could not tell in time whose shop the founder's latest message is about, so decide it from this conversation. If it is a task for their own shop and nothing they said points elsewhere, it is this saved business: use its saved facts (name, area, what it sells, hours) and never say they did not tell you something that is saved. If their messages are about a different shop or a new business, do not use this saved business at all. If it is a general question, answer it without tying it to this business.";
+/** 상태 덩어리에 싣는 표시 줄 — 저장된 사업이 지금 사업이 아닐 때만(아니면 빈 글). missed 는 읽으려다 못 읽은 차례 */
+export function savedAsideState(business: { title: string; about?: string } | null, said: readonly string[], read?: JobRead, missed = false): string {
   if (!business || savedBusinessInPlay(business, said, read)) return "";
   const names = savedNames(business);
+  if (missed && names.length && !aboutOtherShop(business, said, read)) return `${SAVED_UNSURE_HEAD} ${names.join(ASIDE_JOIN)}\n${SAVED_UNSURE_NOTE}`;
   return names.length ? `${SAVED_ASIDE_HEAD} ${names.join(ASIDE_JOIN)}\n${SAVED_ASIDE_NOTE}` : "";
 }
 /** 상태 덩어리에서 표시 줄의 이름들을 다시 읽는다(없으면 빈 목록) */

@@ -113,7 +113,7 @@ async function main() {
   });
 
   await rule("4) 쓰는 곳 — /api/talk 이 손님이 한 말과 함께 표시 줄을 싣는다 · 엔진이 표시를 읽어 거른다", () => {
-    assert.match(read("app/api/talk/route.ts"), /savedAsideState\(current\?\.business \?\? null, context\.said, job\)/);
+    assert.match(read("app/api/talk/route.ts"), /savedAsideState\(current\?\.business \?\? null, context\.said, job, missed\)/);
     const engine = read("lib/talk/engine.ts");
     assert.match(engine, /dropSavedBusinessTie\(final, \{ names: savedAsideIn\(input\.state\), message: input\.message \}\)/);
   });

@@ -94,23 +94,36 @@ const goal = (hit: JobHit) => `① 하려는 것 — ${list(EXPLORE_TASK_DETAILS
 const outLine = (job: CommonJob) => (job.out ? [`${OUT_MARK} — 손님이 그대로 복사해 보낸다. 보낼 글만 한 덩어리로 두고, 근거 · 주의 · 물을 것은 글 밖에 짧게 적는다.`] : []);
 /** 날짜가 걸리는 부탁(휴무 · 근무표 · 행사)에 바로 채울 수 있는 확인된 날 — '확인한 것만 쓰라'고만 하면 날짜가 통째로 빈다 */
 const calendar = (today: string, said: readonly string[]) => { const line = holidayLine(today, said.slice(-SAID_LINES).join(" ")); return line ? [`${line}. 이 날에 관한 부탁이면 이 날짜로 채우고 바꿀 수 있다고 짧게 말한다.`] : []; };
-type Look = { today: string; held?: ReadonlySet<string>; /** 읽는 AI 가 고른 일 */ read?: JobRead; /** 저장된 가게가 아닌 다른 가게의 일(lib/talk/business-line.ts aboutOtherShop) */ otherShop?: boolean };
+type Look = { today: string; held?: ReadonlySet<string>; /** 읽는 AI 가 고른 일 */ read?: JobRead; /** 읽으려 했는데 못 읽은 차례(늦음 · 실패) */ missed?: boolean; /** 저장된 가게가 아닌 다른 가게의 일(lib/talk/business-line.ts aboutOtherShop) */ otherShop?: boolean };
 /** ② 의 머리 — 다른 가게 일에 저장된 가게의 값을 섞지 않는다 */
 const OWN_MIXED = "아래에는 손님 자기 가게 이야기도 섞여 있을 수 있다: 그 다른 가게에 대해 한 말만 그 가게의 사실로 쓰고, 손님 자기 가게의 메뉴 · 값 · 쉬는 날은 쓰지 않는다";
 const OTHER_MIXED = "다른 가게에 대해 한 말은 우리 가게의 사실로 쓰지 않는다";
 const OTHER_SHOP = "② 그 가게(저장된 사업이 아니라 손님이 이 대화에서 말한 다른 가게 — 저장된 사업의 이름 · 메뉴 · 값은 쓰지 않는다)";
 
+/**
+ * 못 읽은 차례의 ③ — 확인한 줄을 모두, 어느 일의 것인지와 함께. 고르는 것은 답하는 AI 다(뜻은 AI 가 읽고 코드는 근거를 댄다).
+ * ① · ② · ④ 는 지침(COMMON_BASE_RULE)만으로도 할 수 있지만 ③ 은 '상태 덩어리에 있는 것만 쓰라'고 해 두어서, 칸이 비면 아는 것도 말하지 못한다.
+ * 2026-12-28 운영 첫 마디: 읽기가 2.5초에 끊기고 '알바 구하는 글'은 표의 낱말에도 없어 칸이 비었다 — 시급 10,500원에 "금액을 제가 확인하지 못했어요"
+ */
+function missedMust(said: readonly string[], look: Look): string[] {
+  const names = new Map<string, string[]>();
+  for (const job of COMMON_JOBS) for (const id of job.must ?? []) names.set(id, [...(names.get(id) ?? []), job.name]);
+  return standardsFor([...names.keys()], look.today, look.held, said).map((row) => mustRow(row).replace(/^- /, `- [${list(names.get(row.id)!)}] `));
+}
+const MISSED_HEAD = "③ 어느 가게나 지킬 것(공식 조문을 확인한 줄) — 이번 말이 어느 일인지 미리 알아보지 못했다. 이번 말이 아래 [일]을 맡기는 말이면 그 일의 줄만 쓰고, 아니면 이 줄들은 없는 것으로 본다";
+
 /** 상태 덩어리에 싣는 칸 — 표의 일이 아니면 빈 글(범용 대화는 예전 그대로) */
 export function commonBaseState(said: readonly string[], look: Look): string {
   const hit = ready(jobInPlay(said, look.read));
-  if (!hit) return "";
+  const missed = look.missed ? missedMust(said, look) : [];
+  if (!hit) return missed.length ? [`${COMMON_BASE_HEAD} ${MISSED_HEAD}.`, ...missed, ...calendar(look.today, said)].join("\n") : "";
   const { job } = hit, must = standardsFor(job.must ?? [], look.today, look.held, said);
   return [
-    `${COMMON_BASE_HEAD} ${job.name} — 쓰기 전에 아래 네 가지를 나란히 놓고 함께 본다. 이번 말이 이 일이 아니면 이 칸은 없는 것으로 본다.`,
+    `${COMMON_BASE_HEAD} ${job.name} — 쓰기 전에 아래 네 가지를 나란히 놓고 함께 본다. ${missed.length ? "낱말로 짐작한 일이라, 이번 말이 이 일이 아니면 ③ 만 본다." : "이번 말이 이 일이 아니면 이 칸은 없는 것으로 본다."}`,
     goal(hit),
     `${look.otherShop ? OTHER_SHOP : "② 우리 가게"} — 결과를 정하는 것: ${list(job.own ?? [])}. ${look.otherShop ? "말한 것은" : "말했거나 저장된 것은"} 그대로 쓰고 다시 묻지 않는다.${job.each ? ` ${job.each}.` : ""}`,
     ...(job.form ? [`표준 칸 — ${list(job.form)}`] : []),
-    ...(must.length ? ["③ 어느 가게나 지킬 것(공식 조문을 확인한 줄 — 이 일에 닿는 것만 쓴다)", ...must.map(mustRow)] : ["③ 어느 가게나 지킬 것 — 확인해 둔 줄이 없다. 법 · 규정을 말하려면 이번에 찾은 곳을 댄다."]),
+    ...(missed.length ? [`${MISSED_HEAD}.`, ...missed] : must.length ? ["③ 어느 가게나 지킬 것(공식 조문을 확인한 줄 — 이 일에 닿는 것만 쓴다)", ...must.map(mustRow)] : ["③ 어느 가게나 지킬 것 — 확인해 둔 줄이 없다. 법 · 규정을 말하려면 이번에 찾은 곳을 댄다."]),
     ...(job.found ? [`④ 찾은 곳 — ${job.found}.`] : []),
     ...calendar(look.today, said),
     ...outLine(job),
@@ -136,13 +149,13 @@ export function commonBaseAsk(input: CommonBaseInput): string {
   const hit = ready(jobInPlay(input.said, input.read));
   const lines = input.said.slice(-SAID_LINES).map((line) => maskPii(line).trim().slice(0, SAID_MAX)).filter(Boolean);
   const found = [...(input.found ?? [])].sort((a, b) => Number(Boolean(b.snippet)) - Number(Boolean(a.snippet))).slice(0, FOUND_MAX);
-  const must = hit ? standardsFor(hit.job.must ?? [], input.today, input.held, input.said) : [];
+  const must = hit ? standardsFor(hit.job.must ?? [], input.today, input.held, input.said) : [], missed = input.missed ? missedMust(input.said, input) : [];
   return [
     ...(hit ? [goal(hit)] : []),
     ...(lines.length ? [`${input.otherShop ? OTHER_SHOP : "② 우리 가게"} — 손님이 이 대화에서 한 말(그대로 · 맨 끝이 이번 부탁)${input.otherShop ? `. ${OWN_MIXED}` : lines.length > 1 ? `. ${OTHER_MIXED}` : ""}${hit?.job.own ? ` · 결과를 정하는 것: ${list(hit.job.own)}` : ""}`, ...lines.map((line) => `- ${line}`)] : []),
     ...(hit?.job.each ? [`${hit.job.each}.`] : []),
     ...(hit?.job.form ? [`표준 칸 — ${list(hit.job.form)}`] : []),
-    ...(must.length ? ["③ 어느 가게나 지킬 것(공식 조문을 확인한 줄)", ...must.map(mustRow)] : []),
+    ...(missed.length ? [`${MISSED_HEAD}.`, ...missed] : must.length ? ["③ 어느 가게나 지킬 것(공식 조문을 확인한 줄)", ...must.map(mustRow)] : []),
     ...(found.length ? [`④ 찾은 곳(${koreanDay(input.today)}에 본 것)`, ...found.map((item) => `- ${flat(item.title, 120)} | ${siteOf(item.url)}${item.snippet ? ` | ${flat(item.snippet, 200)}` : ""}`)] : []),
     ...(hit ? calendar(input.today, input.said) : []),
     ...(hit ? outLine(hit.job) : []),
