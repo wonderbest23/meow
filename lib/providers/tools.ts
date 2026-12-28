@@ -244,10 +244,22 @@ export function placeTally(rows: readonly PriceRow[]): { rows: number; places: n
 export type PriceCheck = { accepted: PriceRow[]; dropped: { not_searched: number; no_price: number; incomplete: number } };
 /** AI 가 넘긴 줄의 원래 차례 — 섞인 줄에서 몫을 떼어 낸 뒤 그 차례에서 다시 세운다(kindRows · 떼어 낸 줄이 따로 적은 줄과 같은 자리에 서게) */
 const INPUT_ORDER = new WeakMap<object, number>();
-const digitsOf = (text: string) => text.replace(/\D/g, "");
-/** AI 가 넘긴 줄 거르기 — 이름 · 가격 글이 있고, 가격에 숫자가 있고, 주소가 이번 차례 검색에 나온 줄만(주소는 검색에 나온 그대로로 바꾼다). 같은 업체 · 주소 · 값은 한 번 — 값이 다르면 다른 상품이다(scripts/rule-price-same-shop-rows.test.ts).
+/**
+ * 같은 업체 · 같은 주소의 둘째 줄이 다른 상품인가 — 맞으면 그 종류, 아니면 빈 글(예전처럼 버린다). 두 줄 모두 표의 한 종류를 글로 분명히 말하고, 종류가 다르고, 둘째 줄이 표시 말 · 값 · 값 말뿐일 때만.
+ * 2026-12-27: '1인실 월 350,000원' 뒤의 '비상주 월 110,000원'이 같은 업체라 빠져, 비상주를 물은 카드에서 그 업체가 통째로 사라지고 150,000원인 곳이 '가장 저렴한 곳'이 됐다.
+ * 2026-12-28 독립 대조: 값(숫자)이 다르면 다 남기게 했더니 요금제 다섯 줄이 다른 업체를 밀어내고 · '11만원'과 '110,000원'이 두 상품이 되고 · 보증금이 '가장 저렴'이 됐다 — 종류로만 가른다. 규칙 시험: scripts/rule-price-same-shop-rows.test.ts
+ */
+function otherProduct(row: PricedService, seen: ReadonlyArray<{ name: string; price: string; whole?: string; url: string }>, next: { name: string; price: string; url: string }): string {
+  const kind = rowKindOf(row, next);
+  if (!kind || seen.some((item) => { const had = rowKindOf(row, { ...item, price: item.whole ?? item.price }); return !had || had === kind; })) return "";
+  const marks = kindMarks(rowKinds(row).find((item) => item.label === kind)!).sort((a, b) => b.length - a.length);
+  const rest = marks.reduce((text, mark) => text.split(mark).join(" "), next.price).replace(new RegExp(KIND_VALUE.source, "g"), " ").split(KIND_WORD_SPLIT).filter((word) => word && !KIND_PRICE_WORDS.has(word) && !/^(?:부가가치세|부가세|vat|별도|포함)$/i.test(word));
+  return rest.length ? "" : kind;
+}
+/** AI 가 넘긴 줄 거르기 — 이름 · 가격 글이 있고, 가격에 숫자가 있고, 주소가 이번 차례 검색에 나온 줄만(주소는 검색에 나온 그대로로 바꾼다). 같은 업체 · 주소는 한 번 — 종류가 분명히 다른 상품만 줄을 더 받는다(otherProduct).
  * 후기 수는 그 주소의 검색 결과 글(제목 · 요약)에 '후기 N'으로 적힌 수일 때만 남긴다(lib/providers/rank.ts verifiedReviews). 순서는 한 문(rankRows) */
-export function checkPriceRows(rows: unknown, pool: SearchPool): PriceCheck {
+export function checkPriceRows(rows: unknown, pool: SearchPool, asked?: { row: PricedService; kinds: readonly string[] }): PriceCheck {
+  const more: Array<{ row: PriceRow; kind: string }> = [];
   const out: PriceCheck = { accepted: [], dropped: { not_searched: 0, no_price: 0, incomplete: 0 } };
   for (const item of (Array.isArray(rows) ? rows : []).slice(0, ROWS_MAX)) {
     const row = (item ?? {}) as Record<string, unknown>;
@@ -258,12 +270,16 @@ export function checkPriceRows(rows: unknown, pool: SearchPool): PriceCheck {
     const hit = pool.find(row.url);
     if (!hit) { out.dropped.not_searched += 1; continue; }
     if (!/\d/.test(price)) { out.dropped.no_price += 1; continue; }
-    if (out.accepted.some((seen) => seen.name === name && seen.url === hit.url && digitsOf(seen.whole ?? seen.price) === digitsOf(whole))) continue;
+    const mine = out.accepted.filter((seen) => seen.name === name && seen.url === hit.url);
+    const kind = mine.length && asked ? otherProduct(asked.row, [...mine, ...more.map((item) => item.row).filter((seen) => seen.name === name && seen.url === hit.url)], { name, price: whole, url: hit.url }) : "";
+    if (mine.length && !kind) continue;
     const reviews = verifiedReviews(row.reviews, `${hit.title} ${hit.snippet}`);
     const accepted: PriceRow = { name, price, url: hit.url, ...(reviews !== undefined ? { reviews } : {}), ...(whole !== price ? { whole } : {}) };
-    INPUT_ORDER.set(accepted, out.accepted.length);
-    out.accepted.push(accepted);
+    INPUT_ORDER.set(accepted, out.accepted.length + more.length);
+    if (kind) more.push({ row: accepted, kind }); else out.accepted.push(accepted);
   }
+  // 더 받은 줄 — 물은 종류 하나의 줄은 늘(다른 종류 줄은 뒤에서 빠진다 · kindRows), 그 밖에는 카드에 자리가 남을 때만: 한 업체의 상품이 다른 업체를 밀어내지 않는다
+  for (const item of more) if ((asked?.kinds.length === 1 && asked.kinds[0] === item.kind) || out.accepted.length < COMPARE_LIMITS.items) out.accepted.push(item.row);
   out.accepted = rankRows(out.accepted).rows;
   return out;
 }
@@ -708,13 +724,13 @@ export function pricedProviderTools(deps: { apply: boolean; search?: SearchFn; s
       if (!pool) return { error: "searching is not possible in this turn - write nothing more about prices: the service writes this answer itself" };
       attempts += 1;
       const words = flat(input.service, 40), row = matchService(words), place = await turnRegion(row, input.region, context), region = place.region;
-      const checked = checkPriceRows(input.rows, pool);
+      const kinds = askedKinds(row, [words, context.said.at(-1) ?? ""]);
+      const checked = checkPriceRows(input.rows, pool, { row, kinds });
       const searched = pool.list();
       // 주소가 검색 결과와 맞지 않아 모두 빠졌으면 한 번만 다시(검색에 나온 주소 목록을 준다) — 두 번째는 그대로 끝낸다
       if (!checked.accepted.length && checked.dropped.not_searched > 0 && searched.length && attempts === 1) {
         return { status: "retry", dropped: checked.dropped, candidates: searched.slice(0, 12).map((hit) => ({ title: hit.title, url: hit.url })), note: `No row's address came from this turn's search results. Call ${SHOW_PRICE_COMPARE} once more using only the urls listed in candidates.` };
       }
-      const kinds = askedKinds(row, [words, context.said.at(-1) ?? ""]);
       const shown = await showPriceRows(context, deps, { row, kinds, label: kindLabel(row, words, kinds), title: region, region, applyRegion: region, carried: place.carried, rows: checked.accepted, searched: searched.map((hit) => hit.url), industry: input.industry, callId, waived: !region && regionWaived(context) });
       const { kind_mismatch, ...rest } = shown;
       return { ...rest, dropped: { ...checked.dropped, kind_mismatch } };
