@@ -462,7 +462,7 @@ suites.push("rule-listing-values"); // 검색 결과 · 상품 목록 주소에�
 suites.push("rule-old-values"); // 오래된 글에서 찾은 값은 '약 2년 전 글'이 붙는다 — 검색의 날짜('740 days ago')를 한 번도 읽지 못하고 있었다(2026-12-26)
 suites.push("rule-model-map"); // AI 모델 이름과 요금은 표 한 곳(lib/llm/models.ts · cost.ts) · 새 모델 살피기(scripts/model-watch.mts)가 못 읽으면 멈춘다 — 2026-12-26 사장님 "새 모델이 나오면 바로바로 적용"
 suites.push("rule-plan-exam"); // 새 모델 견주기 시험지는 늘 돌아간다 — 가짜 AI 로 0원, 편당 쓰기 · 검토 두 번
-suites.push("rule-llm-short-wait-no-schema", "rule-task-is-not-business"); // 2026-12-28 운영 첫 마디 — 짧게 기다리는 AI 호출에는 준비 시간이 드는 답 모양 틀을 보내지 않는다 / 맡기는 일의 이름(홈페이지 · 블로그 글 · 안내 문구)은 손님의 업종이 아니다
+suites.push("rule-llm-short-wait-no-schema"); // 2026-12-28 운영 첫 마디 — 짧게 기다리는 AI 호출에는 준비 시간이 드는 답 모양 틀을 보내지 않는다
 suites.push("rule-common-base"); // 공통 기준(2026-12-27 사장님 "애초에 맨 위에 공통 기준을 사업이라는 메커니즘으로") — 맡긴 일은 무엇이든 하려는 것 · 우리 가게 · 어느 가게나 지킬 것 · 찾은 곳을 나란히 놓고 한다. 새 일감은 표에 넣어야 통과
 for (const suite of suites) {
   const url = new URL(`./${suite}.test.${["business-intake-ui", "chat-timeline", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;

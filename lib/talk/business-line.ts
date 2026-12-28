@@ -1,7 +1,5 @@
 import raw from "../../data/talk/business-line.json";
 import services from "../../data/providers/services.json";
-import work from "../../data/talk/work-names.json";
-import { EXPLORE_TASKS } from "../explore/tasks";
 import { BUSINESS_KINDS } from "../plan-builder/business-kinds";
 import { jobInPlay, type JobRead } from "./common-base";
 import { isIntentLine } from "./light-questions";
@@ -56,35 +54,10 @@ const SERVICE_NAMES = (services as { services: Array<{ label: string; names?: st
   .sort((a, b) => b.length - a.length);
 const escapeName = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const SERVICE_WORDS = new RegExp(SERVICE_NAMES.map(escapeName).join("|"), "gi");
-/*
- * 맡기는 일의 이름(홈페이지 · 블로그 글 · 안내 문구 · 인테리어 업체 찾기 — 표 data/talk/work-names.json)도 손님의 사업이 아니다.
- * 2026-12-28 운영: 치킨집 손님의 '홈페이지 초안부터 만들어 줘' 다음 말에서 홈페이지 제작을 다른 사업으로 읽어, 저장된 치킨집에 '지금 이야기하는 사업 아님'이 붙고 구인 글의 가게 위치가 비었다.
- *   일감 버튼의 말은 우리가 쓴 말이라 통째로 뺀다. 직접 친 말은 '이름 + 사이 말 + 해 달라'로 끝까지 이어진 자리만 뺀다 — 표에 없는 말이 끼면 모르는 것이라 예전 그대로 센다.
- *   앞뒤 낱말이 모두 아는 말(표 own · 업종 사전)일 때만 뺀다 — 모르는 낱말이 하나라도 있으면 누구 일인지 모르는 것이다('세무사인데 홈페이지 만들어 줘' · '병원 앱 만들어 줘' · '친구 홈페이지 만들어 줘'를 저장된 가게로 넘겨짚지 않는다).
- * 규칙 시험: scripts/rule-task-is-not-business.test.ts
- */
-const TASK_SAYS = new Set(EXPLORE_TASKS.map((task) => task.say.replace(/\s+/g, "")));
-const anyOf = (...lists: string[][]) => `(?:${lists.flat().join("|")})`;
-const asked = (names: string, fill: string, act: string) => `${names}${work.particle}(?:\\s*${fill}${work.particle}){0,6}\\s*(?:${act}${work.give}|${work.please})`;
-const WORK_ASKED = new RegExp([
-  asked(anyOf(work.hire, work.make), anyOf(work.hireFill), anyOf(work.hireDo)),
-  asked(anyOf(work.make), anyOf(work.makeFill, work.make), anyOf(work.makeDo)),
-  `${anyOf(work.hire, work.make)}${work.mail}${anyOf(work.makeDo)}${work.give}`,
-].join("|"), "gi");
-const wordOf = (list: string[]) => new RegExp(`^${anyOf(list)}${work.particle}$`, "i"), OWN_WORD = wordOf([...work.own, ...work.mine]), MINE_WORD = wordOf(work.mine), SHOP_WORD = wordOf(work.shop);
-/** 아는 낱말 — 표 own · 우리(내) 가게 · 업종 사전이 아는 종류(맡기려는 서비스 이름은 kindsIn 이 지우므로 종류로 치지 않는다) */
-const knownWord = (word: string, at: number, words: string[]) => OWN_WORD.test(word) || (SHOP_WORD.test(word) && (at === 0 || MINE_WORD.test(words[at - 1]!))) || BUSINESS_KINDS.some(([test]) => word.replace(SERVICE_WORDS, " ").search(test) >= 0);
-const withoutWork = (text: string) => text.split("\n").map((raw) => {
-  // 빈칸이 길게 이어진 글에서 찾기가 느려지지 않게 하나로 줄인다
-  const line = raw.replace(/\s+/g, " ");
-  if (TASK_SAYS.has(line.replace(/\s+/g, ""))) return " ";
-  const rest = line.replace(WORK_ASKED, " ");
-  return rest !== line && (rest.match(/[^\s,.!?~…·ㅎㅋㅠ^]+/g) ?? []).every(knownWord) ? rest : line;
-}).join("\n");
-/** 글에서 찾은 세부 업종(사전의 줄 번호) — 앞선 줄이 이긴다(스터디카페가 카페보다 먼저: 찾은 낱말은 지우고 다음 줄을 본다). 맡기려는 서비스 이름 · 맡기는 일의 이름은 먼저 지운다 */
+/** 글에서 찾은 세부 업종(사전의 줄 번호) — 앞선 줄이 이긴다(스터디카페가 카페보다 먼저: 찾은 낱말은 지우고 다음 줄을 본다). 맡기려는 서비스 이름은 먼저 지운다 */
 function kindsIn(text: string): Set<number> {
   const found = new Set<number>();
-  let rest = withoutWork(text).replace(SERVICE_WORDS, " ");
+  let rest = text.replace(SERVICE_WORDS, " ");
   BUSINESS_KINDS.forEach(([test], index) => {
     if (rest.search(test) < 0) return;
     found.add(index);
@@ -202,10 +175,20 @@ export function aboutOtherShop(business: { title: string; about?: string } | nul
   const names = savedNames(business), latest = said.at(-1) ?? "";
   return read?.shop === "other" || provablyOther(latest, names) || statedOther(said, names, read);
 }
-/** 상태 덩어리에 싣는 표시 줄 — 저장된 사업이 지금 사업이 아닐 때만(아니면 빈 글) */
-export function savedAsideState(business: { title: string; about?: string } | null, said: readonly string[], read?: JobRead): string {
+/*
+ * 누구 가게 일인지 못 읽은 차례(읽는 AI 가 늦음 · 실패) — 코드가 '이 가게 아님'이라고 단정하지 않고, 모른다고 적어 대화를 읽는 답하는 AI 가 정하게 한다.
+ * 2026-12-28 운영 첫 마디: 앞서 한 '홈페이지 초안부터 만들어 줘'의 홈페이지가 다른 업종(홈페이지 제작)으로 잡혀 저장된 치킨집에 '아님'이 붙었고, 구인 글의 가게 위치를 "말씀하신 적이 없어서" 비웠다.
+ *   맡긴 일의 이름과 손님의 업종을 낱말 표로 가르는 길은 독립 대조에서 세 번 모두 뚫렸다('세무사 사무실을 새로 열었어요' 다음의 '홈페이지 만들어 줘') — 뜻은 AI 가 읽는다.
+ *   머리가 SAVED_ASIDE_HEAD 가 아니라서 거르기(dropSavedBusinessTie)도 가게 이름이 든 줄을 지우지 않는다. 이번 말이 다른 가게라고 보일 수 있으면(aboutOtherShop) 예전 그대로 '아님'
+ * 규칙 시험: scripts/rule-common-base.test.ts 10-3
+ */
+export const SAVED_UNSURE_HEAD = "[저장된 가게 일인지 못 읽음]";
+const SAVED_UNSURE_NOTE = "The service could not tell in time whose shop the founder's latest message is about, so decide it from this conversation. If it is a task for their own shop and nothing they said points elsewhere, it is this saved business: use its saved facts (name, area, what it sells, hours) and never say they did not tell you something that is saved. If their messages are about a different shop or a new business, do not use this saved business at all. If it is a general question, answer it without tying it to this business.";
+/** 상태 덩어리에 싣는 표시 줄 — 저장된 사업이 지금 사업이 아닐 때만(아니면 빈 글). missed 는 읽으려다 못 읽은 차례 */
+export function savedAsideState(business: { title: string; about?: string } | null, said: readonly string[], read?: JobRead, missed = false): string {
   if (!business || savedBusinessInPlay(business, said, read)) return "";
   const names = savedNames(business);
+  if (missed && names.length && !aboutOtherShop(business, said, read)) return `${SAVED_UNSURE_HEAD} ${names.join(ASIDE_JOIN)}\n${SAVED_UNSURE_NOTE}`;
   return names.length ? `${SAVED_ASIDE_HEAD} ${names.join(ASIDE_JOIN)}\n${SAVED_ASIDE_NOTE}` : "";
 }
 /** 상태 덩어리에서 표시 줄의 이름들을 다시 읽는다(없으면 빈 목록) */

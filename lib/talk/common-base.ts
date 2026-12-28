@@ -119,7 +119,7 @@ export function commonBaseState(said: readonly string[], look: Look): string {
   if (!hit) return missed.length ? [`${COMMON_BASE_HEAD} ${MISSED_HEAD}.`, ...missed, ...calendar(look.today, said)].join("\n") : "";
   const { job } = hit, must = standardsFor(job.must ?? [], look.today, look.held, said);
   return [
-    `${COMMON_BASE_HEAD} ${job.name} — 쓰기 전에 아래 네 가지를 나란히 놓고 함께 본다. 이번 말이 이 일이 아니면 이 칸은 없는 것으로 본다.`,
+    `${COMMON_BASE_HEAD} ${job.name} — 쓰기 전에 아래 네 가지를 나란히 놓고 함께 본다. ${missed.length ? "낱말로 짐작한 일이라, 이번 말이 이 일이 아니면 ③ 만 본다." : "이번 말이 이 일이 아니면 이 칸은 없는 것으로 본다."}`,
     goal(hit),
     `${look.otherShop ? OTHER_SHOP : "② 우리 가게"} — 결과를 정하는 것: ${list(job.own ?? [])}. ${look.otherShop ? "말한 것은" : "말했거나 저장된 것은"} 그대로 쓰고 다시 묻지 않는다.${job.each ? ` ${job.each}.` : ""}`,
     ...(job.form ? [`표준 칸 — ${list(job.form)}`] : []),

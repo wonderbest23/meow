@@ -425,7 +425,7 @@ async function main() {
   await rule("9-3) 쓰는 곳 — 한 번 읽은 것이 재료 · 저장된 가게 · 문서 쓰는 AI 셋에 똑같이 간다 · 결과를 전하는 차례에는 읽지 않는다", () => {
     const route = read("app/api/talk/route.ts");
     assert.match(route, /const reading = report \? null : withUsageContext\(/);
-    assert.match(route, /savedAsideState\(current\?\.business \?\? null, context\.said, job\)/);
+    assert.match(route, /savedAsideState\(current\?\.business \?\? null, context\.said, job, missed\)/);
     assert.equal(route.match(/read: job, missed, otherShop: elsewhere/g)?.length, 2, "재료 · 문서");
     assert.match(route, /elsewhere = !report && aboutOtherShop\(current\?\.business \?\? null, context\.said, job\)/);
     assert.ok(route.indexOf("const reading =") < route.indexOf("await loadBusiness(") && route.indexOf("job = reading ? await reading : undefined") > route.indexOf("await loadBusiness("), "다른 준비와 나란히 — 기다리는 시간이 겹친다");
@@ -451,6 +451,34 @@ async function main() {
     assert.ok(!base.commonBaseState(["알바 구해요"], { ...LOOK, missed: true, held: new Set(["standard:min-wage"]) }).includes(one.say));
     assert.ok(!base.commonBaseState(["알바 구해요"], { today: "2028-01-01", missed: true }).includes(one.say));
     assert.match(read("app/api/talk/route.ts"), /missed = Boolean\(reading\) && !job && needsReading\(saidNow\)/, "읽으려다 못 읽은 차례만 — 버튼 말 · 첫 인사 · 결과 차례는 아니다");
+  });
+
+  await rule("10-3) 못 읽은 차례 — 저장된 가게 일인지 모르면 모른다고 적고 답하는 AI 가 대화로 정한다. '이 가게 아님'은 다른 가게라고 보일 수 있을 때만", async () => {
+    const { savedAsideState, savedAsideIn, aboutOtherShop, SAVED_ASIDE_HEAD, SAVED_UNSURE_HEAD } = await import("../lib/talk/business-line");
+    const { dropSavedBusinessTie } = await import("../lib/talk/customer-words");
+    const HIRING = "1월부터 일할 평일 저녁 알바 구하는 글 써줘요. 시급은 11000원이요", unsure = (said: string[]) => savedAsideState(SHOP, said, undefined, true);
+    // 2026-12-28 운영: 앞서 한 부탁(홈페이지 · 블로그)의 낱말이 다른 업종으로 잡혀 저장된 가게에 '아님'이 붙었고, 가게 위치를 "말씀하신 적이 없어서" 비웠다
+    // 앞서 정말 다른 사업을 말한 대화도 같은 칸이다 — 코드는 둘을 가를 수 없고(낱말 표로 가르려던 세 번의 독립 대조가 모두 FAIL), 대화를 읽는 AI 는 가른다
+    for (const before of ["홈페이지 초안부터 만들어 줘", "앱 하나 만들어 줘", "영어로 번역해 줘", "세무사 사무실을 새로 열었는데 홈페이지 만들어 줘", "네일숍 이야기를 읽었어요"]) {
+      const said = [before, HIRING], state = unsure(said);
+      assert.ok(savedAsideState(SHOP, said).startsWith(SAVED_ASIDE_HEAD), `${before} — 못 읽은 것이 아니면 예전 그대로`);
+      assert.ok(state.startsWith(`${SAVED_UNSURE_HEAD} ${SHOP.title}`), `${before} — 모른다고 적는다`); assert.ok(!state.includes(SAVED_ASIDE_HEAD), before);
+      assert.match(state, /use its saved facts/); assert.match(state, /different shop or a new business[^.]*do not use/); assert.match(state, /general question/);
+      const draft = `${SHOP.title} 평일 저녁 알바 구해요.`; assert.deepEqual(savedAsideIn(state), []);
+      assert.equal(dropSavedBusinessTie(draft, { names: savedAsideIn(state), message: HIRING }), draft, "가게 이름이 든 줄을 지우지 않는다");
+    }
+    // 이번 말이 다른 가게라고 말한 차례는 못 읽었어도 '아님' — 문서에도 저장된 값을 싣지 않는 것과 같은 판단(aboutOtherShop)
+    for (const said of [["네일숍 차리려고요", "단골 문자 써 줘"], ["꽃집 하려는데 이름 지어 줘"], ["세무사인데 홈페이지 만들어 줘"], ["홈페이지 만들어 드려요"]]) {
+      assert.ok(aboutOtherShop(SHOP, said), said.join(" / ")); assert.ok(unsure(said).startsWith(SAVED_ASIDE_HEAD), said.join(" / "));
+    }
+    for (const said of [["알바 구하는 글 써줘요"], ["우리 반찬가게 메뉴판 만들어 줘"]]) assert.equal(unsure(said), "", "저장된 가게 일이 분명하면 아무것도 붙지 않는다");
+    assert.equal(savedAsideState(null, ["홈페이지 초안부터 만들어 줘", HIRING], undefined, true), "");
+  });
+  await rule("10-4) 못 읽었는데 앞말의 낱말로 일이 잡힌 차례 — 그 일이 아닐 수 있다고 적고, 확인한 줄은 그 일과 상관없이 쓰게 한다", () => {
+    for (const state of [base.commonBaseState(["직원 주간 근무표를 짜 줘", "별로였다는데 뭐라고 하지"], { ...LOOK, missed: true })]) {
+      assert.match(state.split("\n")[0]!, /근무표/); assert.ok(!state.split("\n")[0]!.includes("이 칸은 없는 것으로 본다"), "머리가 ③ 까지 버리게 하지 않는다");
+      assert.match(state.split("\n")[0]!, /③ 만 본다/); assert.match(state, /\[손님 글에 답하기\]/);
+    }
   });
 
   if (failures.length) { console.log(`\n${failures.length} rule(s) failed`); process.exitCode = 1; } else console.log("\nrule-common-base ok");

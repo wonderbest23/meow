@@ -294,7 +294,7 @@ export async function POST(request: Request) {
         job = reading ? await reading : undefined;
         // 읽으려다 못 읽은 차례(늦음 · 실패) — 버튼 말 · 첫 인사는 읽을 까닭이 없었던 것이라 아니다. 확인한 '지킬 것'을 모두 건넨다(lib/talk/common-base.ts missedMust)
         missed = Boolean(reading) && !job && needsReading(saidNow);
-        const aside = report ? "" : savedAsideState(current?.business ?? null, context.said, job);
+        const aside = report ? "" : savedAsideState(current?.business ?? null, context.said, job, missed);
         // 저장된 가게가 아닌 다른 가게의 일(친구 카페의 리뷰 답글)이면 저장된 가게의 값을 재료에도 문서에도 싣지 않는다
         elsewhere = !report && aboutOtherShop(current?.business ?? null, context.said, job);
         // 바로 앞 AI 차례가 사업 바꾸기 물음이고 보기를 누르지 않았다 — 물어 둔 것(새 · 원래)과 글 답을 save_facts switch_choice 로 넘기라는 줄(lib/talk/business-switch.ts)
