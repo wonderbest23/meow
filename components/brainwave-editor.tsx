@@ -1322,7 +1322,7 @@ export function BrainwaveEditor({
             {photoList.map((item) => (
               <button key={item.id} type="button" onClick={() => choosePhoto(item.id)} title="이 사진 변경">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {item.src ? <img src={item.src.replace(/w=\d+/, "w=360")} alt="" loading="lazy" /> : <span className="bw-photo-empty">빈 사진 자리</span>}
+                {item.src ? <img src={item.src.replace(/w=\d+/, "w=360")} alt="" loading="lazy" /> : <span className="bw-photo-empty">사진 없음</span>}
               </button>
             ))}
           </div> : <p className="bw-menu-hint">이 디자인에는 바꿀 사진이 없어요.</p>}

@@ -445,7 +445,7 @@ function NumberQuick({ question, draft, presets, disabled, staging, onChange, on
   const setValue = (next: number) => onChange({ ...draft, unknown: false, text: String(Math.min(max, Math.max(0, next))) });
   const step = stepFor(current ?? 0, unit);
   return <div className={styles.numberQuick}>
-    {presets.length > 0 && <div className={styles.chipRow} role="group" aria-label="추천 값">{presets.map(preset => <button key={preset} type="button" className={styles.chip} data-selected={current === preset || undefined} disabled={disabled} onClick={() => onCommit(numberAnswer(preset, unit))}>{numberPresetLabel(question, preset)}</button>)}</div>}
+    {presets.length > 0 && <div className={styles.chipRow} role="group" aria-label="추천 답변">{presets.map(preset => <button key={preset} type="button" className={styles.chip} data-selected={current === preset || undefined} disabled={disabled} onClick={() => onCommit(numberAnswer(preset, unit))}>{numberPresetLabel(question, preset)}</button>)}</div>}
     <div className={styles.stepper} role="group" aria-label="값 조정">
       <button type="button" className={styles.stepButton} aria-label={`${step}${unit} 줄이기`} disabled={disabled || (current ?? 0) <= 0} onClick={() => setValue((current ?? 0) - stepFor(Math.max(0, (current ?? 0) - 1), unit))}>−</button>
       <FieldGroup as="label" className={styles.stepValue}><span className={styles.srOnly}>{question.label}</span><input type="text" inputMode="decimal" autoComplete="off" maxLength={12} placeholder="0" value={numericText} disabled={disabled} onChange={event => onChange({ ...draft, unknown: false, text: event.target.value.replace(/[^\d.]/g, "") })} /><span>{unit}{question.period ? ` / ${question.period}` : ""}</span></FieldGroup>

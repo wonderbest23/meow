@@ -274,7 +274,7 @@ export function watchItems(today: string, options: { /** 어느 가게나 지킬
   for (const row of BENEFITS) {
     if (row.versions?.length ? today > row.versions.at(-1)!.through : Boolean(row.through && today > row.through)) continue;
     for (const watch of row.watch ?? []) items.push({ id: row.id, label: row.name, watch, from: watch.from });
-    for (const version of row.versions ?? []) for (const watch of version.watch ?? []) items.push({ id: row.id, label: `${row.name} — ${version.id}년 창업 판`, watch, from: version.from });
+    for (const version of row.versions ?? []) for (const watch of version.watch ?? []) items.push({ id: row.id, label: `${row.name} — ${version.id}년 창업 기준`, watch, from: version.from });
     for (const watch of row.waiting ?? []) items.push({ id: row.id, label: `${row.name} — 기다리는 글`, watch, from: watch.from, waiting: true });
   }
   return items;

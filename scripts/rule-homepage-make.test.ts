@@ -35,7 +35,7 @@ async function main() {
   const { NEW_CUSTOMER_OFFERS } = await import("../lib/marketing/new-customer-offers");
   const { createProject, findProjectIdByPlan } = await import("../lib/project-repository");
   const { getLandingForProject, publishLanding, saveLandingDraft } = await import("../lib/landing/repository");
-  const { validateRegistrant } = await import("../lib/landing/domain-purchase");
+  const { readDomainRequest, validateRegistrant } = await import("../lib/landing/domain-purchase");
   const { landingDraftFromPlan } = await import("../lib/landing/from-plan");
   const { customerSiteHost } = await import("../lib/landing/customer-host");
   const { summarizeDomainOrders } = await import("../lib/payments/plan-orders");
@@ -87,7 +87,7 @@ async function main() {
     assert.match(basis, /const asked = Date\.parse\(request\.createdAt\) \|\| now;/); assert.ok(basis.includes("homepageMakeRefund(order.amount, work, address, asked)") && basis.includes("homepageCareRefund(order.amount, work, term.until, asked)"), "운영자가 늦게 처리해도 요청한 때로 센다");
     assert.equal(work.homepageMakeRefund(amount, approved, null, now).suggested, price.HOMEPAGE_MAKE_ADDRESS_AMOUNT, "공개 뒤 · 주소 전 — 주소 몫");
     const after = (days: number) => work.homepageMakeRefund(amount, approved, { registeredAt: new Date(now - days * DAY).toISOString() }, now).suggested;
-    assert.equal(after(1), price.DOMAIN_PRODUCT_AMOUNT, "등록 뒤 7일 이내 — 그 몫 전액(약관의 도메인 연결·호스팅 기준)"); assert.equal(after(8), Math.floor(price.DOMAIN_PRODUCT_AMOUNT * 11 / 12)); assert.equal(after(89), Math.floor(price.DOMAIN_PRODUCT_AMOUNT * 9 / 12)); assert.equal(after(400), 0);
+    for (const days of [0, 1, 6, 7]) assert.equal(after(days), price.DOMAIN_PRODUCT_AMOUNT, `등록 뒤 ${days}일 — 7일 이내라 그 몫 전액(약관의 도메인 연결·호스팅 기준)`); assert.equal(after(7 + 1 / 86_400), Math.floor(price.DOMAIN_PRODUCT_AMOUNT * 11 / 12), "7일이 지나면 남은 달만큼"); assert.equal(after(8), Math.floor(price.DOMAIN_PRODUCT_AMOUNT * 11 / 12)); assert.equal(after(89), Math.floor(price.DOMAIN_PRODUCT_AMOUNT * 9 / 12)); assert.equal(after(400), 0);
     const until = new Date(now + DAY).toISOString(), care = price.HOMEPAGE_CARE_PRODUCT_AMOUNT, once = step("care", empty, fix, done), twice = step("care", once, fix, done);
     assert.deepEqual([empty, once, twice].map(item => work.homepageCareRefund(care, item, until, now).suggested), [care, care / 2, 0]);
     assert.equal(work.homepageCareRefund(care, empty, new Date(now).toISOString(), now).suggested, 0, "기간이 끝나면 없음");
@@ -159,6 +159,9 @@ async function main() {
     await orders.askHomepageAddress(owner, planId, "mybrand.kr", who);
     assert.notEqual(await codeOf(() => orders.askHomepageAddress(owner, planId, "other.kr", who)), null, "두 번 못 정한다");
     assert.equal((await orders.listHomepageWork({ orderId: "make-1" }))[0].address?.registrant?.address, who.address, "주문에는 명의자가 남는다(등록에 쓴다)");
+    const kept = (await orders.listHomepageWork({ orderId: "make-1" }))[0].address!;
+    assert.equal(kept.agreed?.to, "kr", "명의자 정보를 어느 등록기관에 전하기로 했는지 주문에 남는다"); assert.ok(Date.parse(kept.agreed!.at) > 0, "동의한 때가 남는다");
+    assert.deepEqual(readDomainRequest(JSON.parse(JSON.stringify(kept)))?.agreed, kept.agreed, "등록을 마치며 다시 적어도 동의 기록은 그대로");
     const shown = JSON.stringify(await orders.homepageWorkViewFor(owner, hash, planId));
     assert.ok(shown.includes("mybrand.kr")); for (const secret of [who.name, who.phone, who.address, who.addressDetail, who.postalCode, "owner@example.invalid", hash, "make-1"]) assert.ok(!shown.includes(secret), `화면으로 나갔다: ${secret}`);
     assert.equal((await orders.homepageWorkViewFor("someone-else", hash, planId)).make, null, "남에게는 내 주문이 안 보인다");

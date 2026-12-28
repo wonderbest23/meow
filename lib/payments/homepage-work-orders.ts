@@ -4,7 +4,7 @@ import { findProjectIdByPlan } from "../project-repository";
 import { getLandingAlertPhone, getLandingForProject, saveLandingDraft, setLandingAlertPhone } from "../landing/repository";
 import type { LandingDraft, LandingSiteRecord } from "../landing/domain";
 import { normalizeAlertPhone } from "../notify/customer-sms";
-import { readDomainRequest, type DomainRegistrant, type DomainRequest } from "../landing/domain-purchase";
+import { readDomainRequest, registrantConsent, type DomainRegistrant, type DomainRequest } from "../landing/domain-purchase";
 import {
   activeCareTerm, careRenewable, fixesLeft, HOMEPAGE_WORK_ERRORS, homepageCareTerms, homepageMakeState, homepageWorkOnSale, openFixes, readHomepageWork, stepHomepageWork,
   type HomepageFix, type HomepageMakeState, type HomepageWork, type HomepageWorkAction, type HomepageWorkError, type HomepageWorkKind,
@@ -204,7 +204,7 @@ export async function askHomepageAddress(ownerId: string, planId: string, domain
   if (!made) throw fail("NOT_APPROVED");
   return change(made.orderId, order => {
     if (order.address) throw new HomepageWorkFailure("ADDRESS_TAKEN", "주소를 이미 정했어요.");
-    return { opportunity: { ...order.row.opportunity, domainRequest: { domain, status: "requested", registrant, requestedAt: new Date().toISOString() } } };
+    return { opportunity: { ...order.row.opportunity, domainRequest: { domain, status: "requested", registrant, requestedAt: new Date().toISOString(), agreed: registrantConsent(domain) } } };
   }, order => order.ownerId === ownerId);
 }
 

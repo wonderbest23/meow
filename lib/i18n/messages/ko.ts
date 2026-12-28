@@ -275,7 +275,7 @@ export const ko = {
   "profile.tab.done": "완료",
   "profile.tab.scheduled": "예약한 작업",
   "profile.tab.memory": "함께한 기록",
-  "profile.tabs": "프로필 칸",
+  "profile.tabs": "프로필 탭",
   "profile.section.done": "{subject} 완료 내역",
   "profile.section.scheduled": "예약한 일",
   "profile.section.memory": "함께한 기록",

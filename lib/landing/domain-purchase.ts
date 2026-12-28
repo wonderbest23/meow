@@ -26,6 +26,7 @@ export function normalizePurchaseDomain(input: string): string | null {
 
 /** 명의자 정보를 받는 등록기관 — 끝자리로 갈린다(.com 은 자동 등록, 나머지는 운영자가 등록). 동의 줄의 받는 곳이 여기서 나온다 */
 export const registrarOf = (domain: string | null): "com" | "kr" => domain?.endsWith(".com") ? "com" : "kr";
+export const registrantConsent = (domain: string, at = new Date().toISOString()): RegistrantConsent => ({ at, to: registrarOf(domain) });
 
 export type DomainRequestStatus = "requested" | "registered";
 /*
@@ -33,9 +34,11 @@ export type DomainRequestStatus = "requested" | "registered";
  * 예전엔 결제 뒤 계정 이메일로 따로 받았다. 결제 화면에서 받아 두면 .com 은 자동 등록, .kr 은 운영자가 바로 등록한다.
  */
 export type DomainRegistrant = { name: string; phone: string; postalCode: string; address: string; addressDetail: string };
+/** 명의자 정보 제공 동의 — 언제 · 어느 등록기관에 전하기로 했는지. 주문과 함께 남긴다 */
+export type RegistrantConsent = { at: string; to: "com" | "kr" };
 /** renewal — 이미 사 드린 주소의 1년 갱신 결제(새로 등록하지 않는다) */
 /** requestedAt — 결제한 뒤에 주소를 정하는 상품(홈페이지 제작)에서 주소를 정한 때. 없으면 결제한 때와 같다 */
-export type DomainRequest = { domain: string; status: DomainRequestStatus; registeredAt?: string; registrant?: DomainRegistrant; renewal?: boolean; requestedAt?: string };
+export type DomainRequest = { domain: string; status: DomainRequestStatus; registeredAt?: string; registrant?: DomainRegistrant; renewal?: boolean; requestedAt?: string; agreed?: RegistrantConsent };
 
 export function validateRegistrant(input: unknown): { ok: true; value: DomainRegistrant } | { ok: false; message: string } {
   const record = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
@@ -65,7 +68,8 @@ export function readDomainRequest(value: unknown): DomainRequest | null {
   if (!domain) return null;
   const status: DomainRequestStatus = record.status === "registered" ? "registered" : "requested";
   const registrant = record.registrant ? validateRegistrant(record.registrant) : null;
-  return { domain, status, ...(typeof record.registeredAt === "string" ? { registeredAt: record.registeredAt } : {}), ...(typeof record.requestedAt === "string" ? { requestedAt: record.requestedAt } : {}), ...(registrant?.ok ? { registrant: registrant.value } : {}), ...(record.renewal === true ? { renewal: true } : {}) };
+  const agreed = record.agreed as Partial<RegistrantConsent> | undefined;
+  return { domain, status, ...(typeof agreed?.at === "string" && (agreed.to === "com" || agreed.to === "kr") ? { agreed: { at: agreed.at, to: agreed.to } } : {}), ...(typeof record.registeredAt === "string" ? { registeredAt: record.registeredAt } : {}), ...(typeof record.requestedAt === "string" ? { requestedAt: record.requestedAt } : {}), ...(registrant?.ok ? { registrant: registrant.value } : {}), ...(record.renewal === true ? { renewal: true } : {}) };
 }
 
 /* 등록 여부 확인(RDAP) — 등록돼 있으면 200, 없으면 404. 그 밖은 '모름' */

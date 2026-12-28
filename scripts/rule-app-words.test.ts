@@ -24,7 +24,7 @@ const read = (path: string) => readFileSync(join(root, path), "utf8");
 const T = JSON.parse(read("lib/look/words.json")), MEASURED = JSON.parse(read("lib/measured/ko-labels.json"));
 const failures: string[] = [];
 /** 처음 훑어본 이름의 수 — 줄이기만 한다 */
-const FIRST = 2802;
+const FIRST = 2792;
 function rule(name: string, body: () => void) { try { body(); console.log(`ok   ${name}`); } catch (error) { failures.push(name); console.log(`FAIL ${name}\n     ${error instanceof Error ? error.message.slice(0, Number(process.env.WORDS_MAX ?? 3000)) : String(error)}`); } }
 
 /** 손님에게 글이 가는 문 — 화면과 길(app/api — 오류 글 · 문자 · 메일). 개발용 화면과 운영자 화면은 뺀다(제작 처리함은 본다) */
@@ -150,6 +150,7 @@ rule("라 빼 둔 글은 정말 화면 글이 아니다", () => {
   }
 });
 
+const SERVICES = new Set((MEASURED.services as Array<{ name: string }>).map(one => one.name));
 const measured = new Set(Object.values(MEASURED.words as Record<string, string>).join(" ").split(" "));
 const forms = new Set((T.forms.words as string).split(" ")), own = T.ours.names as Record<string, string>;
 const glue = new Set((T.glue.words as string).split(" ")), tails = new RegExp(`(?:${(T.glue.tails as string).split(" ").join("|")})$`);
@@ -176,7 +177,7 @@ rule("마 이름은 잰 명사로만 짓거나 대장에 있다", () => {
   const gone = [...listed].filter(name => !need.has(name));
   assert.equal(gone.length, 0, `화면에 이제 없는 이름 ${gone.length}개가 대장에 있다(옛 이름이 돌아오는 길) — --prune 으로 지운다: ${gone.slice(0, 20).join(" / ")}`);
   assert.equal(book.first.length <= book.max && book.max <= FIRST, true, `처음 훑어본 이름은 늘리지 않는다(${book.first.length} / ${FIRST}) — 새 이름은 added 에 근거와 함께`);
-  for (const [name, why] of Object.entries(book.added)) assert.equal(/ · /.test(why) && why.length >= 8, true, `${name}: 확인한 서비스 두 곳`);
+  for (const [name, why] of Object.entries(book.added)) assert.equal(new Set(why.split(" · ").filter(from => SERVICES.has(from))).size >= 2, true, `${name}: 잰 서비스(ko-labels.json services) 두 곳의 이름을 적는다`);
 });
 
 /** 이름표 — 화면 제목(metadata title)과 표에 적은 파일의 이름 값 */

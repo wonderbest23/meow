@@ -29,7 +29,7 @@ export const REFERENCE_TASKS: ReadonlyArray<ReferenceTask> = [
   { id: "home-call_for_me", chip: "home", emoji: "📞", title: "나 대신 전화", line: "물어볼 것을 정하면 대신 전화해 결과를 알려요.", say: "나 대신 전화해 줘", tools: call },
   { id: "home-morning_call", chip: "home", emoji: "⏰", title: "모닝콜", line: "정한 시각에 전화로 깨워요.", say: "내일 아침에 모닝콜 해 줘", tools: call },
   { id: "home-service", chip: "home", emoji: "🔧", title: "수리 · 청소 업체 부르기", line: "가까운 업체를 찾아 견적을 비교해요.", say: "수리 업체 찾아서 견적 비교해 줘", tools: web },
-  { id: "home-car", chip: "home", emoji: "🚗", title: "차 관련 일", line: "정비 · 보험 · 검사 일정을 챙겨요.", say: "자동차 검사 · 정비 일정 챙겨 줘", tools: doc },
+  { id: "home-car", chip: "home", emoji: "🚗", title: "차량 관리", line: "정비 · 보험 · 검사 일정을 챙겨요.", say: "자동차 검사 · 정비 일정 챙겨 줘", tools: doc },
   { id: "health-appointment", chip: "health", emoji: "🏥", title: "병원 예약", line: "병원에 전화해 되는 시간을 잡아요.", say: "병원 예약 전화해 줘", tools: call },
   { id: "health-fitness_trial", chip: "health", emoji: "🏋️", title: "운동 체험 신청", line: "근처 운동 시설 체험을 찾아 비교해요.", say: "근처 헬스장 체험 찾아 줘", tools: web },
   { id: "health-refill", chip: "health", emoji: "💊", title: "약 다시 받기", line: "처방 날짜를 챙기고 약국에 물어봐요.", say: "약 다시 받을 날짜 챙겨 줘", tools: doc },

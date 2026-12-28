@@ -128,7 +128,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
   {
     id: "inquiry", category: "guest", name: "문의 답장 초안", line: "손님 문의에 가게 말투로 답장 초안을 써 둬요.", when: "문의가 몰려 답장이 늦어질 때", tag: "now",
     say: "손님 문의에 답장 초안을 써 줘. 내가 쓰는 곳(스마트스토어 · 카카오 채널 등)의 새 문의를 읽고 가게 말투로 쓰고, 보내기 전에는 꼭 나한테 보여 줘.",
-    first: { note: "새 문의를 읽고 초안을 써요. 보내기 전에 늘 승인을 받아요.", action: "초안 맡기기", blocks: [
+    first: { note: "새 문의를 읽고 초안을 써요. 보내기 전에 늘 승인을 받아요.", action: "초안 작성", blocks: [
       { kind: "list", title: "새 문의", sample: true, rows: [{ label: "배송 언제 와요?", value: "3건" }, { label: "사이즈 교환 되나요?", value: "1건" }, { label: "영업시간 바뀌었나요?", value: "1건" }] },
       { kind: "message", title: "답장 초안", sample: true, text: "안녕하세요, 어제 주문하신 상품은 오늘 출고돼 내일 도착할 예정이에요. 기다려 주셔서 고맙습니다." },
       { kind: "picks", title: "말투", options: TONE, on: 0 },
@@ -137,7 +137,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
   {
     id: "review", category: "guest", name: "리뷰 답글 작성", line: "새 리뷰마다 답글 초안을 쓰고 확인 뒤에 올려요.", when: "리뷰 답글이 며칠씩 밀릴 때", tag: "now",
     say: "새 리뷰에 답글을 맡길게. 리뷰를 읽고 가게 말투로 답글 초안을 쓰고, 올리기 전에는 꼭 나한테 보여 줘.",
-    first: { note: "올리기 전에 늘 보여 드려요. 별점이 낮은 리뷰는 고른 대로 해요.", action: "답글 맡기기", blocks: [
+    first: { note: "올리기 전에 늘 보여 드려요. 별점이 낮은 리뷰는 고른 대로 해요.", action: "답글 작성", blocks: [
       { kind: "toggles", title: "답글 채널", rows: [{ label: "네이버 플레이스", on: true }, { label: "배달의민족", on: true }, { label: "스마트스토어", on: false }] },
       { kind: "picks", title: "말투", options: TONE, on: 0 },
       { kind: "picks", title: "별점 1~3점 리뷰", options: ["나에게 먼저 알리기", "초안까지 쓰기"], on: 0 },
@@ -154,7 +154,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
   {
     id: "solo", category: "guest", name: "AI 직원 배정", line: "직원이 없어도 역할별로 AI에게 일을 나눠 맡겨요.", when: "혼자 하는 가게라 연결할 직원이 없을 때", tag: "connect", needs: ["phone"],
     say: "혼자 하는 가게라 직원 대신 AI에게 일을 나눠 맡기고 싶어. 고른 역할마다 지금 맡길 수 있는 일부터 정리해서 시작해 줘.",
-    first: { note: "맡길 역할을 고르면 그 일부터 대화에서 시작해요.", action: "역할 맡기기", blocks: [
+    first: { note: "맡길 역할을 고르면 그 일부터 대화에서 시작해요.", action: "역할 배정", blocks: [
       { kind: "toggles", title: "맡길 역할", rows: [{ label: "전화 받기", on: false }, { label: "주문 정리", on: true }, { label: "재고 관리", on: true }, { label: "리뷰 답글", on: false }] },
       { kind: "list", rows: [{ label: "마감 보고", value: "한 일을 한 줄씩 알려 드려요" }] },
     ] },
@@ -196,7 +196,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
   {
     id: "count", category: "stock", name: "재고 확인", line: "재고를 말하거나 사진으로 올리면 표로 만들어요.", when: "재고를 종이에 적다 자주 틀릴 때", tag: "now",
     say: "가게 재고를 표로 관리해 줘. 내가 재고를 말하거나 사진으로 올리면 표에 적고, 모자라는 것만 따로 알려 줘.",
-    first: { note: "모자라는 것만 골라 알려 드려요.", action: "재고 맡기기", blocks: [
+    first: { note: "모자라는 것만 골라 알려 드려요.", action: "재고 확인", blocks: [
       { kind: "list", title: "이번 주", sample: true, rows: [{ label: "원두 1kg", value: "4봉 · 부족" }, { label: "우유 1L", value: "18개" }, { label: "종이컵", value: "3상자" }] },
       { kind: "picks", title: "점검 요일", options: ["매일 마감", "월 · 목", "주 1회"], on: 1 },
     ] },
@@ -206,13 +206,13 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
     say: "늘 사던 거래처 사이트에서 발주할 것을 장바구니까지 담아 줘. 결제는 내가 직접 할게. 처음에는 어느 사이트에서 무엇을 사는지 물어봐 줘.",
     first: { note: "담는 데까지 AI가 해요. 결제는 직접 눌러 주세요.", action: "장바구니 담기", blocks: [
       { kind: "list", title: "발주 품목", sample: true, rows: [{ label: "원두 1kg", value: "5봉" }, { label: "종이컵", value: "2상자" }, { label: "우유 1L", value: "24개" }] },
-      { kind: "picks", title: "담는 시점", options: ["재고가 모자랄 때", "매주 월요일"], on: 0 },
+      { kind: "picks", title: "발주 시점", options: ["재고가 모자랄 때", "매주 월요일"], on: 0 },
     ] },
   },
   {
     id: "soldout", category: "stock", name: "품절 표시", line: "재료가 떨어지면 배달 앱 · 스토어에 품절을 걸어요.", when: "다 떨어진 메뉴 주문이 계속 들어올 때", tag: "now",
     say: "재료가 떨어진 메뉴에 품절을 걸어 줘. 내가 떨어진 재료를 말하면 그 재료가 들어간 메뉴를 찾아서, 걸기 전에 나한테 확인받아 줘.",
-    first: { note: "대화에 '딸기 떨어졌어' 한 줄만 쓰면 돼요. 걸기 전에 승인받아요.", action: "품절 맡기기", blocks: [
+    first: { note: "대화에 '딸기 떨어졌어' 한 줄만 쓰면 돼요. 걸기 전에 승인받아요.", action: "품절 처리", blocks: [
       { kind: "toggles", title: "품절 표시 채널", rows: [{ label: "배달의민족", on: true }, { label: "쿠팡이츠", on: true }, { label: "스마트스토어", on: false }] },
       { kind: "list", rows: [{ label: "재입고 알림", value: "품절을 풀지 물어봐요" }] },
     ] },
@@ -220,7 +220,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
   {
     id: "expiry", category: "stock", name: "유통기한 관리", line: "들어온 날을 적어 두고 기한이 가까운 것을 알려요.", when: "기한 지난 재료를 버리는 일이 잦을 때", tag: "now",
     say: "재료 유통기한을 챙겨 줘. 내가 입고 사진이나 목록을 올리면 기한을 표로 적어 두고, 기한이 다가오면 알려 줘.",
-    first: { note: "입고 사진에서 날짜를 읽어 적어요. 읽기 어려운 것만 사장님께 물어요.", action: "기한 맡기기", blocks: [
+    first: { note: "입고 사진에서 날짜를 읽어 적어요. 읽기 어려운 것만 사장님께 물어요.", action: "유통기한 확인", blocks: [
       { kind: "list", title: "이번 주 유통기한", sample: true, rows: [{ label: "생크림 1L", value: "12월 10일" }, { label: "치즈 슬라이스", value: "12월 12일" }] },
       { kind: "picks", title: "알림 시점", options: ["3일 전", "하루 전"], on: 0 },
     ] },
@@ -263,7 +263,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
   {
     id: "insta", category: "promo", name: "오늘 인스타 글", line: "가게 사진으로 글과 해시태그를 써 두고 올려요.", when: "올릴 틈이 없어 계정이 멈춰 있을 때", tag: "now", go: "instagram",
     say: "내가 올리는 가게 사진으로 인스타 글과 해시태그를 써 줘. 올리기 전에는 꼭 나한테 보여 줘.",
-    first: { note: "사진을 올리면 글을 써요. 올리기 전에 늘 보여 드려요.", action: "글 작성 맡기기", blocks: [
+    first: { note: "사진을 올리면 글을 써요. 올리기 전에 늘 보여 드려요.", action: "글 작성", blocks: [
       { kind: "message", title: "글 초안", sample: true, text: "오늘 들어온 딸기로 생크림 케이크를 만들었어요. 오후 3시부터 나와요. #딸기케이크 #동네빵집" },
       { kind: "picks", title: "말투", options: TONE, on: 0 },
       { kind: "picks", title: "해시태그", options: ["3개", "5개", "넣지 않기"], on: 0 },
@@ -322,7 +322,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
   {
     id: "shift", category: "booking", name: "근무 공백 관리", line: "근무표를 넣으면 사람이 없는 시간의 문의를 AI가 챙겨요.", when: "쉬는 시간 · 밤 · 휴무일 문의를 놓칠 때", tag: "now",
     say: "근무표에서 사람이 없는 시간에 들어온 문의를 챙겨 줘. 답장은 초안까지만 써 두고, 아침에 한 번에 보여 줘. 근무표는 내가 올릴게.",
-    first: { note: "빈 시간에 온 문의는 초안을 써 두고, 아침에 한 번에 보여 드려요.", action: "문의 응대 맡기기", blocks: [
+    first: { note: "빈 시간에 온 문의는 초안을 써 두고, 아침에 한 번에 보여 드려요.", action: "문의 응대", blocks: [
       { kind: "list", title: "이번 주 근무표", sample: true, rows: [{ label: "월 – 금 10시 – 19시", value: "김하늘" }, { label: "토 11시 – 17시", value: "박서준" }, { label: "평일 19시 이후 · 일요일", value: "AI" }] },
       { kind: "toggles", title: "AI 담당 업무", say: "빈 시간에 할 일", rows: [{ label: "문의 답장 초안", on: true }, { label: "예약 문의 정리", on: true }, { label: "환불 요청 정리", on: false }] },
     ] },
@@ -331,7 +331,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
   {
     id: "cover", category: "staff", name: "직원 공백 업무 대행", line: "직원이 쉬거나 그만두면 그 사람 일을 AI가 이어서 해요.", when: "휴가 · 병가 · 퇴사로 자리가 빌 때", tag: "now",
     say: "직원이 쉬는 동안 그 사람이 하던 일을 이어받고 싶어. AI에게 맡길 일은 하나씩 시작해 주고, 사람이 할 일은 누가 할지 정리해 줘.",
-    first: { note: "줄을 누르면 AI · 사람 쪽이 바뀌어요.", action: "업무 대행 맡기기", blocks: [
+    first: { note: "줄을 누르면 AI · 사람 쪽이 바뀌어요.", action: "업무 대행 설정", blocks: [
       { kind: "picks", title: "기간", options: ["하루", "휴가 기간", "그만둔 뒤 계속"], on: 0 },
       { kind: "split", move: true, say: { left: "AI에게 맡길 일", right: "사람이 할 일" }, left: { title: "AI 담당", items: ["문의 답장", "주문 정리", "재고 부족 알림", "예약 정리"] }, right: { title: "직원 담당", items: ["포장 · 배송", "매장 응대", "현금 정산"] } },
       { kind: "list", rows: [{ label: "직원 담당 업무", value: "누가 할지 사장님께 물어봐요" }] },
@@ -348,7 +348,7 @@ export const PEOPLE_IDEAS: PeopleIdea[] = [
   {
     id: "closing", category: "staff", name: "마감 확인", line: "마감 사진을 올리면 AI가 빠진 것을 찾아요.", when: "가게에 없는 날 마감이 걱정될 때", tag: "now",
     say: "가게 마감 사진을 올리면 빠진 것이 없는지 봐 줘. 볼 것을 점검표로 정해 두고, 빠진 것만 알려 줘.",
-    first: { note: "직원이 보낸 마감 사진을 대화에 그대로 올리면 돼요.", action: "점검표 맡기기", blocks: [
+    first: { note: "직원이 보낸 마감 사진을 대화에 그대로 올리면 돼요.", action: "마감 점검", blocks: [
       { kind: "toggles", title: "마감 점검 항목", say: "점검 항목", rows: [{ label: "계산대 정산 사진", on: true }, { label: "냉장고 온도", on: true }, { label: "가스 · 전기", on: true }, { label: "쓰레기 배출", on: false }] },
       { kind: "list", rows: [{ label: "누락 항목", value: "무엇이 빠졌는지 한 줄로 알려 드려요" }] },
     ] },
