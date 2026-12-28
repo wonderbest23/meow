@@ -65,16 +65,18 @@ const SERVICE_WORDS = new RegExp(SERVICE_NAMES.map(escapeName).join("|"), "gi");
  */
 const TASK_SAYS = new Set(EXPLORE_TASKS.map((task) => task.say.replace(/\s+/g, "")));
 const anyOf = (...lists: string[][]) => `(?:${lists.flat().join("|")})`;
-const asked = (names: string, fill: string, act: string) => `${names}${work.particle}(?:\\s*${fill}${work.particle}){0,6}\\s*(?:${act}${work.give}|부탁[가-힣]*)`;
+const asked = (names: string, fill: string, act: string) => `${names}${work.particle}(?:\\s*${fill}${work.particle}){0,6}\\s*(?:${act}${work.give}|${work.please})`;
 const WORK_ASKED = new RegExp([
   asked(anyOf(work.hire, work.make), anyOf(work.hireFill), anyOf(work.hireDo)),
   asked(anyOf(work.make), anyOf(work.makeFill, work.make), anyOf(work.makeDo)),
-  `${anyOf(work.hire, work.make)}${work.mail}[가-힣 ]{0,12}?${anyOf(work.makeDo)}${work.give}`,
+  `${anyOf(work.hire, work.make)}${work.mail}${anyOf(work.makeDo)}${work.give}`,
 ].join("|"), "gi");
 const wordOf = (list: string[]) => new RegExp(`^${anyOf(list)}${work.particle}$`, "i"), OWN_WORD = wordOf([...work.own, ...work.mine]), MINE_WORD = wordOf(work.mine), SHOP_WORD = wordOf(work.shop);
 /** 아는 낱말 — 표 own · 우리(내) 가게 · 업종 사전이 아는 종류(맡기려는 서비스 이름은 kindsIn 이 지우므로 종류로 치지 않는다) */
 const knownWord = (word: string, at: number, words: string[]) => OWN_WORD.test(word) || (SHOP_WORD.test(word) && (at === 0 || MINE_WORD.test(words[at - 1]!))) || BUSINESS_KINDS.some(([test]) => word.replace(SERVICE_WORDS, " ").search(test) >= 0);
-const withoutWork = (text: string) => text.split("\n").map((line) => {
+const withoutWork = (text: string) => text.split("\n").map((raw) => {
+  // 빈칸이 길게 이어진 글에서 찾기가 느려지지 않게 하나로 줄인다
+  const line = raw.replace(/\s+/g, " ");
   if (TASK_SAYS.has(line.replace(/\s+/g, ""))) return " ";
   const rest = line.replace(WORK_ASKED, " ");
   return rest !== line && (rest.match(/[^\s,.!?~…·ㅎㅋㅠ^]+/g) ?? []).every(knownWord) ? rest : line;

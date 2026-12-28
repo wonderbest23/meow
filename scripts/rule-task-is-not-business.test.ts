@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
  *   1) 일감 버튼의 말 전부 — 어떤 가게를 저장했든 그 말 하나로 다른 사업이 되지 않고, 다음 말에도 저장된 가게가 남는다
  *   2) 직접 친 부탁도 같다
  *   3) 그 일을 장사로 하겠다는 · 한다는 말은 여전히 업종이다 · 부탁 안에 적은 가게 종류(우리 카페 · 꽃집)도 여전히 업종이다
- *   4) 다른 가게 · 직업을 말하면서 맡긴 일 — 업종 × 맡기는 말 격자. 저장된 가게로 넘겨짚지 않는다(2026-12-28 독립 대조: '세무사인데 홈페이지 만들어줘'가 치킨집 일이 됐다). 저장된 가게와 같은 업종이면 저장된 가게다
+ *   4) 다른 가게 · 직업을 말하면서 맡긴 일 — 업종 × 맡기는 말 격자. 저장된 가게로 넘겨짚지 않는다(2026-12-28 독립 대조: '세무사인데 홈페이지 만들어줘'가 치킨집 일이 됐다). 저장된 가게와 같은 업종이면 저장된 가게다 · 말끝이 부탁인지 해 주는 말인지
+ *   5) 긴 글에도 느려지지 않는다
  * 판단하는 곳: lib/talk/business-line.ts kindsIn · 표 data/talk/work-names.json
  */
 import { EXPLORE_TASKS } from "../lib/explore/tasks";
@@ -51,6 +52,16 @@ const ASKS = ["홈페이지 만들어 줘", "블로그 글 써 줘", "홍보 문
 const loaded = (said: string[]) => businessIsCurrent(chicken.title, said) || !aboutOtherShop(chicken, said);
 for (const other of OTHERS) for (const ask of ASKS) for (const link of [" ", "인데 ", "이에요. ", " 하는데 ", "네 ", " 쪽 "]) check(!loaded([`${other}${link}${ask}`]), `4) 「${other}${link}${ask}」`);
 for (const said of ["홈페이지 제작 외주를 받는데 견적서 만들어줘", "디자인 하는데 홈페이지 만들어 줘", "우산 파는데 홈페이지 만들어 줘", "번역 일을 하는데 홈페이지 만들어 줘", "친구 치킨집 홈페이지 만들어 줘", "옆 치킨집인데 블로그 글 써 줘"]) check(!businessIsCurrent(chicken.title, [said]), `4) 「${said}」`);
+// 말끝 — 해 달라는 말만 부탁이다. 남에게 해 준다 · 해 줄 수 있다 · 해 줘야 한다는 말은 그 일을 하는 사람의 말이다(2026-12-28 2차 대조: '홈페이지 만들어 드려요'가 치킨집 일이 됐다)
+const DOING = ["홈페이지 만들어", "홈페이지 예쁘게 만들어", "블로그 글 써", "영어 번역해", "캐릭터 그려", "앱 하나 만들어", "안내 문구 지어", "인테리어 업체 소개해", "청소 업체 비교해", "보험 알아봐"];
+const ASKING = ["줘", "줘요", "줘봐", "줘라", "주세요", "주세요.", "주십시오", "줄래?", "줄래요", "줄 수 있어?", "줄 수 있나요", "줄 수 있을까요?", "주실 수 있어요?", "주실 수 있나요?", "주시겠어요?", "주시면 좋겠어요"];
+const OFFERING = ["드려요", "드립니다", "드리고 있어요", "드릴 수 있어요", "드려야 해요", "줄 수 있어요", "줄 수 있습니다", "주고 있어요", "주는 일을 해요", "주는 사람이에요", "주기도 해요", "줘서 돈을 받아요", "줘야 해요", "줬어요", "준 적이 있어요", "주면 얼마 받을까요"];
+for (const work of DOING) {
+  for (const end of ASKING) for (const own of ["", "우리 가게 "]) check(businessIsCurrent(chicken.title, [`${own}${work} ${end}`]), `4) 부탁 「${own}${work} ${end}」`);
+  for (const end of OFFERING) for (const own of ["", "손님들 ", "우리 회사 "]) check(!businessIsCurrent(chicken.title, [`${own}${work} ${end}`]), `4) 해 주는 사람 「${own}${work} ${end}」`);
+}
+for (const said of ["홈페이지 부탁받아요", "번역 부탁받은 게 있어요"]) check(!businessIsCurrent(chicken.title, [said]), `4) 「${said}」`);
+{ const started = Date.now(); for (const pad of [" ", "홈페이지 하나 좀 새로 ", "인테리어 업체 전문 "]) businessIsCurrent(chicken.title, [`블로그${pad.repeat(Math.ceil(50_000 / pad.length))}`]); check(Date.now() - started < 1_000, `5) 긴 글 ${Date.now() - started}ms`); }
 for (const ask of ASKS) for (const own of ["치킨집인데 ", "우리 치킨집 ", "우리 가게 ", "저희 매장 ", ""]) check(businessIsCurrent(chicken.title, [`${own}${ask}`]), `4) 저장된 가게 「${own}${ask}」`);
 
 if (failures.length) { console.log(failures.slice(0, 40).join("\n")); console.log(`${failures.length}칸 실패`); }
