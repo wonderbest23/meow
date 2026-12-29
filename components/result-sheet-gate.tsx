@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
-import { leavesResultSheet, openOutsideSheet, resultSheetHost } from "../lib/talk/result-sheet";
+import { goesOutsideSheet, openOutsideSheet, resultSheetHost } from "../lib/talk/result-sheet";
 
 const never = () => () => {};
 
@@ -13,7 +13,7 @@ export const useInResultSheet = () => useSyncExternalStore(never, () => resultSh
 export function ResultSheetGate({ children }: { children: ReactNode }) {
   const path = usePathname() ?? "";
   const inSheet = useInResultSheet();
-  const leaving = inSheet && leavesResultSheet(path, window.location.search);
+  const leaving = inSheet && goesOutsideSheet(`${path}${window.location.search}`);
   useEffect(() => { if (leaving) openOutsideSheet(window.location.href); }, [leaving]);
   return leaving ? null : children;
 }

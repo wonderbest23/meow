@@ -7,6 +7,7 @@
  *     ⑦ 시트 안에서 대화로 가는 단추(계획서 [이어서 작성])도 시트가 아니라 화면 전체가 간다
  *     ⑤ 시트가 머리줄 · 아래 탭까지 덮는다  ⑥ 시트 안에서 결제로 가면 시트가 아니라 화면 전체가 결제로 간다
  *     ⑧ 어두운 화면에서도 시트의 글이 읽힌다(2026-12-29 화면 점검: 대화 화면 안에서만 걸리던 어두운 색 — 진회색 바탕에 검은 제목)
+ *     ⑨ 작업실 대화 칸을 결과로 여는 시트(대화의 '사업 방향' 카드)는 그대로 열려 있다 — 열자마자 화면 전체가 넘어가지 않는다
  * 휴대폰 폭에서만(1440 은 휴대폰 틀).
  */
 import { makePlanInPage } from "../ui-rules-make-plan.mjs";
@@ -101,6 +102,17 @@ export default async function filesOpenResult({ page, BASE, width, check, violat
       for (const [where, at] of [["시트", page], ["시트 안쪽", frame]]) for (const line of (await at?.evaluate(unreadable).catch(() => ["검사 못 함"]) ?? ["검사 못 함"]).slice(0, 5)) bad(`어두운 화면 · ${where} · ${line}`);
     }
   } finally { await theme(null); }
+  // ⑨ '사업 방향' 카드가 여는 주소(lib/talk/tools.ts resultHref.direction) — 카드는 실제 AI 답에서만 생겨, 같은 시트에 같은 주소를 넣어 본다
+  await page.goto(`${BASE}/plan/files`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
+  if (await page.waitForSelector('[data-files-item="plan"]', { timeout: 15000 }).catch(() => null)) {
+    await page.click('[data-files-item="plan"]');
+    const box = await page.waitForSelector("[data-talk-sheet] iframe", { timeout: 8000 }).catch(() => null);
+    await box?.evaluate((el, src) => { el.setAttribute("src", src); }, `/plan/studio?planId=${encodeURIComponent(made.planId)}`);
+    await sleep(3500);
+    const frame = await box?.contentFrame().catch(() => null), text = String(await frame?.evaluate(`(${SEEN_TEXT})(document.body)`).catch(() => "") ?? "").trim();
+    if (new URL(page.url()).pathname !== "/plan/files" || !(await page.$("[data-talk-sheet]"))) bad(`'사업 방향' 시트가 열리자마자 화면이 넘어가요(${page.url().replace(BASE, "").slice(0, 80)})`);
+    else if (!text) bad("'사업 방향' 시트가 비어 있어요");
+  }
   // ⑦ [이어서 작성] — 시트 안에 옛 작업실 대화가 들어앉지 않는다(결제 화면을 떠나 다시 모음함에서)
   await page.goto(`${BASE}/plan/files`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
   if (await page.waitForSelector('[data-files-item="plan"]', { timeout: 15000 }).catch(() => null)) {

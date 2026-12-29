@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { agentTaskHref } from "../lib/agent/links";
 import { fileItems, opensInSheet, siteMedia, type FilePlan } from "../lib/files/items";
 import { STUDIO_TABS } from "../lib/plan-builder/studio";
 import { SELLABLE_PRODUCTS } from "../lib/payments/plan-orders";
 import { TALK_FRAME_EXTRA_PATHS, TALK_FRAME_PATHS } from "../lib/talk/entry";
 import { leavesResultSheet, RESULT_SHEET } from "../lib/talk/result-sheet";
 import { talkLinkAction } from "../lib/talk/talk-links";
+import { resultCard } from "../lib/talk/tools";
 
 /*
  * 규칙: 모음함의 결과를 누르면 그 결과가 열린다 — 대화로 넘어가 손님 말을 대신 보내지 않는다.
@@ -15,7 +17,7 @@ import { talkLinkAction } from "../lib/talk/talk-links";
  *   1) 모든 결과 — 대화 틀이 대화의 일로 바꾸는 주소면 시트로 여는 것(opensInSheet), 아니면 링크. 판단은 그 표 하나
  *   2) Files.tsx — 결과는 모두 ResultLink 로만 그린다(결과 주소를 바로 쓰는 링크가 없다) · 시트는 대화와 같은 부품
  *   3) TalkResultSheet — 대화 · 모음함이 같은 부품을 쓰고, 판 안에 그 주소를 그대로 연다
- *   4) 시트 안에는 결과만 — 결제 · 대화 틀의 화면은 시트를 연 창에서(lib/talk/result-sheet.ts). 결과 주소는 시트에 남는다
+ *   4) 시트 안에는 결과만 — 결제 · 대화 틀의 화면 · 작업실 대화는 시트를 연 창에서(lib/talk/result-sheet.ts). 모음함 · 대화 카드가 여는 주소는 모두 시트에 남는다
  * 실제로 눌러 보는 화면 규칙: scripts/ui-rules.d/files-open-result.mjs
  */
 let failed = 0;
@@ -63,14 +65,21 @@ test("3) 대화 · 모음함이 같은 시트 부품", () => {
 });
 
 test("4) 시트 안에는 결과만", () => {
-  for (const product of SELLABLE_PRODUCTS) assert.ok(leavesResultSheet(new URL(`/plan/pay?product=${product}`, "https://oneulstart.com").pathname), `${product} 결제는 시트를 연 창에서`);
-  assert.ok(leavesResultSheet("/plan/pay/result"));
-  for (const path of [...TALK_FRAME_PATHS, ...TALK_FRAME_EXTRA_PATHS]) assert.ok(leavesResultSheet(path), `${path} 는 시트를 연 창에서`);
-  for (const item of results.filter((one) => opensInSheet(one.href))) assert.ok(!leavesResultSheet(new URL(item.href, "https://oneulstart.com").pathname), `${item.href} 는 시트에 남는다`);
-  for (const tab of STUDIO_TABS) assert.equal(leavesResultSheet("/plan/studio", `?planId=p1&tab=${tab}`), tab === "chat", `작업실 ${tab} 칸 — 결과는 시트에 남고 대화는 시트를 연 창에서(계획서 · 홈페이지 주소는 서버가 작업실로 보낸다)`);
+  const cards = (["plan", "direction", "tasks", "homepage"] as const).map((what) => resultCard(what, "p1", "", "c1")).flatMap((card) => (card.kind === "result" ? [card.href] : []));
+  assert.equal(cards.length, 4, "대화의 결과 카드 — 모음함(files)만 시트가 아니라 그 탭으로 가는 링크다");
+  assert.match(code("app/plan/talk/TalkCards.tsx"), /what === "files" \? \{ href \} : \{ onClick: \(\) => onOpen\(\{ title, href \}\) \}/);
+  const opens = [...results.map((item) => item.href).filter(opensInSheet), ...cards, agentTaskHref("t1", "p1")];
+  // 누른 결과는 열린 그 자리에 남는다 — 시트가 뜨자마자 시트를 연 화면이 딴 데로 넘어가지 않는다
+  for (const href of opens) assert.ok(!leavesResultSheet(href, href), `${href} 는 시트에 남는다`);
+  for (const opened of opens) {
+    for (const product of SELLABLE_PRODUCTS) assert.ok(leavesResultSheet(`/plan/pay?product=${product}`, opened), `${product} 결제는 시트를 연 창에서`);
+    assert.ok(leavesResultSheet("/plan/pay/result", opened));
+    for (const path of [...TALK_FRAME_PATHS, ...TALK_FRAME_EXTRA_PATHS]) assert.ok(leavesResultSheet(path, opened), `${path} 는 시트를 연 창에서`);
+    for (const tab of STUDIO_TABS.filter((one) => one !== "chat")) assert.ok(!leavesResultSheet(`/plan/studio?planId=p1&tab=${tab}`, opened), `작업실 ${tab} 칸은 시트에 남는다(계획서 · 홈페이지 주소는 서버가 작업실로 보낸다)`);
+  }
+  for (const opened of ["/plan/document?planId=p1", "/plan/homepage?planId=p1"]) for (const query of ["&tab=chat", "&tab=chat&start=1", ""]) assert.ok(leavesResultSheet(`/plan/studio?planId=p1${query}`, opened), `작업실 대화 칸(${query || "칸 이름 없음"})은 시트를 연 창에서`);
   const studio = code("app/plan/studio/Studio.tsx");
-  assert.equal((studio.match(/if \(next === "chat" && openOutsideSheet\(/g) ?? []).length, 3, "작업실이 칸을 바꾸는 세 자리(주소가 바뀜 · selectTab · showTab) 모두");
-  assert.ok(leavesResultSheet("/plan/studio", "?planId=p1"), "칸 이름이 없는 작업실 주소는 대화 칸이다");
+  assert.equal((studio.match(/if \((?:next && )?openOutsideSheet\(/g) ?? []).length, 3, "작업실이 칸을 바꾸는 세 자리(주소가 바뀜 · selectTab · showTab) 모두");
   assert.equal((studio.match(/\bsetTab\(/g) ?? []).length, 3, "칸을 바꾸는 자리는 셋(주소가 바뀜 · selectTab · showTab) — 늘리면 시트 안 대화 칸도 막았는지 본다");
   assert.ok(code("app/plan/talk/TalkResultSheet.tsx").includes(RESULT_SHEET.slice(1, -1)), "시트 표식");
   assert.match(code("app/plan/layout.tsx"), /<ResultSheetGate><PlanShell>\{children\}<\/PlanShell><\/ResultSheetGate>/, "작업 화면 모두를 한 곳에서 지킨다");

@@ -12,17 +12,31 @@ import { onTalkFrame } from "./entry";
  */
 export const RESULT_SHEET = "[data-talk-sheet]";
 
-export const leavesResultSheet = (path: string, search = ""): boolean => path === "/plan/pay" || path.startsWith("/plan/pay/") || onTalkFrame(path) || (path === STUDIO_PATH && (studioTabParam(new URLSearchParams(search).get("tab")) ?? "chat") === "chat");
-
-/** 지금 문서가 결과물 시트 안이면 시트를 연 창, 아니면 null */
-export function resultSheetHost(): Window | null {
-  try { return window.frameElement?.closest(RESULT_SHEET) ? window.parent : null; } catch { return null; }
+/** 시트 안에 두지 않는 화면인가(주소는 /plan/… 또는 온전한 주소) */
+const outside = ({ pathname: path, searchParams }: URL): boolean => path === "/plan/pay" || path.startsWith("/plan/pay/") || onTalkFrame(path) || (path === STUDIO_PATH && (studioTabParam(searchParams.get("tab")) ?? "chat") === "chat");
+/**
+ * opened 를 열어 둔 시트가 href 로 가면 시트를 떠나야 하나.
+ * 시트가 처음부터 연 그 자리는 여는 쪽이 고른 결과라 남는다 — 대화의 '사업 방향' 카드가 여는 것이 작업실의 대화 칸이다.
+ */
+export function leavesResultSheet(href: string, opened: string): boolean {
+  const [to, from] = [href, opened].map((one) => new URL(one, "https://oneulstart.com"));
+  return outside(to) && !(to.pathname === from.pathname && outside(from));
 }
 
-/** 시트 안이면 시트를 연 창이 그 주소로 가고 true — 시트 밖이면 아무것도 하지 않고 false */
+/** 지금 문서가 결과물 시트 안이면 시트를 연 창과 시트가 연 주소, 아니면 null */
+export function resultSheetHost(): { host: Window; opened: string } | null {
+  try { const frame = window.frameElement; return frame?.closest(RESULT_SHEET) ? { host: window.parent, opened: frame.getAttribute("src") ?? "" } : null; } catch { return null; }
+}
+
+/** 시트 안에서 시트를 떠날 주소인가 — 시트 밖이면 늘 false */
+export function goesOutsideSheet(href: string): boolean {
+  const sheet = resultSheetHost();
+  return sheet !== null && leavesResultSheet(href, sheet.opened);
+}
+
+/** 시트를 떠날 주소면 시트를 연 창이 그리로 가고 true — 시트 밖이거나 시트에 남을 주소면 아무것도 하지 않고 false */
 export function openOutsideSheet(href: string): boolean {
-  const host = resultSheetHost();
-  if (!host) return false;
-  host.location.assign(new URL(href, window.location.href).href);
+  if (!goesOutsideSheet(href)) return false;
+  resultSheetHost()?.host.location.assign(new URL(href, window.location.href).href);
   return true;
 }

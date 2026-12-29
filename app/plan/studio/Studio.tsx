@@ -182,7 +182,7 @@ export default function Studio() {
     if (seenUrlTab.current === urlTab) return;
     seenUrlTab.current = urlTab;
     const next = studioTabParam(urlTab);
-    if (next === "chat" && openOutsideSheet(window.location.href)) return;
+    if (next && openOutsideSheet(window.location.href)) return;
     if (next) { tabSource.current = "link"; setTab(next); }
   }, [urlTab]);
   /* PC 에서 주소 탭이 '대화'일 때 오른쪽에 보일 칸 — 마지막으로 연 오른쪽 탭(처음엔 사업계획서) */
@@ -212,7 +212,7 @@ export default function Studio() {
      */
     const nextUrl = studioSwitchUrl(window.location.href, next, options.link);
     // 결과물 시트 안에는 결과만 — 대화 칸은 시트를 연 창에서 연다(lib/talk/result-sheet.ts)
-    if (next === "chat" && openOutsideSheet(nextUrl)) return;
+    if (openOutsideSheet(nextUrl)) return;
     if (nextUrl !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
       seenUrlTab.current = next;
       window.history.replaceState(null, "", nextUrl);
@@ -498,7 +498,7 @@ export default function Studio() {
     const url = new URL(window.location.href);
     if (url.searchParams.get("tab") !== next) {
       url.searchParams.set("tab", next);
-      if (next === "chat" && openOutsideSheet(url.href)) return;
+      if (openOutsideSheet(url.href)) return;
       seenUrlTab.current = next;
       window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     }
@@ -943,7 +943,7 @@ export default function Studio() {
     {!missing && <button type="button" className={styles.pane44} aria-label={`${headTo}${anyUnread ? " (새 소식)" : ""}`} title={chatOnly ? "대화를 마치면 열려요" : undefined} disabled={chatOnly || missing} onClick={() => selectTab(lastRight, { focus: "heading" })}>
       {headTo}{anyUnread && <i className={styles.dot} aria-hidden="true" />}
     </button>}
-  </header> : missing ? null : <header className={styles.mHead}>
+  </header> : missing ? null : <header className={styles.mHead} data-in-sheet={inSheet || undefined}>
     {/* 결과물 시트 안에서는 시트의 ✕ 하나로 닫는다 — 여기 ‹ 는 시트 안에 옛 작업실 대화를 한 번 더 열었다(2026-12-29 화면 점검) */}
     {!inSheet && <button type="button" className={styles.round44} aria-label={`대화로 돌아가기${unread.includes("chat") ? " (새 소식)" : ""}`} title="대화로 돌아가기" onClick={() => selectTab("chat", { focus: "heading" })}>
       <ChevronLeft aria-hidden="true" />{unread.includes("chat") && <i className={styles.dot} aria-hidden="true" />}
