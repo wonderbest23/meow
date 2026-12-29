@@ -1,15 +1,21 @@
 /*
  * 화면 규칙 start-door — 누가 어디서 열어도 첫 화면의 시작 단추가 실제로 시작되는 곳으로 간다(2026-12-25 사장님 "첫로딩부터 가입 … 쉽게 사용가능한지").
- *   PC(1440 · 컴퓨터 브라우저)   휴대폰 폭 틀 안 · 시작 단추 셋(머리줄 · 소개 · 바닥)이 /plan/talk 로 · App Store 단추는 QR 카드를 편다 · 글자 대비 · 넘침(공통 검사)
- *   안드로이드(375)             시작 단추가 /plan/talk 로 · App Store 단추 없음(받을 수 없다)
+ *   PC(1440 · 컴퓨터 브라우저)   휴대폰 폭 틀 안 · 시작 단추 셋(머리줄 · 소개 · 바닥)이 /plan/talk 로 · 가게 단추는 QR 카드를 편다 · 글자 대비 · 넘침(공통 검사)
+ *   안드로이드(375)             시작 단추 셋이 Play 의 우리 앱으로(2026-12-29 한국 공개) · Play 주소(.env.production)가 없으면 /plan/talk 로 · App Store 단추 없음(받을 수 없다)
+ *   Google Play 단추            Play 주소가 있으면 PC · 안드로이드 모두 하나, 없으면 없음
  *   로그인 없이 찾아보기        로그인 벽 없이 목록이 보이고, 일을 맡기면 그 일로 돌아오는 로그인 안내가 나온다
  * 판단 표는 scripts/web-app-only.test.ts · 소스 쪽은 scripts/intro-site-measured.test.ts · scripts/rule-guest-first-use.test.ts. 아이폰 표시는 scripts/ui-rules-intro-site.mjs 가 본다(가게로).
  */
+import { readFileSync } from "node:fs";
+
+// 화면이 읽는 것과 같은 한 곳(.env.production) — 띄울 때 환경값으로 덮어썼으면 그 값
+const PLAY = (process.env.NEXT_PUBLIC_PLAY_STORE_URL ?? readFileSync(new URL("../../.env.production", import.meta.url), "utf8").match(/^NEXT_PUBLIC_PLAY_STORE_URL=(.*)$/m)?.[1] ?? "").trim();
 const PC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 const DOORS = `(() => ({
-  starts: ["top", "store", "bottom"].map((place) => document.querySelector("[data-start-web=" + place + "]")?.getAttribute("href") ?? null),
+  starts: ["top", "store", "bottom"].map((place) => (document.querySelector("[data-start-web=" + place + "]") ?? document.querySelector("a[data-get-app=" + place + "]"))?.getAttribute("href") ?? null),
   apple: [...document.querySelectorAll("[data-get-app=store]")].filter((b) => /App Store/.test(b.innerText)).length,
+  play: [...document.querySelectorAll("[data-get-app=store]")].filter((b) => /Google Play/.test(b.innerText)).length,
   width: innerWidth,
 }))()`;
 
@@ -32,7 +38,9 @@ export default async function startDoorRule({ page: shared, BASE, width, mobile,
       await sleep(800);
       const seen = await page.evaluate(DOORS).catch(() => null);
       if (!seen) { at("검사 못 함: 첫 화면을 읽지 못했어요"); continue; }
-      if (seen.starts.some((href) => href !== "/plan/talk")) at(`시작 단추 셋이 대화로 가지 않아요(${JSON.stringify(seen.starts)})`);
+      const door = name === "안드로이드" && PLAY ? PLAY : "/plan/talk";
+      if (seen.starts.some((href) => href !== door)) at(`시작 단추 셋이 ${door} 로 가지 않아요(${JSON.stringify(seen.starts)})`);
+      if (seen.play !== (PLAY ? 1 : 0)) at(`Google Play 단추가 ${seen.play}개예요(Play 주소가 ${PLAY ? "있으면 하나" : "없으면 없음"})`);
       if (name === "PC" && seen.width > 430) at(`PC 인데 휴대폰 폭이 아니에요(${seen.width}px)`);
       if ((name === "PC") !== (seen.apple === 1)) at(`App Store 단추가 ${seen.apple}개예요(PC 는 QR 로 하나, 안드로이드는 없음)`);
       if (name === "PC") {

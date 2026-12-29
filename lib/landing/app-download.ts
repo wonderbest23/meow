@@ -5,7 +5,7 @@
  *           가운데 가게 단추 둘(App Store → Play 순서)은 어느 기기에서나 같은 순서 · 링크 · 새 창.
  *   PC      같은 단추들이 링크가 아니라 단추 — 누르면 QR 카드(358 · r35 · QR 223 · 안내 한 줄 · 가게 열기 링크 둘)가 단추 곁에 뜬다.
  * QR 은 한 장: https://oneulstart.com/download — 그 주소(app/download/route.ts)가 기기를 보고 가게로 보낸다.
- * Play: 안드로이드 앱이 아직 스토어에 없다. NEXT_PUBLIC_PLAY_STORE_URL(play.google.com 주소)이 있을 때만 Play 단추 · 링크를 보인다(사장님 차례 — 등록 뒤 넣는다).
+ * Play: 2026-12-29 한국에 공개됐다. 주소는 NEXT_PUBLIC_PLAY_STORE_URL(.env.production) 한 곳 — 값이 없거나 play.google.com 주소가 아니면 Play 단추 · 링크를 보이지 않는다.
  * 규칙 시험: scripts/web-app-only.test.ts
  */
 import { TALK_HOME } from "../talk/entry";
