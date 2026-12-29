@@ -225,6 +225,8 @@ export const DOMAIN_PURCHASE_PRODUCT_AMOUNT = DOMAIN_PRODUCT_AMOUNT + DOMAIN_PUR
 export const HOMEPAGE_MAKE_PRODUCT_NAME = "홈페이지 제작";
 export const HOMEPAGE_MAKE_PRODUCT_AMOUNT = 99_000;
 export const HOMEPAGE_MAKE_FIX_COUNT = 2;
+/** 제작 기간 — 결제일 다음 날부터 세어 처음 완성까지(대표 결정 2026-12-29 "7일로 넣어"). 결제 화면 · 약관 · 고객센터 답 · 처리함 마감일이 이 값을 읽는다 */
+export const HOMEPAGE_MAKE_DAYS = 7;
 /** 홈페이지 제작에 든 주소 1년 몫 — 2년째 갱신 값이자, 공개한 뒤 주소를 등록하기 전에 환불할 때 돌려주는 몫 */
 export const HOMEPAGE_MAKE_ADDRESS_AMOUNT = DOMAIN_PURCHASE_PRODUCT_AMOUNT;
 export const HOMEPAGE_CARE_PRODUCT_NAME = "홈페이지 관리";

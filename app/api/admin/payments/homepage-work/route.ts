@@ -51,7 +51,8 @@ async function list() {
   const all = await listHomepageWork();
   const rows = await Promise.all(all.map(order => row(order, all)));
   const waiting = (item: { state: string }) => (item.state === "paid" || item.state === "making" ? 0 : 1);
-  return rows.sort((a, b) => waiting(a) - waiting(b));
+  /* 할 일끼리는 먼저 결제한 것부터 — 마감이 가까운 순서다 */
+  return rows.sort((a, b) => waiting(a) - waiting(b) || (waiting(a) ? 0 : Date.parse(a.paidAt) - Date.parse(b.paidAt)));
 }
 
 export async function GET(request: Request) {

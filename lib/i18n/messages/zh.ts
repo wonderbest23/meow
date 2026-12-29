@@ -1000,6 +1000,7 @@ export const zh: Catalog = {
   "homepage.work.make.inquiry.value": "短信通知",
   "homepage.work.make.cancel": "公开前取消",
   "homepage.work.make.cancel.value": "全额退款",
+  "homepage.work.make.agree": "确认付款后开始制作",
   "homepage.work.make.buy": "委托",
   "homepage.work.make.next": "第二年起的网址",
   "homepage.work.make.next.value": "每年{price}",

@@ -8,7 +8,7 @@ import { askConfirm } from "../../../components/confirm-dialog";
 import { HomepageKitPanel } from "../../../components/homepage-kit-panel";
 import { LandingVisualBuilder } from "../../../components/landing-visual-builder";
 import type { LandingDraft } from "../../../lib/landing/domain";
-import { homepageWorkSms, type HomepageMakeState, type HomepageWork, type HomepageWorkKind } from "../../../lib/landing/homepage-work";
+import { homepageMakeDue, homepageMakeLate, homepageWorkSms, type HomepageMakeState, type HomepageWork, type HomepageWorkKind } from "../../../lib/landing/homepage-work";
 import styles from "../generation/page.module.css";
 import own from "./makes.module.css";
 
@@ -120,7 +120,7 @@ export default function HomepageMakesAdminPage() {
           <h2>{order.site?.name || "홈페이지 없음"}</h2>
           <strong className={own.state} data-wait={waits(order) || undefined}>{todo(order)}</strong>
         </header>
-        <p className={own.meta}>{order.kind === "make" ? "제작" : "관리"} · {order.amount.toLocaleString("ko-KR")}원 · {day(order.paidAt)} 결제{order.until ? ` · ${day(order.until)}까지` : ""}</p>
+        <p className={own.meta}>{order.kind === "make" ? "제작" : "관리"} · {order.amount.toLocaleString("ko-KR")}원 · {day(order.paidAt)} 결제{order.until ? ` · ${day(order.until)}까지` : ""}{order.kind === "make" && !order.work.readyAt ? <> · <b data-late={homepageMakeLate(order.paidAt, order.work) || undefined}>{day(homepageMakeDue(order.paidAt))} 마감</b></> : null}</p>
         <p className={own.meta}>{order.phone ?? "번호 없음"} · {order.email ?? "메일 없음"}</p>
         <Asked work={order.work} />
         <div className={own.actions}>

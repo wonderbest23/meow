@@ -7,6 +7,8 @@
 .state { flex: none; color: var(--app-muted); font-size: 14px; font-weight: 600; }
 .state[data-wait] { color: var(--app-danger); }
 .meta { margin: 0; color: var(--app-muted); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.meta b { color: var(--app-text); font-weight: 600; }
+.meta b[data-late] { color: var(--app-danger); }
 .asked { margin: 0; padding-top: 8px; font-size: 15px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 .asked b { display: block; color: var(--app-muted); font-size: 13px; font-weight: 600; }
 .asked[data-done] { color: var(--app-muted); }
