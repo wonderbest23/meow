@@ -10,7 +10,7 @@ import styles from "./PlanCheckout.module.css";
 import { ConsentList } from "../../../components/consent-list";
 import { payBackHref } from "../../../lib/plan-builder/journey";
 import { Spinner } from "../PlanLoading";
-import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, HOMEPAGE_CARE_DAYS, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_CARE_PRODUCT_NAME, HOMEPAGE_MAKE_ADDRESS_AMOUNT, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_MAKE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_PRODUCT_NAME } from "../../../lib/payments/domain";
+import { DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, HOMEPAGE_CARE_DAYS, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_CARE_PRODUCT_NAME, HOMEPAGE_MAKE_ADDRESS_AMOUNT, HOMEPAGE_MAKE_DAYS, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_MAKE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_PRODUCT_NAME } from "../../../lib/payments/domain";
 import { HOMEPAGE_WISH_MAX } from "../../../lib/landing/homepage-work";
 import { normalizePurchaseDomain, registrarOf, validateRegistrant } from "../../../lib/landing/domain-purchase";
 import { DomainRegistrantFields, NO_REGISTRANT } from "../../../components/domain-registrant-fields";
@@ -66,7 +66,7 @@ export default function PlanCheckout({ receiptByEmail = false, homepageWork = fa
   const COPY: Record<typeof product, { title: string; price: number; unit: string; rows: Array<[string, string]> }> = {
     domain: { title: "내 도메인 연결", price: DOMAIN_PRODUCT_AMOUNT, unit: "1년", rows: [START, ["제공 항목", "호스팅 · 보안 인증서"], ["준비 사항", "보유한 도메인"], ["도메인 연결", "홈페이지 공개 후"]] },
     "domain-purchase": { title: "도메인 구매 · 연결", price: DOMAIN_PURCHASE_PRODUCT_AMOUNT, unit: "1년", rows: [["도메인", purchaseDomain ?? ""], START, ["제공 항목", "첫해 등록 · 호스팅"], ["도메인 등록", /\.com$/.test(purchaseDomain ?? "") ? "보통 몇 분" : "영업일 1~2일"]] },
-    "homepage-make": { title: HOMEPAGE_MAKE_PRODUCT_NAME, price: HOMEPAGE_MAKE_PRODUCT_AMOUNT, unit: "1회 결제", rows: [[START[0], "결제 후 제작"], ["도메인", "1년 · 공개 후 등록"], ["검색 등록", "네이버 · 구글 신청 대행"], ["수정 횟수", `${HOMEPAGE_MAKE_FIX_COUNT}회`]] },
+    "homepage-make": { title: HOMEPAGE_MAKE_PRODUCT_NAME, price: HOMEPAGE_MAKE_PRODUCT_AMOUNT, unit: "1회 결제", rows: [["제작 기간", `결제 후 ${HOMEPAGE_MAKE_DAYS}일 이내`], ["도메인", "1년 · 공개 후 등록"], ["검색 등록", "네이버 · 구글 신청 대행"], ["수정 횟수", `${HOMEPAGE_MAKE_FIX_COUNT}회`]] },
     "homepage-care": { title: HOMEPAGE_CARE_PRODUCT_NAME, price: HOMEPAGE_CARE_PRODUCT_AMOUNT, unit: `${HOMEPAGE_CARE_DAYS}일`, rows: [[START[0], "결제 즉시 · 이용 중이면 연장"], ["수정 횟수", `${HOMEPAGE_CARE_FIX_COUNT}회`], ["자동 결제", "없음"]] },
   };
   /** 취소 · 환불 — 결제 전에 읽어야 하는 한도만 짧게. 전문은 그 줄의 ›(환불 기준) */
@@ -307,7 +307,7 @@ export default function PlanCheckout({ receiptByEmail = false, homepageWork = fa
               { key: "service", label: "이용약관 동의", href: "/terms" },
               { key: "privacy", label: "개인정보 수집·이용 동의", href: "/privacy" },
               { key: "aiLimitations", label: "인공지능·국외 처리 안내 확인", href: "/ai-notice" },
-              { key: "digitalSupply", label: "결제 즉시 제공 시작 확인" },
+              { key: "digitalSupply", label: isMake ? t("homepage.work.make.agree") : "결제 즉시 제공 시작 확인" },
               { key: "refund", label: "취소·환불 기준 동의", href: "/refund", note: REFUND[product] },
               ...(isDomainPurchase ? [{ key: REGISTRANT_KEY, label: "명의자 정보 제공 동의", href: "/privacy", note: t(`domain.registrar.${registrarOf(purchaseDomain)}`) }] : []),
             ]} values={{ ...agreements, [REGISTRANT_KEY]: sharesRegistrant }} onChange={(next) => {

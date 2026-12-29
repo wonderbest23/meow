@@ -1000,6 +1000,7 @@ export const ja: Catalog = {
   "homepage.work.make.inquiry.value": "SMSでお知らせ",
   "homepage.work.make.cancel": "公開前の取り消し",
   "homepage.work.make.cancel.value": "全額返金",
+  "homepage.work.make.agree": "決済後に制作が始まることを確認",
   "homepage.work.make.buy": "任せる",
   "homepage.work.make.next": "翌年のアドレス",
   "homepage.work.make.next.value": "1年 {price}",

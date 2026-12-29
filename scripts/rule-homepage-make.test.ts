@@ -12,6 +12,7 @@
  *  ⑪ 공개 뒤 주소 몫만 돌려준 주문 — 만든 홈페이지와 홈페이지 관리는 남고, 주소와 다시 팔기만 닫힌다
  *  ⑫ 돈을 두 번 받지 않고, 동시에 눌러도 한쪽 기록이 사라지지 않고, 공개 기록이 실패해도 다시 맞춘다
  *  ⑬ 고객센터 답 · 상담 도우미의 가격은 파는 날에 저절로 바뀐다(앱에서는 언제나 값이 없다)
+ *  ⑭ 제작 기간(결제 후 며칠 이내)은 lib/payments/domain.ts 한 값 — 결제 화면 · 약관 · 환불 기준 · 고객센터 답 · 처리함의 마감일이 같이 읽는다(2026-12-29 사장님 "7일로 넣어")
  *  ⑩ 파는 상품의 결제 문자는 문자 서버가 아는 이름으로 간다(모르는 이름이면 문자가 통째로 거절된다)
  */
 import assert from "node:assert/strict";
@@ -301,6 +302,36 @@ async function main() {
       await sendRelayV4({ endpoint: "https://relay.example.invalid", secret: "x".repeat(40), mode: "test" } as never, { eventId: await stableEventId(product), eventType: "payment-receipt", recipient: "01000000000", params: { product, orderId: "PB-1" } }, (async (_url: unknown, init?: RequestInit) => { sent = JSON.parse(String(init?.body)); return Response.json({}); }) as typeof fetch);
       assert.ok(known.includes(sent.params?.product ?? ""), `${product} → ${sent.params?.product}`); assert.equal(sent.params?.orderId, "PB-1");
     }
+  });
+
+  await rule("⑭ 제작 기간은 한 값 — 결제 화면 · 약관 · 환불 기준 · 고객센터 답 · 처리함 마감일이 같다", async () => {
+    const days = price.HOMEPAGE_MAKE_DAYS;
+    assert.ok(Number.isInteger(days) && days > 0, "제작 기간 값");
+    /* 손님이 읽는 글 — 값을 손으로 적지 않는다(값을 바꾸면 네 곳이 같이 바뀐다) */
+    assert.match(read("app/plan/pay/PlanCheckout.tsx"), /\["제작 기간", `결제 후 \$\{HOMEPAGE_MAKE_DAYS\}일 이내`\]/, "결제 화면: 제작 기간 줄");
+    /* 며칠 걸리는 상품에 '즉시 제공'을 확인하라고 하지 않는다 — 제공이 시작되는 때를 말하는 동의 줄도 상품에 맞춘다 */
+    assert.match(read("app/plan/pay/PlanCheckout.tsx"), /key: "digitalSupply", label: isMake \? t\("homepage\.work\.make\.agree"\) : "결제 즉시 제공 시작 확인"/, "결제 화면: 제공 시작 확인 줄");
+    const { ko } = await import("../lib/i18n/messages/ko"); assert.ok(/제작/.test(ko["homepage.work.make.agree"]) && !/즉시/.test(ko["homepage.work.make.agree"]), "제공 시작 확인 줄은 제작이 시작된다는 말이다");
+    const promise = `결제일부터 ${days}일 이내에 홈페이지를 완성`, web = legal.defaultPlatformLegalSettings;
+    for (const type of ["terms", "refund", "business"] as const) assert.ok(JSON.stringify(legal.createLegalDocument(type, web)).includes(promise), `${type}: 제작 기간`);
+    const eight = legal.createLegalDocument("terms", web).sections.find((section) => section.title.startsWith("8. "))!;
+    assert.ok(eight.items?.some((item) => item.includes(promise) && item.includes("결제일은 세지 않") && item.includes("수정에 걸리는 기간")), "약관 8조: 어디서부터 무엇까지 세는지");
+    /* 약관에서 '제작이 완료'는 손님이 공개한 때다 — 기간 약속은 '완성'이라고 써서 같은 말이 두 뜻이 되지 않게 */
+    assert.ok(eight.items!.some((item) => item.includes("공개하면 제작이 완료된 것으로")) && !eight.items!.some((item) => item.includes("일 이내에") && item.includes("제작을 완료")), "약관 8조: 완료라는 말은 하나의 뜻");
+    for (const type of ["terms", "refund", "business"] as const) assert.ok(!JSON.stringify(legal.createLegalDocument(type, web, { inApp: true })).includes("홈페이지 제작은 결제가"), `${type}: 앱 안 글의 제공 시기에는 앱에서 팔지 않는 상품이 없다`);
+    const { faqAnswer, supportFaqCategories, supportKnowledgeText } = await import("../lib/support-chat/faq");
+    const answers = (inApp: boolean, onSale: boolean) => [...supportFaqCategories.flatMap((category) => category.items).map((item) => faqAnswer(item, inApp, onSale)), supportKnowledgeText("제작", { inApp, onSale })].join("\n"), said = `결제일부터 ${days}일 이내`;
+    assert.ok(answers(false, true).includes(said) && supportKnowledgeText("제작", { onSale: true }).includes(said), "고객센터 · 상담 도우미: 제작 기간");
+    assert.ok(!answers(false, false).includes(said) && !answers(true, true).includes(said), "파는 날 전 · 앱 안에서는 말하지 않는다");
+    /* 마감일 — 한국 날짜로 결제일 다음 날부터 세어 그날이 끝날 때까지 */
+    const due = (at: string) => new Date(work.homepageMakeDue(at)).getTime(), end = Date.parse("2027-01-12T00:00:00+09:00") + (days + 1) * 86_400_000;
+    for (const at of ["2027-01-12T00:00:00+09:00", "2027-01-12T08:59:00+09:00", "2027-01-12T09:00:00+09:00", "2027-01-12T23:59:59+09:00"]) assert.equal(due(at), end - 1, `${at} 결제`);
+    const paidAt = "2027-01-12T10:00:00+09:00", ready = step("make", empty, start, done);
+    for (const undone of [empty, step("make", empty, start)]) { assert.equal(work.homepageMakeLate(paidAt, undone, end - 1), false, "마감일 안"); assert.equal(work.homepageMakeLate(paidAt, undone, end), true, "마감일이 지남"); }
+    for (const kept of [ready, step("make", ready, fix), step("make", ready, approve)]) assert.equal(work.homepageMakeLate(paidAt, kept, end), false, "한 번 완성했으면 지킨 것 — 수정은 기간 밖");
+    const admin = read("app/admin/makes/page.tsx");
+    assert.ok(admin.includes("homepageMakeDue(order.paidAt)") && admin.includes("homepageMakeLate(order.paidAt, order.work)"), "처리함: 마감일과 늦음을 같은 셈으로 보인다");
+    assert.match(read("app/api/admin/payments/homepage-work/route.ts"), /waiting\(a\) - waiting\(b\) \|\| \(waiting\(a\) \? 0 : Date\.parse\(a\.paidAt\) - Date\.parse\(b\.paidAt\)\)/, "처리함: 할 일은 마감이 가까운 것부터");
   });
 
   if (failures.length) { console.log(`${failures.length}개 규칙이 지켜지지 않아요`); process.exit(1); }

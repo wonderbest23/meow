@@ -1012,6 +1012,7 @@ export const ko = {
   "homepage.work.make.inquiry.value": "문자",
   "homepage.work.make.cancel": "공개 전 취소",
   "homepage.work.make.cancel.value": "전액 환불",
+  "homepage.work.make.agree": "결제 후 제작 시작 확인",
   "homepage.work.make.buy": "제작 신청하기",
   "homepage.work.make.next": "도메인 연장",
   "homepage.work.make.next.value": "1년 {price}",

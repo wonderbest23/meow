@@ -1000,6 +1000,7 @@ export const vi: Catalog = {
   "homepage.work.make.inquiry.value": "Báo qua tin nhắn",
   "homepage.work.make.cancel": "Hủy trước khi công khai",
   "homepage.work.make.cancel.value": "Hoàn tiền toàn bộ",
+  "homepage.work.make.agree": "Xác nhận bắt đầu làm sau khi thanh toán",
   "homepage.work.make.buy": "Giao việc",
   "homepage.work.make.next": "Địa chỉ từ năm thứ hai",
   "homepage.work.make.next.value": "{price} một năm",

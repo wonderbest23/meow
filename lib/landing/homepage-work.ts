@@ -1,4 +1,4 @@
-import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_MAKE_ADDRESS_AMOUNT, HOMEPAGE_CARE_DAYS, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_RENEW_DAYS, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_WORK_SALE_FROM } from "../payments/domain";
+import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_MAKE_ADDRESS_AMOUNT, HOMEPAGE_CARE_DAYS, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_RENEW_DAYS, HOMEPAGE_MAKE_DAYS, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_WORK_SALE_FROM } from "../payments/domain";
 
 /*
  * 홈페이지 제작 · 홈페이지 관리 — 일의 단계(순수 함수, 화면과 서버가 같이 쓴다).
@@ -117,6 +117,15 @@ export function stepHomepageWork(kind: HomepageWorkKind, work: HomepageWork, act
 }
 
 const DAY = 86_400_000;
+const KST = 9 * 3_600_000;
+/** 제작 마감 — 결제일(한국 날짜) 다음 날부터 세어 마지막 날이 끝나는 때. 약관 8조와 같은 셈 */
+export function homepageMakeDue(paidAt: string): string {
+  const paidDay = Math.floor((Date.parse(paidAt) + KST) / DAY);
+  return new Date((paidDay + HOMEPAGE_MAKE_DAYS + 1) * DAY - KST - 1).toISOString();
+}
+/** 마감이 지났는데 아직 한 번도 완성을 알리지 않았는지 — 완성 뒤의 수정은 제작 기간 밖이다 */
+export const homepageMakeLate = (paidAt: string, work: HomepageWork, now = Date.now()) => !work.readyAt && now > Date.parse(homepageMakeDue(paidAt));
+
 /**
  * 홈페이지 관리의 기간 — 결제 순서대로, 각 30일은 '결제일'과 '그때까지의 끝나는 날' 중 늦은 날부터 센다(미리 사도 남은 날이 사라지지 않게).
  */

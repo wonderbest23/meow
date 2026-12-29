@@ -1000,6 +1000,7 @@ export const en: Catalog = {
   "homepage.work.make.inquiry.value": "Sent by text",
   "homepage.work.make.cancel": "Cancel before publishing",
   "homepage.work.make.cancel.value": "Full refund",
+  "homepage.work.make.agree": "I understand work starts after payment",
   "homepage.work.make.buy": "Hand it over",
   "homepage.work.make.next": "Address from year two",
   "homepage.work.make.next.value": "{price} a year",

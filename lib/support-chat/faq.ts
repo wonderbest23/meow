@@ -1,6 +1,6 @@
 import { withIeyo } from "../josa";
 import { homepageWorkOnSale } from "../landing/homepage-work";
-import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, HOMEPAGE_CARE_DAYS, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_MAKE_PRODUCT_AMOUNT, PLAN_FREE_DAILY_LIMIT } from "../payments/domain";
+import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, HOMEPAGE_CARE_DAYS, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_DAYS, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_MAKE_PRODUCT_AMOUNT, PLAN_FREE_DAILY_LIMIT } from "../payments/domain";
 import { PPT_GENERATION_VERIFIED } from "../plan-builder/deck-availability";
 import { journeyStepsText } from "../plan-builder/journey-steps";
 import { PUBLIC_SAMPLE } from "../plan-builder/sample-id";
@@ -20,7 +20,7 @@ const FREE_RULE = `사업계획서도 로그인하면 전체를 무료로 써 �
 const FILES = PPT_GENERATION_VERIFIED ? "PDF·Word·발표용 PPT" : "PDF·Word";
 /* 홈페이지 제작 · 관리의 값과 들어 있는 것 — 파는 날부터 고객센터와 상담 도우미가 함께 쓴다 */
 const SALE_PRICES = `홈페이지 제작 ${won(HOMEPAGE_MAKE_PRODUCT_AMOUNT)}(1회), 홈페이지 관리 ${won(HOMEPAGE_CARE_PRODUCT_AMOUNT)}(${HOMEPAGE_CARE_DAYS}일), 내 도메인 연결 ${won(DOMAIN_PRODUCT_AMOUNT)}(1년)`;
-const SALE_SCOPE = `홈페이지 제작은 담당자가 홈페이지를 만들어 드리는 상품이에요. 도메인 1년, 네이버·구글 검색 등록, 수정 ${HOMEPAGE_MAKE_FIX_COUNT}회를 포함해요. 홈페이지 관리는 ${HOMEPAGE_CARE_DAYS}일 동안 수정 ${HOMEPAGE_CARE_FIX_COUNT}회를 해 드려요.`;
+const SALE_SCOPE = `홈페이지 제작은 담당자가 결제일부터 ${HOMEPAGE_MAKE_DAYS}일 이내에 홈페이지를 만들어 드리는 상품이에요. 도메인 1년, 네이버·구글 검색 등록, 수정 ${HOMEPAGE_MAKE_FIX_COUNT}회를 포함해요. 홈페이지 관리는 ${HOMEPAGE_CARE_DAYS}일 동안 수정 ${HOMEPAGE_CARE_FIX_COUNT}회를 해 드려요.`;
 /* 앱 안 결제 안내 — 앱에서는 지금 파는 상품이 없다(2026-12-27). 카드·웹 결제는 말하지 않는다(App Store 3.1.1) */
 const APP_PAY_METHOD = "앱에서는 결제할 것이 없어요. 대화와 사업계획서, 홈페이지 만들기가 모두 무료예요.";
 const APP_REFUND = "앱에서 결제한 주문의 환불은 결제한 스토어(아이폰은 Apple App Store, 안드로이드는 Google Play)에 신청해요. 아이폰은 Apple 문제 신고 페이지(reportaproblem.apple.com), 안드로이드는 Google Play 주문 내역에서 신청하고, 환불 여부는 스토어가 정해요. 상품별 기준은 취소·환불 안내에서 볼 수 있어요.";

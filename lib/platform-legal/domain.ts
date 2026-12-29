@@ -2,7 +2,7 @@ import { withEul } from "../josa";
 import { z } from "zod";
 import {
   CUSTOM_HOMEPAGE_FROM_AMOUNT, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PRODUCT_NAME, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_NAME, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT,
-  HOMEPAGE_CARE_DAYS, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_CARE_PRODUCT_NAME, HOMEPAGE_CARE_RENEW_DAYS, HOMEPAGE_MAKE_ADDRESS_AMOUNT, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_MAKE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_PRODUCT_NAME, HOMEPAGE_WORK_SALE_FROM, PLAN_FREE_DAILY_LIMIT,
+  HOMEPAGE_CARE_DAYS, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_CARE_PRODUCT_NAME, HOMEPAGE_CARE_RENEW_DAYS, HOMEPAGE_MAKE_ADDRESS_AMOUNT, HOMEPAGE_MAKE_DAYS, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_MAKE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_PRODUCT_NAME, HOMEPAGE_WORK_SALE_FROM, PLAN_FREE_DAILY_LIMIT,
   TOKEN_PACK_AMOUNT, TOKEN_PACK_NAME, TOKEN_PACK_TOKENS, TOKEN_VALIDITY_DAYS,
 } from "../payments/domain";
 import { RETENTION_DAYS } from "../retention/rules";
@@ -99,7 +99,7 @@ export const defaultPlatformLegalSettings: PlatformLegalSettings = {
   overseasRefusalImpact: "인공지능 처리를 원하지 않으면 해당 생성 기능을 사용하지 않을 수 있습니다. 이 경우 기본 계산·서식 기능은 이용할 수 있지만 맞춤 문장·이미지 생성은 제한됩니다.",
   refundBeforeSupply: "사업계획서는 무료로 제공하므로 환불할 금액이 없습니다. 예전에 결제한 사업계획서는 작성이 시작되지 못했거나 작성이 실패하면 전액 환불됩니다. 카드 결제는 카드 승인 취소로 돌려드리며, 승인 전이라면 주문을 바로 취소할 수 있습니다.",
   refundAfterSupply: "예전에 결제한 사업계획서는 이용자 입력에 맞춘 인공지능 작성이 시작된 뒤에는 AI 작성 비용이 들어 환불되지 않습니다. 제3자에게 재판매할 수 없는 맞춤 결과물이 만들어지므로, 전자상거래법 제17조 제2항에 따라 단순 변심에 따른 청약철회와 환불이 제한됩니다. 다만 약정한 핵심 결과물이 제공되지 않았거나 표시·광고 또는 계약 내용과 다르게 제공된 경우, 정상 이용할 수 없는 중대한 하자가 합리적인 기간 안에 고쳐지지 않은 경우와 그 밖에 관계 법령이 보장하는 경우에는 재제공, 일부 환급 또는 전액 환급을 요청할 수 있습니다.",
-  serviceSupplyTiming: "사업계획서의 맞춤 작성(인공지능 호출)은 로그인한 이용자가 사업계획서 만들기 버튼을 누를 때 시작합니다. 도메인 연결·호스팅은 신용·체크카드 결제가 NicePay(나이스페이먼츠)에서 승인되는 즉시 이용할 수 있습니다. 홈페이지 제작은 결제가 승인되면 담당자가 제작을 시작하고 완료되면 알리며, 홈페이지 관리는 결제가 승인되는 즉시(이미 관리 기간이면 그 기간이 끝나는 날부터) 시작합니다.",
+  serviceSupplyTiming: `사업계획서의 맞춤 작성(인공지능 호출)은 로그인한 이용자가 사업계획서 만들기 버튼을 누를 때 시작합니다. 도메인 연결·호스팅은 신용·체크카드 결제가 NicePay(나이스페이먼츠)에서 승인되는 즉시 이용할 수 있습니다. 홈페이지 제작은 결제가 승인되면 담당자가 시작해 결제일부터 ${HOMEPAGE_MAKE_DAYS}일 이내에 홈페이지를 완성하고 알리며, 홈페이지 관리는 결제가 승인되는 즉시(이미 관리 기간이면 그 기간이 끝나는 날부터) 시작합니다.`,
   legalReviewConfirmed: false,
   openAiRegionConfirmed: false,
   infrastructureRegionConfirmed: false,
@@ -272,6 +272,7 @@ const DOMAIN_PURCHASE_REFUND_ITEMS = [
 /* 홈페이지 제작 · 홈페이지 관리 — 단계와 환불 셈은 lib/landing/homepage-work.ts 와 같다(scripts/rule-homepage-make.test.ts) */
 const HOMEPAGE_WORK_ITEMS = [
   `${HOMEPAGE_MAKE_PRODUCT_NAME} 상품은 담당자가 이용자의 사업 정보와 요청사항에 맞춰 홈페이지 하나를 제작하는 상품입니다. 제작 후 수정 ${HOMEPAGE_MAKE_FIX_COUNT}회, 도메인 1년, 네이버·구글 검색 등록 신청 대행을 포함합니다.`,
+  `담당자는 결제일부터 ${HOMEPAGE_MAKE_DAYS}일 이내에 홈페이지를 완성하고 이용자에게 알립니다. 결제일은 세지 않으며, 완성을 알린 뒤 요청한 수정에 걸리는 기간은 포함하지 않습니다.`,
   "담당자는 제작하거나 수정하는 동안에만 이용자의 홈페이지 초안을 열어 작업합니다. 제작 중에는 홈페이지를 새로 공개할 수 없습니다.",
   "이용자가 완성된 홈페이지를 확인하고 공개하면 제작이 완료된 것으로 봅니다. 수정은 공개하기 전에 요청합니다.",
   "수정 1회는 이용자가 한 번에 모아 보낸 글·사진·색·배치 수정 요청 한 건입니다. 예약이나 결제 같은 기능을 새로 개발하는 작업은 포함하지 않습니다.",
