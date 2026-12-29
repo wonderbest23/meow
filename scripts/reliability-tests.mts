@@ -473,6 +473,9 @@ suites.push("rule-model-map"); // AI 모델 이름과 요금은 표 한 곳(lib/
 suites.push("rule-plan-exam"); // 새 모델 견주기 시험지는 늘 돌아간다 — 가짜 AI 로 0원, 편당 쓰기 · 검토 두 번
 suites.push("rule-llm-short-wait-no-schema"); // 2026-12-28 운영 첫 마디 — 짧게 기다리는 AI 호출에는 준비 시간이 드는 답 모양 틀을 보내지 않는다
 suites.push("rule-saved-shop-used"); // 저장된 우리 가게 값은 이미 말한 값 — 표의 모든 일에 그대로 실리고 "말씀하신 적이 없다"고 하지 않는다(2026-12-28 운영: 저장된 지역이 있는데 근무지를 비움)
+suites.push("rule-all-registered"); // 규칙 시험은 모두 이 목록에 있다 — 만들고 안 넣으면 PR 에서 한 번도 안 돈다(2026-12-29: 넷이 빠져 있었다)
+suites.push("rule-files-open-result"); // 모음함에서 누른 결과는 그 자리에서 열린다 — 대화로 "홈페이지 만들어 줘"를 보내지 않는다 · 결과 시트 안의 결제는 화면 전체로(2026-12-29 운영 앱)
+suites.push("rule-amount-shape", "rule-list-item-head-kept", "rule-price-kind-values", "rule-outbound-tap-never-freezes"); // 만들 때 목록에 안 넣어 안 돌던 넷(12-07 · 12-20)
 suites.push("rule-common-base"); // 공통 기준(2026-12-27 사장님 "애초에 맨 위에 공통 기준을 사업이라는 메커니즘으로") — 맡긴 일은 무엇이든 하려는 것 · 우리 가게 · 어느 가게나 지킬 것 · 찾은 곳을 나란히 놓고 한다. 새 일감은 표에 넣어야 통과
 for (const suite of suites) {
   const url = new URL(`./${suite}.test.${["business-intake-ui", "chat-timeline", "brainwave-business-render", "landing-layout-seo-s3"].includes(suite) ? "tsx" : "ts"}`, import.meta.url).href;

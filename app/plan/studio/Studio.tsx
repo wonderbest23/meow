@@ -44,6 +44,8 @@ import { JourneyGuideTurn } from "../chat/intake-ui/JourneyGuideTurn";
 import { GUIDE_PARAM, journeyGuide, journeyGuideContext, readJourneyGuide } from "../../../lib/plan-builder/journey-guides";
 import { PopMenu, type PopMenuItem } from "./PopMenu";
 import { BizMenu, PageSelect, ToolButton, type PageOption } from "./StudioBars";
+import { useGoesOutsideSheet } from "../../../components/result-sheet-gate";
+import { openOutsideSheet } from "../../../lib/talk/result-sheet";
 
 /*
  * 오른쪽 칸(계획서 · 홈페이지 · 사업 관리)은 그 칸을 처음 열 때 받는다 — 새 대화 첫 화면에는 필요 없는데 처음부터 함께 받아
@@ -180,6 +182,7 @@ export default function Studio() {
     if (seenUrlTab.current === urlTab) return;
     seenUrlTab.current = urlTab;
     const next = studioTabParam(urlTab);
+    if (next && openOutsideSheet(window.location.href)) return;
     if (next) { tabSource.current = "link"; setTab(next); }
   }, [urlTab]);
   /* PC 에서 주소 탭이 '대화'일 때 오른쪽에 보일 칸 — 마지막으로 연 오른쪽 탭(처음엔 사업계획서) */
@@ -187,6 +190,8 @@ export default function Studio() {
   useEffect(() => { if (tab !== "chat") setLastRight(tab); }, [tab]);
   const rightTab: RightTab = tab === "chat" ? lastRight : tab;
   const wide = useSyncExternalStore(subscribeWide, readWide, serverWide);
+  // 결과물 시트 안이고 대화 칸이 이 시트의 결과가 아니면 — 대화로 돌아가는 단추를 두지 않는다(닫는 길은 시트의 ✕ 하나)
+  const chatOutside = useGoesOutsideSheet(() => studioHref(planId, "chat"));
 
   const headings = useRef<Partial<Record<StudioTab, HTMLHeadingElement | null>>>({});
   /* PC 대화 열 접기(머리 '패널 접기') — 미리보기 판이 넓어진다. 대화로 고치기를 부르면 다시 편다 */
@@ -207,6 +212,8 @@ export default function Studio() {
      * 링크로 온 것이면 그 링크의 값과 해시만 싣는다 — 탭을 그냥 누르면 모두 지운다(studioSwitchUrl).
      */
     const nextUrl = studioSwitchUrl(window.location.href, next, options.link);
+    // 결과물 시트 안에는 결과만 — 대화 칸은 시트를 연 창에서 연다(lib/talk/result-sheet.ts)
+    if (openOutsideSheet(nextUrl)) return;
     if (nextUrl !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
       seenUrlTab.current = next;
       window.history.replaceState(null, "", nextUrl);
@@ -492,6 +499,7 @@ export default function Studio() {
     const url = new URL(window.location.href);
     if (url.searchParams.get("tab") !== next) {
       url.searchParams.set("tab", next);
+      if (openOutsideSheet(url.href)) return;
       seenUrlTab.current = next;
       window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     }
@@ -936,11 +944,12 @@ export default function Studio() {
     {!missing && <button type="button" className={styles.pane44} aria-label={`${headTo}${anyUnread ? " (새 소식)" : ""}`} title={chatOnly ? "대화를 마치면 열려요" : undefined} disabled={chatOnly || missing} onClick={() => selectTab(lastRight, { focus: "heading" })}>
       {headTo}{anyUnread && <i className={styles.dot} aria-hidden="true" />}
     </button>}
-  </header> : missing ? null : <header className={styles.mHead}>
-    <button type="button" className={styles.round44} aria-label={`대화로 돌아가기${unread.includes("chat") ? " (새 소식)" : ""}`} title="대화로 돌아가기" onClick={() => selectTab("chat", { focus: "heading" })}>
+  </header> : missing ? null : <header className={styles.mHead} data-chat-outside={chatOutside || undefined}>
+    {/* 결과물 시트 안에서는 시트의 ✕ 하나로 닫는다 — 여기 ‹ 는 시트 안에 옛 작업실 대화를 한 번 더 열었다(2026-12-29 화면 점검) */}
+    {!chatOutside && <button type="button" className={styles.round44} aria-label={`대화로 돌아가기${unread.includes("chat") ? " (새 소식)" : ""}`} title="대화로 돌아가기" onClick={() => selectTab("chat", { focus: "heading" })}>
       <ChevronLeft aria-hidden="true" />{unread.includes("chat") && <i className={styles.dot} aria-hidden="true" />}
-    </button>
-    <PopMenu align="center" buttonClassName={styles.namePill} buttonLabel={`${pageOptions.find(item => item.id === rightTab)?.label ?? ""} — 페이지 변경 · 도구${anyUnread ? " (새 소식)" : ""}`} buttonTitle="페이지 변경 · 도구" menuLabel="미리보기 메뉴"
+    </button>}
+    <PopMenu align={chatOutside ? "start" : "center"} buttonClassName={styles.namePill} buttonLabel={`${pageOptions.find(item => item.id === rightTab)?.label ?? ""} — 페이지 변경 · 도구${anyUnread ? " (새 소식)" : ""}`} buttonTitle="페이지 변경 · 도구" menuLabel="미리보기 메뉴"
       label={<><span className={styles.bizTitle}>{pageOptions.find(item => item.id === rightTab)?.label}</span><ChevronDown aria-hidden="true" />{RIGHT_TABS.some(id => unread.includes(id) && id !== rightTab) && <i className={styles.dot} aria-hidden="true" />}</>}
       groups={[
         { key: "pages", heading: "페이지", items: pageOptions.map(item => ({ key: item.id, label: item.label, current: item.id === rightTab, title: item.locked ?? undefined, ariaLabel: `${item.label}${item.done ? " (완료)" : ""}${item.locked ? ` (${item.locked})` : ""}${item.unread ? " (새 소식)" : ""}`, onSelect: () => pickPage(item.id) })) },

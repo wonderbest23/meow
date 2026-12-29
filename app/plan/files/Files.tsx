@@ -2,19 +2,22 @@
 
 import Link from "next/link";
 import { ImageViewer } from "../../../components/image-viewer";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { LineArt } from "../../../components/line-art";
 import { fileArtUrl } from "../../../lib/files/art";
 import { Camera, ChevronRight, FileArchive, FileStack, FileText, Globe, ImageIcon, LayoutGrid, Plus, Stamp } from "lucide-react";
+import { ScreenCover } from "../../../components/screen-cover";
 import { TalkSideScreen } from "../../../components/talk-side-screen";
 import { TalkSheet } from "../../../components/talk-sheet";
-import { fileGroups, fileItems, siteMedia, siteState, type FileKind, type FileSite, type HomepageState, type MediaItem } from "../../../lib/files/items";
+import { fileGroups, fileItems, opensInSheet, siteMedia, siteState, type FileKind, type FileSite, type HomepageState, type MediaItem } from "../../../lib/files/items";
 import { isPlaceholderPhoto } from "../../../lib/landing/domain";
 import { hydrateFromServer, isSamplePlan, loadState, type Plan } from "../../../lib/plan-builder/plan-store";
 import { talkAskHref } from "../../../lib/talk/asks";
 import { ARTIFACT_SHEET_ROWS, artifactFileItems, artifactMediaItems, type ArtifactFileItem, type ArtifactMediaItem } from "../../../lib/artifacts/sheet";
 import { queueTalkSend, SEND_KEYS } from "../../../lib/talk/send-once";
+import { useBackLayer } from "../../../lib/client/back-stack";
 import { usePress } from "../talk/TalkPress";
+import { TalkResultSheet } from "../talk/TalkResultSheet";
 import { FileMenu, type FileMenuTarget } from "./FileMenu";
 import type { ArtifactKind, ArtifactSummary } from "../../../lib/artifacts/types";
 import styles from "./files.module.css";
@@ -26,7 +29,7 @@ import { FILES_FRAME, FilesHead } from "./FilesHead";
  *   흰 바탕 · 큰 제목 줄(오른쪽 '+ 만들기' 글자 단추) · 나눔 단추 2칸(파일 · 미디어) · 비었으면 가운데 빈 상태 + [만들기] → 만들기 시트(종류 3줄).
  *   만들기 단추는 한 화면에 하나 — 빈 파일 칸은 가운데 것만, 그 밖에는 제목 줄 것만(2026-12-29 화면 점검).
  *   우리 모양(2026-12-08 사장님 "카피캣 소리 듣고 싶지 않다" — lib/look/own-look.json files.*): 참고 앱의 오른쪽 아래 떠 있는 + 원 대신 제목 줄 글자 단추 · 시트 제목 · 문서 줄 설명.
- *   파일   이 계정의 사업계획서 · 홈페이지 · 시작 준비(lib/files/items.ts) — 날짜 묶음, 누르면 그 결과 화면. 사업 목록은 기존 저장본(hydrateFromServer), 홈페이지는 /api/plan/landing.
+ *   파일   이 계정의 사업계획서 · 홈페이지 · 시작 준비(lib/files/items.ts) — 날짜 묶음, 누르면 그 결과가 열린다(ResultLink). 사업 목록은 기존 저장본(hydrateFromServer), 홈페이지는 /api/plan/landing.
  *   미디어 홈페이지에 넣은 사진 — 없으면 빈 상태.
  *   만들기 시트 3줄(사업계획서 · 홈페이지 · 서류)은 대화 초안 주소(?ask= — lib/talk/asks.ts)로 간다.
  *   결과물(artifacts — 스위치를 켠 운영자만): 시트 맨 위에 참고 앱 세 줄(문서 · 이미지 · 미니앱), 파일 목록에 만든 결과물 · 대화의 서류 묶음, 미디어에 화면 캡처(lib/artifacts/sheet.ts)
@@ -49,6 +52,12 @@ type Loaded = { plans: Plan[]; homepages: Record<string, HomepageState>; media: 
 type Row = (ReturnType<typeof fileItems>[number] & { label?: undefined }) | ArtifactFileItem;
 const isArtifact = (row: Row): row is ArtifactFileItem => row.label !== undefined;
 
+/** 결과 하나 — 모음함의 모든 결과(파일 줄 · 사진)가 이 부품으로 열린다. 시트로 여는 것은 단추, 제 화면이 있는 것은 링크(lib/files/items.ts opensInSheet) */
+type OpenResult = (result: { title: string; href: string }) => void;
+function ResultLink({ title, href, onOpen, children, ...rest }: { title: string; href: string; onOpen: OpenResult; className: string; "aria-label"?: string; "data-files-item"?: string; children: ReactNode }) {
+  return opensInSheet(href) ? <button type="button" {...rest} onClick={() => onOpen({ title, href })}>{children}</button> : <Link href={href} {...rest}>{children}</Link>;
+}
+
 const sessionStore = () => { try { return window.sessionStorage; } catch { return null; } };
 
 export default function Files({ artifacts = false }: { /** 결과물 스위치를 켠 운영자 — 시트에 참고 앱 세 줄, 목록에 결과물 */ artifacts?: boolean }) {
@@ -56,6 +65,15 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [sheet, setSheet] = useState(false);
   const [menu, setMenu] = useState<FileMenuTarget | null>(null);
+  // 연 결과(계획서 · 홈페이지) — 모음함을 떠나지 않고 위에 연다. 안드로이드 뒤로 단추 · Esc 로도 닫힌다
+  const [result, setResult] = useState<{ title: string; href: string } | null>(null);
+  useBackLayer(result !== null, () => setResult(null));
+  useEffect(() => {
+    if (!result) return;
+    const onEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setResult(null); };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [result]);
   const [viewing, setViewing] = useState<number | null>(null);
   // 파일 칸의 그림 결과물 — 원본 주소로 화면을 바꾸면 앱에 돌아갈 길이 없다(2026-12-12 운영 iOS) → 앱 안 그림 보기
   const [viewingFile, setViewingFile] = useState<string | null>(null);
@@ -119,18 +137,18 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
                 if (item.viewer) return <a key={item.key} href={item.href} {...own} onClick={(event) => { notAfterPress(event); if (!event.defaultPrevented) { event.preventDefault(); setViewingFile(item.key); } }}>{body}</a>;
                 return item.kind === "miniapp" ? <Link key={item.key} href={item.href} {...own}>{body}</Link> : <a key={item.key} href={item.href} {...own}>{body}</a>;
               }
-              return <Link key={item.key} href={item.href} className={styles.item} data-files-item={item.kind}>
+              return <ResultLink key={item.key} title={item.name} href={item.href} onOpen={setResult} className={styles.item} data-files-item={item.kind}>
               <LineArt src={fileArtUrl(item.kind)} className={styles.art} /><span className={styles.itemText}><b>{item.title}</b><small>{KIND_LABEL[item.kind]}</small></span><ChevronRight className={styles.itemGo} aria-hidden="true" />
-            </Link>; })}
+            </ResultLink>; })}
           </section>)}
         </div> : empty("아직 만든 파일이 없어요", FileText, true))
         : (loaded.media.length || loaded.captures.length ? <div className={styles.media}>
           {loaded.captures.map((item, at) => <a key={item.key} href={item.src} className={styles.photo} aria-label={item.title} onClick={(event) => { notAfterPress(event); if (!event.defaultPrevented) { event.preventDefault(); setViewing(at); } }} data-files-capture="" {...press({ id: item.key, text: item.title, role: "assistant" })}>
             <img src={item.src} alt="" loading="lazy" />
           </a>)}
-          {loaded.media.map((item) => <Link key={item.key} href={item.href} className={styles.photo} aria-label={item.title}>
+          {loaded.media.map((item) => <ResultLink key={item.key} title={item.name} href={item.href} onOpen={setResult} className={styles.photo} aria-label={item.title}>
             <img src={item.src} alt="" loading="lazy" referrerPolicy="no-referrer" />
-          </Link>)}
+          </ResultLink>)}
         </div> : empty("아직 사진이 없어요", ImageIcon))}
     </div>
     <TalkSheet name="files" title={CREATE_SHEET_TITLE} open={sheet} onClose={() => setSheet(false)}>
@@ -147,6 +165,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
         </Link>; })}
       </nav>
     </TalkSheet>
+    {result && <ScreenCover className={styles.resultCover}><TalkResultSheet title={result.title} href={result.href} onClose={() => setResult(null)} /></ScreenCover>}
     {/* 화면 캡처를 누르면 그림 보기(실측 12-11-b) — 썸네일 줄 = 모음함의 캡처들 */}
     {viewing !== null && loaded && <ImageViewer items={loaded.captures.map((item) => ({ key: item.key, src: item.src, title: item.title, at: item.at, save: `${item.src}?download=1` }))} start={viewing} onClose={() => setViewing(null)} />}
     {viewingFile !== null && loaded && (() => { const images = loaded.artifacts.filter((item) => item.viewer); return <ImageViewer items={images.map((item) => ({ key: item.key, src: item.href, title: item.title, at: item.at, save: `${item.href}?download=1` }))} start={Math.max(0, images.findIndex((item) => item.key === viewingFile))} onClose={() => setViewingFile(null)} />; })()}

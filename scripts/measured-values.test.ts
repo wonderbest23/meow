@@ -34,7 +34,7 @@ const rem = (value: number) => `${String(+(value / 16).toFixed(4)).replace(/^0\.
 const scrim = (alpha: number) => new RegExp(`^rgb\\(0 0 0 / 0?${String(alpha).replace(/^0/, "")}\\)$`);
 
 async function main() {
-  const talkCss = read("app/plan/talk/talk.module.css"), talk = read("app/plan/talk/Talk.tsx");
+  const talkCss = read("app/plan/talk/talk.module.css"), talk = read("app/plan/talk/Talk.tsx"), resultSheet = read("app/plan/talk/TalkResultSheet.tsx");
   const sheetCss = read("components/talk-sheet.module.css");
 
   await rule("Y-01 말풍선 → 카드 2 — 같은 차례 안 카드는 말풍선 줄의 간격(2)만 받는다(따로 띄우는 8 없음)", () => {
@@ -63,7 +63,7 @@ async function main() {
     assert.match(decl(talkCss, ".scrim").background, scrim(S.scrim), "막");
     assert.equal(handle.width, px(S.handleWidth)); assert.equal(handle.height, px(S.handleHeight)); assert.equal(handle.top, px(S.handleTop));
     assert.equal(handle.background.toLowerCase(), S.handleColor.toLowerCase(), "손잡이 색");
-    assert.ok(/className=\{styles\.sheetHandle\}/.test(talk), "Talk.tsx 결과물 시트에 손잡이가 없어요");
+    assert.ok(/<TalkResultSheet /.test(talk) && /className=\{styles\.sheetHandle\}/.test(resultSheet), "결과물 시트(TalkResultSheet.tsx)에 손잡이가 없어요");
   });
 
   await rule("X-10 결과물 보기 시트 머리 — 사용법 시트 머리 실측(제목 19 굵게 가운데 · 위 48.4 · ✕ 원 44 #F4F4F4 위 30.9 오른쪽 24 · 내용 위 93) · 구분선 · '닫기' 글 없음", () => {
@@ -75,7 +75,8 @@ async function main() {
     assert.equal(close.width, px(H.close)); assert.equal(close.height, px(H.close)); assert.equal(close["border-radius"], "50%");
     assert.equal(close.top, px(H.closeTop)); assert.equal(close.right, px(H.closeRight));
     assert.equal(close.background.toLowerCase(), H.closeBackground.toLowerCase(), "✕ 원 바탕"); assert.equal(close.color.toLowerCase(), H.closeIcon.toLowerCase(), "✕ 색");
-    const sheetJsx = talk.slice(talk.indexOf("data-talk-sheet"), talk.indexOf("</section>", talk.indexOf("data-talk-sheet")));
+    const at = resultSheet.indexOf("data-talk-sheet>"), sheetJsx = resultSheet.slice(at, resultSheet.indexOf("</section>", at));
+    assert.ok(at > 0, "결과물 시트를 찾지 못했어요");
     assert.ok(/className=\{styles\.close\}[^>]*aria-label="닫기"/.test(sheetJsx), "✕ 단추에 aria-label '닫기'가 없어요");
     assert.ok(!/<X [^>]*\/>닫기</.test(sheetJsx), "'닫기' 글이 단추에 보여요(실측: ✕ 원만)");
   });

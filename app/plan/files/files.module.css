@@ -20,6 +20,12 @@
 .groups section { display: grid; min-width: 0; }
 .day { margin: 12px 0 2px; color: var(--ui-sub); font-size: 14px; font-weight: 500; }
 .item { display: flex; align-items: center; gap: 14px; min-width: 0; min-height: 64px; padding: 12px 0; border-bottom: 1px solid var(--ui-hair); color: var(--ui-ink); text-decoration: none; box-sizing: border-box; }
+/* 시트로 여는 결과(ResultLink)는 단추 — 링크 줄과 똑같이 보이게 단추 기본 모양만 지운다 */
+button.item { width: 100%; min-height: 64px; border-width: 0 0 1px; background: none; font: inherit; text-align: left; cursor: pointer; }
+button.photo { width: 100%; min-height: 44px; padding: 0; border: 0; cursor: pointer; }
+/* 연 결과(계획서 · 홈페이지) 시트를 덮는 자리 — 같은 화면의 만들기 시트처럼 머리줄 · 아래 탭까지 덮는다(시트 모양은 대화와 같은 부품). --talk-top 은 틀(frame.module.css)과 같은 값 */
+.resultCover { --talk-top: calc(env(safe-area-inset-top) + 94px); position: fixed; inset: 0; z-index: 60; }
+.resultCover > section { padding-bottom: env(safe-area-inset-bottom); }
 /* 파일 그림 — 이름 앞 선 그림 한 장. 색 네모 없이 글과 같은 색(components/line-art.tsx) */
 .art { flex: none; display: block; width: 28px; height: 28px; background: currentColor; -webkit-mask-position: center; mask-position: center; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-size: contain; mask-size: contain; }
 .itemGo { flex: none; width: 18px; height: 18px; color: var(--ui-faint); }
