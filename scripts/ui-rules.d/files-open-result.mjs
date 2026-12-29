@@ -7,7 +7,7 @@
  *     ⑦ 시트 안에서 대화로 가는 단추(계획서 [이어서 작성])도 시트가 아니라 화면 전체가 간다
  *     ⑤ 시트가 머리줄 · 아래 탭까지 덮는다  ⑥ 시트 안에서 결제로 가면 시트가 아니라 화면 전체가 결제로 간다
  *     ⑧ 어두운 화면에서도 시트의 글이 읽힌다(2026-12-29 화면 점검: 대화 화면 안에서만 걸리던 어두운 색 — 진회색 바탕에 검은 제목)
- *     ⑨ 작업실 대화 칸을 결과로 여는 시트(대화의 '사업 방향' 카드)는 그대로 열려 있다 — 열자마자 화면 전체가 넘어가지 않는다
+ *     ⑨ 작업실 대화 칸을 결과로 여는 시트(대화의 '사업 방향' 카드)는 그대로 열려 있다 — 열자마자 화면 전체가 넘어가지 않고, 안에서 계획서로 갔다가 ‹ 로 돌아온다
  * 휴대폰 폭에서만(1440 은 휴대폰 틀).
  */
 import { makePlanInPage } from "../ui-rules-make-plan.mjs";
@@ -112,6 +112,13 @@ export default async function filesOpenResult({ page, BASE, width, check, violat
     const frame = await box?.contentFrame().catch(() => null), text = String(await frame?.evaluate(`(${SEEN_TEXT})(document.body)`).catch(() => "") ?? "").trim();
     if (new URL(page.url()).pathname !== "/plan/files" || !(await page.$("[data-talk-sheet]"))) bad(`'사업 방향' 시트가 열리자마자 화면이 넘어가요(${page.url().replace(BASE, "").slice(0, 80)})`);
     else if (!text) bad("'사업 방향' 시트가 비어 있어요");
+    else {
+      const press = (label) => frame.evaluate((label) => { const el = [...document.querySelectorAll("button")].find((one) => one.getClientRects().length && one.getAttribute("aria-label")?.startsWith(label)); el?.click(); return Boolean(el); }, label).catch(() => false);
+      const at = async (tab) => { await sleep(900); return frame.evaluate(() => new URLSearchParams(window.location.search).get("tab")).then((now) => now === tab).catch(() => false); };
+      if (!(await press("계획서")) || !(await at("plan"))) bad("'사업 방향' 시트에서 계획서 칸으로 가지 못해요");
+      else if (!(await press("대화로 돌아가기")) || !(await at("chat"))) bad("'사업 방향' 시트에서 계획서 칸에 갔다가 돌아오지 못해요");
+      if (new URL(page.url()).pathname !== "/plan/files") bad(`'사업 방향' 시트 안에서 칸을 옮겼더니 화면이 넘어가요(${page.url().replace(BASE, "").slice(0, 80)})`);
+    }
   }
   // ⑦ [이어서 작성] — 시트 안에 옛 작업실 대화가 들어앉지 않는다(결제 화면을 떠나 다시 모음함에서)
   await page.goto(`${BASE}/plan/files`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);

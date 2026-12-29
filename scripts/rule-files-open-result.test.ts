@@ -54,7 +54,8 @@ test("3) 대화 · 모음함이 같은 시트 부품", () => {
   assert.match(talk, /\{sheet && <TalkResultSheet title=\{sheet\.title\} href=\{sheet\.href\}/);
   assert.ok(!/<iframe/.test(talk) && !/<iframe/.test(code("app/plan/files/Files.tsx")), "시트를 따로 그리지 않는다");
   assert.match(sheet, /<iframe src=\{href\} title=\{title\} \/>/);
-  assert.match(code("app/plan/studio/Studio.tsx"), /\{!inSheet && <button type="button" className=\{styles\.round44\} aria-label=\{`대화로 돌아가기/, "닫는 길은 시트의 ✕ 하나 — 시트 안에서 옛 작업실 대화로 가는 단추를 두지 않는다");
+  assert.match(code("app/plan/studio/Studio.tsx"), /\{!chatOutside && <button type="button" className=\{styles\.round44\} aria-label=\{`대화로 돌아가기/, "닫는 길은 시트의 ✕ 하나 — 시트 안에서 옛 작업실 대화로 가는 단추를 두지 않는다");
+  assert.match(code("app/plan/studio/Studio.tsx"), /const chatOutside = useGoesOutsideSheet\(\(\) => studioHref\(planId, "chat"\)\);/, "단추를 숨기는 조건은 시트를 떠나는 조건과 같은 하나 — 대화 칸이 결과인 시트('사업 방향')에는 돌아가는 단추가 있다");
   assert.match(sheet, /role="dialog"[^>]*tabIndex=\{-1\}/, "화면 낭독 · 키보드 — 열린 창이라고 말하고 초점을 받는다");
   assert.match(sheet, /addEventListener\("pagehide", leave\)/, "연 창이 떠나면 닫아 둔다");
   // 시트는 대화 화면 밖에서도 열린다 — 어두운 색이 대화 칸(.stage) 안에서만 걸리면 모음함에서 진회색 바탕에 검은 제목이 된다
@@ -77,6 +78,8 @@ test("4) 시트 안에는 결과만", () => {
     for (const path of [...TALK_FRAME_PATHS, ...TALK_FRAME_EXTRA_PATHS]) assert.ok(leavesResultSheet(path, opened), `${path} 는 시트를 연 창에서`);
     for (const tab of STUDIO_TABS.filter((one) => one !== "chat")) assert.ok(!leavesResultSheet(`/plan/studio?planId=p1&tab=${tab}`, opened), `작업실 ${tab} 칸은 시트에 남는다(계획서 · 홈페이지 주소는 서버가 작업실로 보낸다)`);
   }
+  // 대화 칸을 결과로 연 시트('사업 방향')는 안에서 계획서로 갔다가 대화 칸으로 돌아올 수 있다
+  assert.ok(!leavesResultSheet("/plan/studio?planId=p1&tab=chat", cards[1]!), "'사업 방향' 시트의 대화 칸");
   for (const opened of ["/plan/document?planId=p1", "/plan/homepage?planId=p1"]) for (const query of ["&tab=chat", "&tab=chat&start=1", ""]) assert.ok(leavesResultSheet(`/plan/studio?planId=p1${query}`, opened), `작업실 대화 칸(${query || "칸 이름 없음"})은 시트를 연 창에서`);
   const studio = code("app/plan/studio/Studio.tsx");
   assert.equal((studio.match(/if \((?:next && )?openOutsideSheet\(/g) ?? []).length, 3, "작업실이 칸을 바꾸는 세 자리(주소가 바뀜 · selectTab · showTab) 모두");
