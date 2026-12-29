@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileItems, opensInSheet, siteMedia, type FilePlan } from "../lib/files/items";
+import { SELLABLE_PRODUCTS } from "../lib/payments/plan-orders";
+import { TALK_FRAME_EXTRA_PATHS, TALK_FRAME_PATHS } from "../lib/talk/entry";
+import { leavesResultSheet, RESULT_SHEET } from "../lib/talk/result-sheet";
+import { talkLinkAction } from "../lib/talk/talk-links";
+
+/*
+ * 규칙: 모음함의 결과를 누르면 그 결과가 열린다 — 대화로 넘어가 손님 말을 대신 보내지 않는다.
+ * 2026-12-29 운영 iOS 앱 — 모음함 '○○ 홈페이지' 줄을 누르니 홈페이지는 안 열리고 대화에 "홈페이지 만들어 줘"가 보내졌다(말 한 번 = 비용).
+ *   까닭: 줄이 옛 화면 주소(/plan/homepage · /plan/document)로 가는 링크였고, 대화 틀(TalkFrame)은 그 링크를 모두 대화의 일로 바꾼다(lib/talk/talk-links.ts).
+ * 칸(실제 AI · 네트워크 0):
+ *   1) 모든 결과 — 대화 틀이 대화의 일로 바꾸는 주소면 시트로 여는 것(opensInSheet), 아니면 링크. 판단은 그 표 하나
+ *   2) Files.tsx — 결과는 모두 ResultLink 로만 그린다(결과 주소를 바로 쓰는 링크가 없다) · 시트는 대화와 같은 부품
+ *   3) TalkResultSheet — 대화 · 모음함이 같은 부품을 쓰고, 판 안에 그 주소를 그대로 연다
+ *   4) 시트 안에는 결과만 — 결제 · 대화 틀의 화면은 시트를 연 창에서(lib/talk/result-sheet.ts). 결과 주소는 시트에 남는다
+ * 실제로 눌러 보는 화면 규칙: scripts/ui-rules.d/files-open-result.mjs
+ */
+let failed = 0;
+const test = (name: string, run: () => void) => { try { run(); console.log(`  ok  ${name}`); } catch (error) { failed++; console.log(`  FAIL ${name}\n${String(error)}`); } };
+const code = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+const plan: FilePlan = { id: "p1", title: "동네 꽃집", updatedAt: "2026-12-29T00:00:00+09:00", sections: { s1: { markdown: "본문" } } };
+const results = [...fileItems([plan], { p1: "draft" }), ...siteMedia("p1", plan.title, { versions: [{ config: { heroImageUrl: "https://example.com/a.jpg" } }] }, () => false)];
+
+test("1) 대화의 일로 바뀌는 주소는 시트로 연다", () => {
+  assert.deepEqual(new Set(results.map((item) => ("kind" in item ? item.kind : "media"))), new Set(["plan", "homepage", "prep", "media"]), "모든 결과 종류를 본다");
+  for (const item of results) assert.equal(opensInSheet(item.href), talkLinkAction(item.href) !== null, item.href);
+  for (const kind of ["plan", "homepage"]) assert.ok(opensInSheet(fileItems([plan], { p1: "draft" }).find((item) => item.kind === kind)?.href ?? ""), `${kind} 는 시트로`);
+  assert.ok(!opensInSheet("/plan/talk?planId=p1") && !opensInSheet("/plan/miniapp/a1"), "제 화면이 있는 주소는 링크 그대로");
+});
+
+test("2) Files.tsx — 결과는 ResultLink 로만", () => {
+  const src = code("app/plan/files/Files.tsx");
+  const part = src.match(/function ResultLink\([\s\S]*?\n\}/)?.[0] ?? "";
+  assert.match(part, /opensInSheet\(href\) \? <button type="button"[^>]*onClick=\{\(\) => onOpen\(\{ title, href \}\)\}/, "대화의 일로 바뀌는 주소는 단추(링크가 아니라 틀이 가로채지 않는다)");
+  assert.match(part, /: <Link href=\{href\}/, "그 밖은 링크");
+  assert.equal((src.match(/<ResultLink key=\{item\.key\} title=\{item\.title\} href=\{item\.href\} onOpen=\{setResult\}/g) ?? []).length, 2, "파일 줄 · 홈페이지 사진");
+  // 결과 주소를 바로 쓰는 링크는 결과물(artifact — 제 화면 · 파일) 줄뿐이다: 줄 모양(own)을 펼치는 것
+  for (const line of src.split("\n").filter((text) => /<(Link|a)\b[^>]*href=\{item\.href\}/.test(text))) assert.match(line, /\{\.\.\.own\}/, `결과를 ResultLink 없이 그린다: ${line.trim().slice(0, 120)}`);
+  assert.match(src, /\{result && <ScreenCover className=\{styles\.resultCover\}><TalkResultSheet title=\{result\.title\} href=\{result\.href\} onClose=\{\(\) => setResult\(null\)\} \/><\/ScreenCover>\}/, "대화와 같은 시트 · 머리줄과 아래 탭까지 덮는다");
+  const top = (css: string) => css.match(/--talk-top: ([^;]+);/)?.[1];
+  assert.ok(top(code("app/plan/files/files.module.css")), "덮는 자리의 시트 위끝");
+  assert.equal(top(code("app/plan/files/files.module.css")), top(code("app/plan/talk/frame.module.css")), "시트 위끝이 대화와 같다");
+  assert.match(src, /useBackLayer\(result !== null, \(\) => setResult\(null\)\)/, "안드로이드 뒤로 단추로 닫힌다");
+});
+
+test("3) 대화 · 모음함이 같은 시트 부품", () => {
+  const talk = code("app/plan/talk/Talk.tsx"), sheet = code("app/plan/talk/TalkResultSheet.tsx");
+  assert.match(talk, /\{sheet && <TalkResultSheet title=\{sheet\.title\} href=\{sheet\.href\}/);
+  assert.ok(!/<iframe/.test(talk) && !/<iframe/.test(code("app/plan/files/Files.tsx")), "시트를 따로 그리지 않는다");
+  assert.match(sheet, /<iframe src=\{href\} title=\{title\} \/>/);
+});
+
+test("4) 시트 안에는 결과만", () => {
+  for (const product of SELLABLE_PRODUCTS) assert.ok(leavesResultSheet(new URL(`/plan/pay?product=${product}`, "https://oneulstart.com").pathname), `${product} 결제는 시트를 연 창에서`);
+  assert.ok(leavesResultSheet("/plan/pay/result"));
+  for (const path of [...TALK_FRAME_PATHS, ...TALK_FRAME_EXTRA_PATHS]) assert.ok(leavesResultSheet(path), `${path} 는 시트를 연 창에서`);
+  for (const item of results.filter((one) => opensInSheet(one.href))) assert.ok(!leavesResultSheet(new URL(item.href, "https://oneulstart.com").pathname), `${item.href} 는 시트에 남는다`);
+  assert.ok(!leavesResultSheet("/plan/studio"), "계획서 · 홈페이지 주소는 서버가 작업실로 보낸다 — 시트에 남는다");
+  assert.ok(code("app/plan/talk/TalkResultSheet.tsx").includes(RESULT_SHEET.slice(1, -1)), "시트 표식");
+  assert.match(code("app/plan/layout.tsx"), /<ResultSheetGate><PlanShell>\{children\}<\/PlanShell><\/ResultSheetGate>/, "작업 화면 모두를 한 곳에서 지킨다");
+});
+
+if (failed) { console.log(`\nrule-files-open-result: ${failed}개 실패`); process.exit(1); }
+console.log("\nrule-files-open-result: 모음함 결과 열기 규칙 통과");

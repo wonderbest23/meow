@@ -5,8 +5,12 @@
  *   시작 준비   계획서가 있으면(실행판은 계획서에서 나온다 — /plan/agent)
  * 서류 묶음은 아직 서버 메모리에만 있어(lib/talk/server.ts) 목록에 넣지 않는다.
  * 날짜 묶음은 한국 시각으로 오늘 · 어제 · M월 D일, 새 사업이 위. 규칙 시험: scripts/five-tabs-measured.test.ts
+ * 누르면 그 결과가 열린다 — 여는 방법은 주소가 정한다(opensInSheet): 옛 화면 주소(계획서 · 홈페이지)는 링크로 두면 대화 틀(TalkFrame)이
+ *   대화의 일로 바꿔 "홈페이지 만들어 줘"를 보낸다(말 한 번 = 비용 · 파일은 안 열림 — 2026-12-29 운영 앱 점검). 그래서 이 화면 위 시트로 연다.
+ *   규칙 시험: scripts/rule-files-open-result.test.ts · 화면 scripts/ui-rules.d/files-open-result.mjs
  * 줄 이름(사업 이름에서 나옴)의 숨은 방향 글자는 지운다(명세 05 R-SHARE-2, lib/text/bidi.ts — 규칙 시험 scripts/bidi-names.test.ts)
  */
+import { talkLinkAction } from "../talk/talk-links";
 import { stripBidiControls } from "../text/bidi";
 
 export type FilePlan = { id: string; title: string; updatedAt: string; sections: Record<string, { markdown?: string } | undefined> };
@@ -29,6 +33,9 @@ export function fileItems(plans: FilePlan[], homepages: Record<string, HomepageS
   }
   return items;
 }
+
+/** 이 주소를 링크로 두면 대화 틀이 대화의 일로 바꾸나 — 그렇다면 결과물 시트로 연다. 표는 lib/talk/talk-links.ts 하나 */
+export const opensInSheet = (href: string): boolean => talkLinkAction(href) !== null;
 
 const KST = 9 * 3600_000;
 const koreaDay = (at: number) => Math.floor((at + KST) / 86400_000);

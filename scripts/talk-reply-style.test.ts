@@ -49,7 +49,7 @@ assert.ok(/reusedNote\(turn\.reused \?\? \[\], final\)/.test(engine), "엔진은
 const tools = readFileSync(new URL("../lib/talk/tools.ts", import.meta.url), "utf8");
 assert.ok(/\(context\.turn\.reused \?\?= \[\]\)\.push\(\.\.\.reusedFromRows\(card\.rows, context\.turn\.message \?\? ""\)\)/.test(tools), "카드 값을 쓰는 도구가 다시 쓴 값을 알린다");
 const talk = readFileSync(new URL("../app/plan/talk/Talk.tsx", import.meta.url), "utf8");
-assert.ok(/boldOnce\(/.test(talk) && /<strong>/.test(talk), "화면은 말풍선마다 굵게 한 번");
+assert.ok(/boldOnce\(bubble\)\.map\(\(piece, k\) => \(piece\.bold \? <strong\b/.test(talk), "화면은 말풍선마다 굵게 한 번");
 // 확정 답의 말풍선(parts — lib/talk/stream-events.ts)도 굵게 표시를 남겨 화면이 한 번만 굵게 한다
 assert.ok(/talkBubbles\([^;]*\{ keepBold: true \}\)/.test(talk), "말풍선은 parts 로 자르고 굵게 표시를 남긴다");
 console.log("talk-reply-style: ok");

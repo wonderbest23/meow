@@ -62,6 +62,7 @@ import { pushAskMoment } from "../../../lib/push/ask-moment";
 import { opensNewThread } from "../../../lib/talk/search";
 import { keepCapture } from "../../../lib/artifacts/capture-client";
 import { TalkAttachMenu } from "./TalkAttachMenu";
+import { TalkResultSheet } from "./TalkResultSheet";
 import { TalkLinkPreview } from "./TalkLinkPreview";
 import { pickedMeta, readPicked, tilesOf, type PickedAttachment } from "./talk-attach";
 import { TalkAttachTray } from "./TalkAttachTray";
@@ -896,15 +897,8 @@ function Conversation({ extras, artifacts, live, account }: { extras: boolean; a
         {extra?.kind === "select" && <SelectOverlay target={extra.target} onClose={() => setExtra(null)} />}
         {extra?.kind === "viewer" && <TalkImageViewer shots={photoShots} start={Math.max(0, photoShots.findIndex((shot) => shot.messageId === extra.messageId && shot.index === extra.index))} onClose={() => setExtra(null)} />}
 
-        {/* 결과물 시트 — 아래에서 올라온다. 대화방을 떠나지 않고, 입력창은 그대로 남는다 */}
-        {sheet && <>
-          <button type="button" className={styles.scrim} aria-label="닫기" onClick={() => setSheet(null)} />
-          <section className={styles.sheet} aria-label={sheet.title} data-talk-sheet>
-            <span className={styles.sheetHandle} aria-hidden="true" data-talk-sheet-handle />
-            <header><strong>{sheet.title}</strong><button type="button" className={styles.close} aria-label="닫기" onClick={() => setSheet(null)}><X aria-hidden="true" /></button></header>
-            <iframe src={sheet.href} title={sheet.title} />
-          </section>
-        </>}
+        {/* 결과물 시트 — 아래에서 올라온다. 대화방을 떠나지 않고, 입력창은 그대로 남는다(모음함과 같은 부품) */}
+        {sheet && <TalkResultSheet title={sheet.title} href={sheet.href} onClose={() => setSheet(null)} />}
       </div>
 
       {/* 보내기 실패 · 거절 — 입력창 바로 위 가로 꽉 찬 회색 띠(글 끝에 링크: 하루 한도 [사용량 보기] · 동의 안 함 [동의하기]) */}

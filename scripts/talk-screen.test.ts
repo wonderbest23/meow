@@ -162,7 +162,7 @@ const runCard = read("components/agent-run-card.tsx"), remote = read("components
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
   assert.ok(!/\.(page|stage) :is\([^)]*button[^)]*\) \{[^}]*font:/.test(bare) && !/\.(page|stage) button \{[^}]*font/.test(bare), "화면 전체의 단추 글자를 덮어쓰지 않는다(AppButton 글자가 바뀐다)");
   // 결과물 시트는 대화 칸 안에서 열린다 — 입력창은 그 칸 밖(아래)이라 가려질 수 없다
-  const room = talk.indexOf("className={styles.room}"), sheetAt = talk.indexOf("data-talk-sheet"), dock = talk.indexOf("className={styles.dock}");
+  const room = talk.indexOf("className={styles.room}"), sheetAt = talk.indexOf("<TalkResultSheet "), dock = talk.indexOf("className={styles.dock}");
   assert.ok(room > 0 && room < sheetAt && sheetAt < dock && /\.room \{[^}]*position: relative/.test(css), "시트는 대화 칸(.room) 안, 입력창(.dock)은 그 아래");
 }
 
