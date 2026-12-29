@@ -1,6 +1,6 @@
 {
  "_": "AI 점검(scripts/eye)을 지난 화면과 파일의 모습. 손으로 고치지 않는다 — scripts/eye/done.mjs 가 적는다",
- "all": "9dc9b5f6ea",
+ "all": "8115056f33",
  "screens": {
   "개인정보 설정": "749913c155",
   "개인정보처리방침": "036921b4cf",
@@ -58,7 +58,7 @@
   "찾아보기": "957ca931ab",
   "채널": "5b594f708f",
   "첨부": "fa5f0d37a9",
-  "첫 화면": "409638d2f0",
+  "첫 화면": "9796830064",
   "친구 요청": "3392ce62b7",
   "환경 설정": "a590e7ef0f",
   "환불 안내": "ac25f83473",
@@ -68,7 +68,7 @@
  },
  "files": {
   ".browserslistrc": "9a2fc6879f",
-  ".env.production": "8008bbc2a7",
+  ".env.production": "a26ed4b62a",
   "app/.well-known/apple-app-site-association/route.ts": "89b73ad0c8",
   "app/.well-known/assetlinks.json/route.ts": "52fbd41767",
   "app/account-deletion/page.tsx": "79142543d4",
@@ -967,7 +967,7 @@
   "components/inquiry-reply.module.css": "b5e68cfae6",
   "components/inquiry-reply.tsx": "fe4b723273",
   "components/intro-site/hero-lens.tsx": "2b4e9ec6e3",
-  "components/intro-site/intro-site.module.css": "0b19c4f6dd",
+  "components/intro-site/intro-site.module.css": "c4dad08df2",
   "components/intro-site/intro-site.tsx": "fdf0add393",
   "components/intro-site/phone-screen.module.css": "436713ddf8",
   "components/intro-site/phone-screen.tsx": "12c7b7d0e4",
