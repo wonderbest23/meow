@@ -75,6 +75,9 @@ rule("L2 흰 바탕 — 회색 작업판 대신 흰 바탕", () => {
 rule("L3 가는 선 카드 — 가는 선 테두리 · 그림자 없음", () => {
   const css = text(PAGE);
   for (const [source, list] of [[css, H.hairCards], [text(KIT), H.kit.hairCards]] as Array<[string, string[]]>) for (const selector of list) { const card = decl(source, selector); assert.equal(card.border, L.hair, `${selector}: 가는 선`); noShadow(card, selector); }
+  // 단추만 있는 줄은 상자로 감싸지 않는다 — 예시 홈페이지에 이름 셋 · 상자 둘이 겹쳤다(2026-12-29 화면 점검)
+  for (const selector of H.bareRows as string[]) { const row = decl(css, selector); for (const key of ["background", "border", "border-radius", "box-shadow", "padding"]) assert.ok(!(key in row), `${selector}: 상자가 아니다(${key})`); }
+  assert.ok(!/content:\s*"미리보기"/.test(css), "미리보기 위에 이름을 또 적지 않는다");
   // 접는 줄은 카드가 아니라 가는 선 하나로 나눈 줄 — 바탕 · 모서리 · 그림자가 없다
   for (const selector of H.kit.hairRows as string[]) { const row = decl(text(KIT), selector); assert.equal(row["border-bottom"], L.hair, `${selector}: 가는 선`); for (const key of ["background", "border", "border-radius", "box-shadow"]) assert.ok(!(key in row), `${selector}: 상자가 아니다(${key})`); }
   // 파일 전체 — 번지는 그림자가 없다(없음 · 한 줄 테 · 고른 것의 강조색 테만)
@@ -105,7 +108,7 @@ rule("L4 납작한 검정 단추 — 큰 단추 · 킷의 주 단추 · 다음 �
   assert.equal(bg(decl(css, ".dot")), L.accent, "만드는 중 점: 강조색");
   // 틀 안의 공통 주 단추(AppButton primary)는 틀(AppChrome [data-frame])이 납작한 검정으로 그린다 — 이 화면이 그 틀 안에 있다
   const screen = text(SCREEN);
-  assert.match(screen, /<BusinessAppChrome title="홈페이지"/);
+  assert.match(screen, /<BusinessAppChrome title=\{sample \? `홈페이지 \$\{tr\("sample\.mark"\)\}` : "홈페이지"\}/, "예시 표시는 머리글 옆에 — 아래에 이름 상자를 따로 두지 않는다");
   const chrome = decl(text("app/plan/AppChrome.module.css"), ".surface[data-frame] :global([data-variant=primary][data-size])");
   assert.equal(chrome["border-radius"], L.button.radius); assert.equal(chrome["box-shadow"], L.button.shadow); assert.equal(chrome["font-weight"], L.button.weight); assert.equal(chrome.color, L.onFill, "틀 안 주 단추: 채움 위 글");
 });

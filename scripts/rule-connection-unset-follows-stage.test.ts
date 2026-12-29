@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { checkAction, type GuardContext } from "../lib/agent/run/guard";
 import { AGENT_CONNECTIONS } from "../lib/agent/connections";
-import { CONNECTION_GROUPS, CONNECTION_KINDS, UNSET_LABEL, ALWAYS_ASK_NOTE, savedModeFor } from "../lib/agent/connection-settings";
+import { CONNECTION_GROUPS, CONNECTION_KINDS, UNSET_LABEL, UNSET_LINE, ALWAYS_ASK_NOTE, savedModeFor } from "../lib/agent/connection-settings";
 import { connectionSettingsView } from "../lib/agent/connection-settings-api";
 import { AUTONOMY_LEVELS } from "../lib/prefs/autonomy";
 import type { AgentAction, Observation } from "../lib/agent/run/types";
@@ -96,8 +97,10 @@ rule("5) 화면은 빈칸을 '항상 확인'이라고 보이지 않는다", () =
       assert.equal(saved.unset, false); assert.equal(saved.modeLabel, "항상 확인");
     }
   }
-  assert.match(ALWAYS_ASK_NOTE, /정하지 않은 일은 '자동 처리 범위' 설정을 따라요/);
-  assert.doesNotMatch(ALWAYS_ASK_NOTE, /정하지 않은 일은 하기 전에 먼저 물어요/);
+  // 빈칸이 무엇을 따르는지는 그 줄을 눌렀을 때 고르는 시트에서 말한다(화면 아래 안내는 '누가 누르나' 한 줄뿐)
+  assert.match(UNSET_LINE, /^정하지 않으면 '자동 처리 범위'를 따라요\.$/);
+  assert.match(readFileSync(new URL("../app/plan/my/ConnectionSettingsDetail.tsx", import.meta.url), "utf8"), /<ChoiceSheet title=\{row\.label\} line=\{row\.unset \? UNSET_LINE : /);
+  for (const line of [ALWAYS_ASK_NOTE, UNSET_LINE]) assert.doesNotMatch(line, /정하지 않(?:은 일은|으면) (?:하기 전에 )?먼저 물어요/);
 });
 
 rule("6) 묻는 글에 '을(를)' 같은 기계 글이 없다", () => {

@@ -2,9 +2,10 @@
 
 import { useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import BusinessAppChrome from "../BusinessAppChrome";
 import PlanLoading from "../PlanLoading";
+import { JOURNEY_SHORT_LABELS } from "../../../lib/plan-builder/journey-steps";
 import { loadState } from "../../../lib/plan-builder/plan-store";
 import frame from "../chat/page.module.css";
 import styles from "./Studio.module.css";
@@ -23,7 +24,7 @@ export function useCachedPlanTitle(planId: string) {
 const planIdFromUrl = () => new URLSearchParams(window.location.search).get("planId") ?? "";
 
 /**
- * 작업실 로딩 — 진짜 작업실과 같은 휴대폰 머리(✕ · 사업명 알약 · ›)에 본문 자리 작은 로딩. 라우트 로딩과 주소 확인 중에 같이 쓴다.
+ * 작업실 로딩 — 진짜 작업실과 같은 휴대폰 머리(✕ · 사업명 알약 · 계획서)에 본문 자리 작은 로딩. 라우트 로딩과 주소 확인 중에 같이 쓴다.
  * 예전엔 '‹ 사업 작업실' 흰 머리줄(예전 디자인)이 잠깐 보였다가 바뀌었다(2026-11-08 사장님). PC 는 머리 없이 로딩만.
  */
 export default function StudioLoading() {
@@ -33,7 +34,7 @@ export default function StudioLoading() {
     <BusinessAppChrome title={title || "사업 작업실"} showRail={false} backHref="/plan" active="plans" topBar={() => <header className={`${styles.mHead} ${styles.loadingHead}`}>
       <Link className={styles.round44} href="/plan" aria-label="첫 화면으로"><X aria-hidden="true" /></Link>
       <span className={styles.namePill}><span className={styles.bizTitle}>{title || " "}</span><ChevronDown aria-hidden="true" /></span>
-      <button type="button" className={styles.round44} aria-label="미리보기 보기" disabled><ChevronRight aria-hidden="true" /></button>
+      <button type="button" className={styles.pane44} disabled>{JOURNEY_SHORT_LABELS.document}</button>
     </header>}>
       <PlanLoading fill variant="compact" note="사업을 불러오고 있어요" />
     </BusinessAppChrome>

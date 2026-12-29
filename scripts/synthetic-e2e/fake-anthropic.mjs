@@ -1,4 +1,6 @@
 // 안전 미리보기 전용 가짜 Anthropic — api.anthropic.com 으로 가는 요청만 가로채 스키마에 맞는 합성 답을 돌려준다(실제 호출 0)
+/* 화면 점검(scripts/eye/preview.sh)만 EYE_CLOCK 을 준다 — 늘 같은 날의 화면을 견준다. next 가 NODE_OPTIONS 의 --import 둘을 하나로 붙여 읽어 여기서 부른다 */
+if (process.env.EYE_CLOCK) await import("../eye/clock.mjs");
 const real = globalThis.fetch;
 const KO = ["동네 직장인", "작은 규모로 시작", "첫 달 시범 운영", "단골 고객", "주 2회 제공", "직접 확인 필요"];
 let n = 0;

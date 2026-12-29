@@ -3,7 +3,7 @@
 import { DrawerCalls } from "./DrawerCalls";
 import { DrawerMiniapps } from "./DrawerMiniapps";
 import Link from "next/link";
-import { Brain, CreditCard, FileText, Globe, LayoutGrid, Search } from "lucide-react";
+import { CreditCard, FileText, Globe, LayoutGrid, ListChecks, Search } from "lucide-react";
 import { useDialogFocus } from "../../../components/use-dialog-focus";
 import { MY_LABEL, TALK_ENTRY_LABEL, TALK_HOME } from "../../../lib/talk/entry";
 import { TALK_PARTNER } from "./talk-partner";
@@ -83,7 +83,7 @@ export function TalkDrawer({ open, current, planId, onClose }: { open: boolean; 
       <nav className={styles.drawerList} aria-label={tr("drawer.screens")}>
         {TALK_TABS.map((tab) => <Link key={tab.id} href={tab.href} className={styles.drawerRow} aria-current={tab.id === current ? "page" : undefined}><TabIcon id={tab.id} on={false} />{tab.label}</Link>)}
         {/* 프로필이 켜진 계정만(talk-profile.tsx): 대화 상대 프로필(한 일 · 예약한 작업 · 기억) — 머리줄 가운데 알약을 걷어 내고 들어가는 길을 여기로(실측 12-2 들어가는 길 · 2026-12-05 사장님 결정) */}
-        {profile && <Link href={TALK_PROFILE_HREF} className={styles.drawerRow} aria-label={tr("drawer.profileLabel", { name: TALK_PARTNER })} data-talk-profile-link=""><Brain aria-hidden="true" />{tr("drawer.profile")}</Link>}
+        {profile && <Link href={TALK_PROFILE_HREF} className={styles.drawerRow} data-talk-profile-link=""><ListChecks aria-hidden="true" />{tr("drawer.profile")}</Link>}
       </nav>
       {/* 사용자 미니앱 줄 · 새 미니앱 만들기(실측 12-1-a — DrawerMiniapps.tsx) */}
       <DrawerMiniapps />

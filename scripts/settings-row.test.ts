@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { settingsHome } from "../lib/prefs/settings-home";
 import { supportFaqCategories } from "../lib/support-chat/faq";
 
 /*
  * lovable 구조 3단계 — 프로필 · 계정 설정 · 고객센터(시안 docs/design/settings-mock · lovable-mock/MSettings · MPref).
- * 1) 설정 행 카드는 공용 부품(components/settings-row) 하나 — 내 계정 · 고객센터 · 환경설정 · 보안 · 기기 및 앱 · 약관이 같은 것을 쓴다
+ * 1) 설정 행 카드는 공용 부품(components/settings-row) 하나 — 내 계정 · 고객센터 · 환경설정 · 보안 · 약관이 같은 것을 쓴다
  * 2) 규격 값(제목 20/500 행간 25 자간 -0.2 · 설명 14 · 소제목 16/500 · 카드 r16 20×24 · 행 20 · 휴대폰 카드 16 · 흰 띠 24 · 17/15 · 토글 46×28 · 전환 32)
  * 3) 색은 --app-* 토큰만(hex·rgba 없음)
- * 4) PC 설정 메뉴(뒤로 가기 · 설정 검색 · 계정 / 알림·도움 묶음) · 휴대폰 계정 설정 목록(PC 메뉴 묶음 + 보안 · 기기 및 앱)
+ * 4) PC 설정 메뉴(뒤로 가기 · 설정 검색 · 계정 / 알림·도움 묶음) · 휴대폰은 '내 설정' 하나 — 옛 주소(/plan/settings · /plan/settings/devices)는 내 설정으로, 못 여는 계정 · 웹은 내 계정으로 보낸다(2026-12-29 화면 점검)
  * 5) 없는 설정을 만들지 않는다 — 시안의 말투·기본 지역·카카오 알림·대화 제안·'AI가 먼저 묻지 않고 할 일'·화면 캡처 붙이기·로그인 수단 연결은 화면에 없다
  * 6) 휴대폰 아래 막대는 지금 5칸 막대 하나 — 예전 설정 틀(BusinessAppChrome)은 옛 2칸 막대를 그리지 않는다(2026-12-07 점검 C-27 — 규칙 시험 scripts/site-check-doors.test.ts)
  */
@@ -26,7 +27,7 @@ assert.match(component, /<details className=\{styles\.disclosure\}/, "펼치는 
 // /plan/me 는 2026-12-06 참고 앱 '내 계정' 실측 틀(하위 화면 SubScreen + 흰 카드 줄 MeRows)로 옮겼다 — 규칙은 scripts/ref-look-me-login-loading.test.ts. 탈퇴 · 로그아웃 줄(AccountActions)은 보안 화면이 이 부품으로 계속 쓴다
 const users = [
   "app/plan/me/AccountActions.tsx", "app/account/support/SupportCenter.tsx", "app/plan/info/page.tsx",
-  "app/plan/settings/SettingsIndex.tsx", "app/plan/settings/preferences/Preferences.tsx", "app/plan/settings/devices/Devices.tsx",
+  "app/plan/settings/preferences/Preferences.tsx",
 ];
 // 보안(로그아웃 · 회원 탈퇴)은 2026-12-07 내 설정 하위 화면 틀로 옮겼다 — 줄은 여전히 이 부품을 쓰는 AccountActions(위 목록)를 그린다
 assert.match(read("app/plan/settings/security/Security.tsx"), /<LogoutRow look="plain" \/>[\s\S]*<DeleteAccountRow email=\{account\.email\} look="plain" \/>/, "보안 화면이 공용 로그아웃 · 탈퇴 줄(AccountActions)을 쓰지 않는다");
@@ -71,7 +72,7 @@ for (const path of ["components/settings-row.module.css", "app/plan/SettingsMenu
 const theme = read("components/workspace-theme.module.css");
 for (const token of ["--app-fill", "--app-fill-hover", "--app-danger-line", "--app-nav-selected"]) assert.match(theme, new RegExp(`${token}: color-mix\\(`), `${token} 토큰이 없다`);
 
-// 4) PC 설정 메뉴 · 휴대폰 계정 설정 목록
+// 4) PC 설정 메뉴 · 휴대폰은 내 설정 하나
 const menu = read("app/plan/SettingsMenu.tsx");
 assert.match(menu, /<Link href="\/plan" className=\{styles\.back\}>[\s\S]*?뒤로 가기<\/Link>/, "맨 위 '뒤로 가기'");
 assert.match(menu, /placeholder="설정 검색"/, "설정 검색");
@@ -84,24 +85,24 @@ assert.match(menuCss, /\.item > svg \{[^}]*width:20px; height:20px;/, "메뉴 �
 assert.match(menuCss, /\.item\[aria-current=page\] \{ background:var\(--app-nav-selected\);/, "선택 바탕 = 글자색 8%");
 const chrome = read("app/plan/BusinessAppChrome.tsx");
 assert.match(chrome, /\{settings \? <SettingsMenu \/> : <RailMenu /, "설정 화면에서는 왼쪽 메뉴가 설정 메뉴로 바뀐다");
-const index = read("app/plan/settings/SettingsIndex.tsx");
-assert.deepEqual([...index.matchAll(/\{ href: "[^"]+", label: "([^"]+)"/g)].map(match => match[1]), ["내 계정", "환경설정", "보안", "기기 및 앱"], "휴대폰 계정 설정 목록");
-// 휴대폰 목록은 PC 설정 메뉴와 같은 묶음 + 보안·기기 — PC에만 있는 줄이 없게(손님 여정 3회차 점검 2위). 맨 아래 꽉 찬 '사업 설정' 단추는 '내 사업' 줄로
-assert.match(index, /import \{ SETTINGS_MENU_GROUPS \} from "\.\.\/SettingsMenu"/, "휴대폰 목록이 PC 메뉴 묶음을 그대로 쓴다");
-assert.match(index, /const MOBILE_GROUPS = \[\.\.\.SETTINGS_MENU_GROUPS\.map/, "PC 메뉴의 모든 줄이 휴대폰 목록에 있다");
-assert.doesNotMatch(index, /사업 설정<\/AppButton>/, "맨 아래 꽉 찬 '사업 설정' 단추는 없다");
-const listCss = uncomment(read("app/plan/settings/settings.module.css"));
-// 목록 모양은 2차 시안(사장님 2026-12-16 — 우리가 정한 값 lib/look/sub-v2-account.json · 규칙 시험 scripts/rule-sub-v2-account.test.ts)으로 바뀌었다:
-//   고정 높이 48 · r8 줄 → 높이를 고정하지 않는 줄(큰 글씨에서 늘어난다) + 가는 선, 아이콘은 강조색. 글자 크기 16 은 그대로
-const v2 = JSON.parse(read("lib/look/sub-v2-account.json")).settings as Record<string, string>;
-assert.match(listCss, new RegExp(`\\.item \\{[^}]*min-height:${v2.rowMinHeight}; padding:[^;]* ${v2.rowSide};[^}]*font-size:${v2.rowText};`), "목록 줄 — 누르는 높이 · 좌우 안쪽 · 글자 크기(2차 시안 값)");
-assert.doesNotMatch(/\.item \{[^}]*\}/.exec(listCss)?.[0] ?? "", /[;{ ]height:/, "목록 줄 높이를 고정하지 않는다");
-assert.match(listCss, new RegExp(`\\.item > svg:first-child \\{[^}]*width:${v2.rowIcon}; height:${v2.rowIcon};`), "목록 아이콘(2차 시안 값)");
-assert.match(read("app/plan/ProfileMenu.tsx"), /row\(anchor === "sheet" \? "\/plan\/settings" : "\/plan\/me#me-info", <Settings aria-hidden="true" \/>, "계정 설정"/, "휴대폰 프로필 시트의 계정 설정 → 전체 화면 목록");
+// 설정 첫 화면은 내 설정 하나 — 열 수 없으면 내 계정(결제 내역 · 환불 요청 · 로그아웃 · 회원 탈퇴가 다 있다). 어느 쪽이든 환불 · 탈퇴 길이 끊기지 않는다
+const APP = "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148 OneulstartApp", WEB = "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1";
+assert.equal(settingsHome(true, WEB, {}), "/plan/my");
+assert.equal(settingsHome(false, WEB, {}), "/plan/me", "내 설정을 못 여는 계정 · 로그인 전");
+assert.equal(settingsHome(true, APP, { WEB_APP_ONLY: "1" }), "/plan/my", "앱 안은 그대로 내 설정");
+assert.equal(settingsHome(true, WEB, { WEB_APP_ONLY: "1" }), "/plan/me", "웹은 앱으로만이면 막힌 내 설정 대신 늘 열린 내 계정");
+// 닫은 두 화면(/plan/my/character · /plan/my/app-prefs) — 화면 · 메뉴 · 안내 글 어디에도 그 주소로 가는 길이 없다(주소 표 lib/prefs/off-screens.ts 만 안다)
+const sources = (dir: string): string[] => readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? sources(`${dir}/${entry.name}`) : /\.tsx?$/.test(entry.name) ? [`${dir}/${entry.name}`] : []);
+const linked = ["app", "components", "lib"].flatMap(sources).filter((path) => path !== "lib/prefs/off-screens.ts" && /["'`]\/plan\/my\/(?:character|app-prefs)\b/.test(uncomment(read(path))));
+assert.deepEqual(linked, [], "닫은 화면으로 가는 링크가 있다");
+const me = read("app/plan/me/page.tsx");
+for (const need of ['id="me-payments"', 'aria-label="환불 사유"', "<LogoutRow", "<DeleteAccountRow"]) assert.ok(me.includes(need), `내 계정에 ${need} 자리가 있다(환불 · 탈퇴 길)`);
+for (const need of ['id: "payments"', 'id: "security"']) assert.ok(read("lib/prefs/settings-menu.ts").includes(need), `내 설정에 ${need} 줄이 있다(환불 · 탈퇴 길)`);
+assert.match(read("app/plan/ProfileMenu.tsx"), /row\(anchor === "sheet" \? "\/plan\/settings" : "\/plan\/me#me-info", <Settings aria-hidden="true" \/>, anchor === "sheet" \? MY_LABEL : "계정 설정"/, "휴대폰 프로필 시트의 '내 설정' → 설정 첫 화면");
 assert.match(read("app/plan/PlanShell.tsx"), /pathname\.startsWith\("\/plan\/settings"\)/, "계정 설정 화면이 예전 문서 셸(머리말)을 덧그리지 않는다");
 
 // 5) 없는 설정을 만들지 않는다(주석은 빼고 화면 글자만 본다)
-const shown = [read("app/plan/settings/preferences/Preferences.tsx"), read("app/plan/settings/security/Security.tsx"), read("app/plan/settings/devices/Devices.tsx"), read("app/account/support/SupportCenter.tsx"), read("app/plan/me/page.tsx"), read("app/plan/me/AccountActions.tsx")].map(uncomment).join("\n");
+const shown = [read("app/plan/settings/preferences/Preferences.tsx"), read("app/plan/settings/security/Security.tsx"), read("app/account/support/SupportCenter.tsx"), read("app/plan/me/page.tsx"), read("app/plan/me/AccountActions.tsx")].map(uncomment).join("\n");
 for (const fake of ["말투", "기본 지역", "카카오 알림", "대화 제안", "먼저 묻지 않고", "화면 캡처", "애플 연결", "로그인 수단"]) assert.ok(!shown.includes(fake), `지금 없는 설정 '${fake}' 이 화면에 있다`);
 const prefs = uncomment(read("app/plan/settings/preferences/Preferences.tsx"));
 assert.match(prefs, /SUPPORT_BADGE_KEY/, "상담 단추 숫자는 상담 창 설정과 같은 값");

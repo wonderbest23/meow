@@ -86,6 +86,15 @@ export default async function tabBarPlace({ page, BASE, width, violations, sleep
   for (const { path, field, name } of [{ path: "/plan/talk", field: "[data-talk-composer] textarea", name: "대화 입력칸" }, { path: "/plan/people", field: "input[type=search]", name: "사람 찾기 칸" }]) {
     const before = await open(path);
     if (!before.tabs) continue;
+    // 사람 찾기 칸은 적어 둔 사람이 있을 때만 있다(빈 화면 = 한 줄 + 할 일 하나) — 손님처럼 한 명을 적고 잰다
+    if (path === "/plan/people" && !(await page.$(field))) {
+      await page.evaluate(() => document.querySelector("[data-people-add]")?.click());
+      await page.waitForSelector("[data-people-form] input[name=name]", { timeout: 15000 }).catch(() => {});
+      await page.type("[data-people-form] input[name=name]", "김하늘").catch(() => {});
+      await page.evaluate(() => document.querySelector("[data-people-form] button[type=submit]")?.click());
+      await page.waitForSelector(field, { timeout: 15000 }).catch(() => {});
+      await sleep(400);
+    }
     const focused = await page.evaluate((selector) => { const el = document.querySelector(selector); el?.focus(); return document.activeElement === el && !!el; }, field);
     if (!focused) { fail(`${path}: ${name}에 초점을 못 줬어요`); continue; }
     await sleep(200);

@@ -249,14 +249,17 @@ const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
     assert.match(read("lib/artifacts/store.ts"), /in_tab,latest_version/);
   });
 
-  await rule("☰ 서랍 미니앱 줄(실측 12-1-a) — 탭 줄 다음 · 이모지 + 이름 · 뺀 것은 없다 · 흐린 '새 미니앱 만들기'는 시트와 같은 바로 보내기 · 회색 안내 2줄 · 스위치가 꺼지면 묶음이 없다", () => {
+  await rule("☰ 서랍 미니앱 줄(실측 12-1-a) — 탭 줄 다음 · 이모지 + 이름 · 뺀 것은 없다 · '새 미니앱 만들기'는 다른 줄과 같은 글자색(흐리지 않다)이고 시트와 같은 바로 보내기 · 설명 줄 없음 · 스위치가 꺼지면 묶음이 없다", () => {
     const view = code("app/plan/talk/DrawerMiniapps.tsx"), nav = code("app/plan/talk/TalkNav.tsx");
     assert.ok(nav.indexOf("TALK_TABS.map") < nav.indexOf("<DrawerMiniapps />") && nav.indexOf("<DrawerMiniapps />") < nav.indexOf('tr("drawer.business")'), "탭 줄 다음, 내 사업 앞(글은 번역 표 drawer.business)");
     assert.match(view, /item\.kind === "miniapp" && item\.inTab !== false/);
     assert.match(view, /href=\{miniappHref\(app\.id\)\}/);
     assert.match(view, /onClick=\{\(event\) => goTalkAction\(\{ send: "miniapp", planId: null \}, event\)\}/, "시트와 같은 바로 보내기(대화 탭에서도 — scripts/rule-menu-send-on-talk.test.ts)");
     assert.match(view, /if \(!apps\) return null;/, "목록이 404(스위치 꺼짐 · 운영자 아님)면 없다");
-    assert.match(read("app/plan/talk/frame.module.css"), /\.drawerNote \{[^}]*font-size: \.8125rem/, "13px = .8125rem(큰 글씨 따라감)");
+    // 2026-12-29 화면 흠 — 누를 수 있는 줄은 다른 줄과 같은 글자색(흐리면 못 누르는 줄로 보인다), 메뉴 안에 설명 글을 두지 않는다
+    assert.match(view, /<Link href="\/plan\/talk" className=\{styles\.drawerRow\} onClick=.*data-drawer-miniapp-new=""/, "새로 만들기 줄 = 서랍 줄 그대로");
+    assert.doesNotMatch(view, /<p\b/, "설명 줄 없음");
+    assert.doesNotMatch(read("app/plan/talk/frame.module.css"), /\.drawer(?:Dim|Note)\b/, "흐린 글 · 안내 글 모양 없음");
   });
 
   await rule("대화 안 문서 카드(실측 415 · 416: 할 일 카드 + 파일 카드 → 앱 안 보기 시트 — 자세히는 scripts/talk-doc-card.test.ts) · 그림 카드(대입: 12-11 캡처 그림 185×150) → 그림 보기 화면(12-11-b: 검정 · ← · AI 이름 / 날짜 · ↓ 저장 · 썸네일 줄)", () => {

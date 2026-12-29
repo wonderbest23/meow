@@ -1316,7 +1316,7 @@ async function main() {
     assert.equal(studioEditError(new Error("아직 준비 중이에요. 조금만 기다려 주세요."), "기본"), "아직 준비 중이에요. 조금만 기다려 주세요.", "홈페이지 칸의 준비 중 문장은 그대로");
     // 계획서 작성 시작 실패(예: 503) — 답은 저장돼 있으니 맨 위에 '저장하지 못했어요' 대신 '작성을 시작하지 못했어요 · 다시 시도'(점검 2026-11-16)
     assert.match(intake, /if \(!response\.ok \|\| data\?\.login\) \{\n\s*setLogin\([^\n]*\n\s*if \(pending\.command\.action === "prepare"\) setPrepareFailed\(true\);/);
-    assert.match(intake, /setStatus\("saving"\); setError\(""\); setLogin\(false\); setResume\(""\); setPrepareFailed\(false\);/, "다시 보내면 실패 표시를 거둔다");
+    assert.match(intake, /setStatus\("saving"\); setError\(""\); setLogin\(false\); setPrepareFailed\(false\);/, "다시 보내면 실패 표시를 거둔다");
     assert.match(intake, /const prepareFailedTop = prepareFailed && status === "failed" && !staleFailure;/);
     assert.match(intake, /\{prepareFailedTop \? <><AlertCircle size=\{15\} aria-hidden="true" \/><span>작성을 시작하지 못했어요<\/span>\{login \? <Link href=\{loginHref\}[^>]*>로그인하고 이어가기<\/Link> : <button [^>]*onClick=\{retryPrepare\}>[\s\S]*?다시 시도<\/button>\}<\/> :/);
     assert.match(intake, /\{prepareFailedTop \? null : loaded \? status === "failed" && staleFailure \? "" : saveLabel : "불러오는 중"\}/, "'저장하지 못했어요'를 같이 띄우지 않는다");
@@ -1427,6 +1427,16 @@ async function main() {
     assert.match(intakeSource, /if \(earlyNew\) \{ if \(entryMessage\(draftRef\.current\)\) earlyAction\.current = \{ kind: "submit" \}; return; \}/, "확인 전 보내기는 확인 뒤 이어서");
     assert.doesNotMatch(intakeSource, /hidden=\{showReview \|\| understanding\}/, "보통 문장에서 질문을 숨기지 않는다");
     // 'AI 추천 내용'은 전부 보인다 — 접기('나머지 N개 값 보기') 없음
+    // 상자 무더기가 아니라 가는 줄의 '이름 | 값' 목록 — 값은 낱말에서만 줄이 바뀐다('줄이 / 김'처럼 한 글자만 떨어졌다, 2026-12-29 화면 점검)
+    assert.match(intakeSource, /<small>\{shownFieldLabel\(item\.label\)\}<\/small><span>\{boundText\(item\.value\)\}<\/span>/, "이름 · 값이 따로 묶인 줄");
+    {
+      const css = readFileSync(new URL("../app/plan/chat/intake.module.css", import.meta.url), "utf8");
+      const row = css.match(/\.assumed button \{[^}]*grid-template-columns: \d+px minmax\(0, 1fr\) \d+px;[^}]*min-height: (\d+)px;[^}]*border: 0; border-top: 1px solid var\(--app-line\);/);
+      assert.ok(row && Number(row[1]) >= JSON.parse(readFileSync(new URL("../lib/look/frame-v2.json", import.meta.url), "utf8")).tap, "가는 줄 목록 · 누르는 높이");
+      assert.match(css, /\.assumed button > span \{[^}]*word-break: keep-all;[^}]*text-wrap: balance;/, "낱말 묶음 줄바꿈");
+      assert.doesNotMatch(css, /\.assumed button[^{]*\{[^}]*dashed/, "점선 상자 없음");
+      assert.match(css, /\.result \.startOption \{[^}]*border: 0; border-top: 1px solid var\(--app-line\);/, "다른 시작 방법도 상자 없이 가는 줄");
+    }
     assert.doesNotMatch(intakeSource, /값 보기|assumedMore/, "no folded values");
     // 1번: 앞 답이 '잡아 본 사업' 알약(✎)으로 이미 보이면 '앞 질문 고치기'를 두지 않는다 — 같은 답을 고치는 단추가 둘이었다
     assert.match(intakeSource, /const previousShown = previousAnswerId === "business" && !!plan\?\.coach\.messages\.some\(message => message\.role === "assistant" && shapedNoticeBusiness\(message\.text\)\);/);

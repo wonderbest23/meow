@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
  *   '제출은 직접 · 사람이 해요'가 남아 있었다. 정부 사이트(run/site-policy.ts pressAfterApproval: false)는 제출까지 손님이 누르므로 그곳 이야기는 맞는 말이다.)
  *   1) 검사기(pressClaimConflicts)가 옛 정책 말을 실제로 잡고, 맞는 말은 놓아준다 — 정부 사이트 마디 · 정부 사이트 일은 '제출은 직접'이 맞다
  *   2) 손님이 읽는 글 한 벌(일 목록 · 일 화면 · 둘러보기 일 · 참고 일 · 사람 아이디어 · 자율 단계 · 연결 권한 · 일 설명서 손님 몫 · 서비스 안내)에 어긋남이 없다
- *   3) 일 목록 · 일 화면의 한 줄은 표에서 만든 문장(press-promise.ts pressBoardLineKo · sitePressLineKo)을 쓴다 — 글을 손으로 다시 적지 않는다
+ *   3) 일 화면의 한 줄은 표에서 만든 문장(press-promise.ts sitePressLineKo)을 쓴다 — 글을 손으로 다시 적지 않는다. 일 목록에는 그 글이 없다
  *   4) 직원 배우기 초안의 '사람이 해요'는 표를 따른다 — hand 줄 · 정부 사이트 · 로그인은 사람, press 줄(최종 제출 · 담기 …)은 AI(승인 카드는 엔진이 연다). 저장 문도 같다
  *   5) 저장소의 손님 쪽 코드(app · components · lib — 법 문서 제외)에 옛 정책 한국어 말이 남지 않는다(주석 포함)
  * 실제 AI 0.
@@ -20,7 +20,7 @@ async function rule(name: string, body: () => Promise<void> | void) {
 }
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-type PressMod = { oldPolicyClaims?: (text: string, site?: string) => string[]; pressClaimConflicts?: (text: string, site?: string) => string[]; pressBoardLineKo?: () => string; sitePressLineKo?: (site: { url: string }, name: string) => string; handNamesKo?: () => string };
+type PressMod = { oldPolicyClaims?: (text: string, site?: string) => string[]; pressClaimConflicts?: (text: string, site?: string) => string[]; sitePressLineKo?: (site: { url: string }, name: string) => string; handNamesKo?: () => string };
 
 async function main() {
   const mod = await import("../lib/agent/press-promise") as PressMod;
@@ -29,6 +29,7 @@ async function main() {
     return mod.pressClaimConflicts!(text, site);
   };
   const { IRREVERSIBLE_TABLE } = await import("../lib/agent/run/guard");
+  const { PRESS_NAMES } = await import("../lib/agent/press-promise");
   const { AGENT_RECIPES } = await import("../lib/agent/recipes");
   const { EXPLORE_TASKS } = await import("../lib/explore/tasks");
   const { REFERENCE_TASKS } = await import("../lib/explore/reference-board");
@@ -43,7 +44,7 @@ async function main() {
   await rule("1) 검사기가 옛 정책 말을 잡고 맞는 말은 놓아준다 — 정부 사이트는 제출까지 손님이", () => {
     for (const bad of ["인증 · 결제 · 제출은 늘 직접 누르세요.", "신청서를 채워요. 인증과 제출은 직접.", "AI는 준비까지만 해요. 서명과 제출은 사장님이 승인해요.", "최종 제출은 손님이 누름", "'제출' 누르기 — 사람이 해요", "제출은 사장님 본인이 한다.", "결제 · 제출은 손님 몫"])
       assert.ok(check(bad).length > 0, `잡아야 함: ${bad}`);
-    for (const good of ["결제는 직접 눌러 주세요.", "제출은 여쭤본 뒤 제가 눌러요.", "계약과 결제는 직접.", "정부 사이트에서는 제출도 직접 눌러요.", "4대 보험 신고 제출은 사장님이 직접 눌러요.", "로그인과 사업자 확인은 직접.", mod.pressBoardLineKo?.() ?? "<없음>"])
+    for (const good of ["결제는 직접 눌러 주세요.", "제출은 여쭤본 뒤 제가 눌러요.", "계약과 결제는 직접.", "정부 사이트에서는 제출도 직접 눌러요.", "4대 보험 신고 제출은 사장님이 직접 눌러요.", "로그인과 사업자 확인은 직접."])
       assert.deepEqual(check(good), [], `괜찮은 말: ${good}`);
     assert.deepEqual(check("신청서를 채워요. 인증과 제출은 직접.", "https://hometax.go.kr/"), [], "정부 사이트 일은 '제출은 직접'이 맞다");
     assert.ok(check("결제는 승인 뒤 제가 할게요.", "https://hometax.go.kr/").length > 0, "정부 사이트여도 hand 를 AI 가 승인 뒤 한다는 말은 틀리다");
@@ -61,19 +62,19 @@ async function main() {
       // 손님 몫 한 줄 = 손님이 직접 하는 걸음. '…승인'은 승인 카드에서 답하는 걸음이라 press 줄이어도 맞다
       ...AGENT_RECIPES.filter((recipe) => recipe.site).flatMap((recipe) => recipe.customerActions.filter((action) => !/승인$/.test(action)).map((action) => [`일 설명서 ${recipe.id} 손님 몫 '${action}'`, `${action}은 손님이 직접 한다.`, recipe.site?.url] as [string, string, string?])),
       ...AGENT_RECIPES.filter((recipe) => recipe.site).map((recipe) => [`일 화면 ${recipe.id}`, mod.sitePressLineKo?.(recipe.site!, recipe.site!.name) ?? "", recipe.site!.url] as [string, string, string?]),
-      ["일 목록 머리", mod.pressBoardLineKo?.() ?? ""],
       ["서비스 안내(정부 사이트 일)", agentServiceBrief(AGENT_RECIPES.filter((recipe) => recipe.site && !recipe.site.url.includes("naver"))), "https://hometax.go.kr/"],
     ];
     for (const [where, text, site] of texts) { assert.ok(text, `${where}: 글이 있다`); assert.deepEqual(check(text, site), [], `${where}: 표와 어긋남`); }
   });
 
-  await rule("3) 일 목록 · 일 화면의 한 줄은 표에서 만든 문장을 쓴다", () => {
-    assert.match(read("app/plan/agent/AgentBoard.tsx"), /\{pressBoardLineKo\(\)\}/, "일 목록 머리 한 줄 = pressBoardLineKo()");
+  await rule("3) 일 화면의 한 줄은 표에서 만든 문장을 쓴다 · 일 목록에는 없다", () => {
+    // 일 목록에는 '누가 누르나' 글이 없다(2026-12-29 화면 점검 — 일을 고르기 전의 긴 주의 글) — 손으로 적어 넣어도 막힌다
+    assert.doesNotMatch(read("app/plan/agent/AgentBoard.tsx").replace(/\/\*[\s\S]*?\*\//g, ""), /직접|누르세요|눌러요/, "일 목록에 손으로 적은 '누가 누르나' 글");
     assert.match(read("app/plan/agent/AgentTask.tsx"), /\{sitePressLineKo\(recipe\.site, siteName\)\}/, "일 화면 아래 한 줄 = sitePressLineKo(사이트)");
     assert.equal(mod.sitePressLineKo?.({ url: "https://hometax.go.kr/" }, "홈택스"), "제출은 홈택스에서 직접 누르셔야 해요", "정부 사이트 — 제출까지 손님이(글 그대로)");
     const shop = mod.sitePressLineKo?.({ url: "https://sell.smartstore.naver.com/" }, "판매자센터") ?? "";
     assert.ok(!/제출/.test(shop) && shop.startsWith(mod.handNamesKo?.() ?? "<없음>"), `정부 사이트가 아니면 표의 hand 줄만 손님이 (${shop})`);
-    for (const row of IRREVERSIBLE_TABLE.filter((item) => item.tier === "hand")) assert.ok(mod.pressBoardLineKo!().length > 0 && (mod.handNamesKo!().length > 0), row.kind);
+    for (const row of IRREVERSIBLE_TABLE.filter((item) => item.tier === "hand")) assert.ok(shop.includes(PRESS_NAMES[row.kind].ko) && mod.handNamesKo!().includes(PRESS_NAMES[row.kind].ko), row.kind);
   });
 
   await rule("4) 직원 배우기 초안의 '사람이 해요'는 표를 따른다(저장 문도 같다)", async () => {

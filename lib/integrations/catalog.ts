@@ -60,7 +60,7 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
   {
     // 문자 첫째 — 사장님이 이미 쓰는 업체. 알리고는 부르는 쪽 IP 를 등록해야 해서 우리 고정 IP 중계 서버(ops/owner-sms/relay.py v5)를 거친다
     id: "aligo", name: "알리고", group: "message", needs: "relay",
-    summary: "내 알리고 계정 · 발신번호로 문자를 보내요.",
+    summary: "내 발신번호로 문자 발송",
     jobs: [{ job: "sms", status: "ready" }],
     fields: [
       { name: "apiKey", label: "API Key", pattern: "^[A-Za-z0-9_-]{8,128}$", secret: true, placeholder: "알리고 관리자 › 연동형 API › 발급키" },
@@ -82,7 +82,7 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
   },
   {
     id: "solapi", name: "솔라피", group: "message",
-    summary: "내 발신번호로 문자를 보내고, 카카오 채널이 있으면 알림톡도 보내요.",
+    summary: "내 발신번호로 문자 · 알림톡 발송",
     jobs: [{ job: "sms", status: "ready" }, { job: "alimtalk", status: "ready" }],
     fields: [
       { name: "apiKey", label: "API Key", pattern: "^[A-Za-z0-9]{10,64}$", secret: true, placeholder: "솔라피 콘솔 › API Key" },

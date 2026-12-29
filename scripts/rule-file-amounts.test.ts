@@ -79,10 +79,9 @@ async function main() {
   assert.deepEqual(pieces(["12,8", "00원", "800원", "800원"], "| 12,800원 | 800원 |"), ["00원", "800원"], "조각은 잡고, 적힌 칸보다 많은 800원도 잡는다");
   assert.deepEqual(pieces(["1,", "800원"], "한 세트에 800원이 더 들면 1,800원입니다."), ["800원"], "문장 속의 800원은 홀로 선 줄의 까닭이 되지 않는다");
   assert.deepEqual(pieces(["1,800원", "800원"], "| 1,800원 | 800원 |"), [], "처음부터 800원인 칸은 조각이 아니다");
-  for (const name of ["banchan_easy", "coffee", "flower_fm", "flower_psst", "pilates"]) {
-    const doc = SAMPLE_DOCS.find(one => one.id === `sample_${name}`)!;
-    const lines = readPdf(readFileSync(new URL(`../public/samples/sample_${name}.pdf`, import.meta.url))).rows.map(row => row.text);
-    assert.deepEqual(pieces(lines, Object.values(doc.sections).map(section => section.markdown).join("\n")), [], name);
+  for (const doc of SAMPLE_DOCS) {
+    const lines = readPdf(readFileSync(new URL(`../public/samples/${doc.id}.pdf`, import.meta.url))).rows.map(row => row.text);
+    assert.deepEqual(pieces(lines, Object.values(doc.sections).map(section => section.markdown).join("\n")), [], doc.id);
   }
   console.log(`rule-file-amounts ok (수 ${seen}곳 · 가장 작은 글자 ${least}pt)`);
 }

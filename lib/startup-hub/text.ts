@@ -32,9 +32,8 @@ export const HUB_TEXT = {
   lessonTitle: "첫 사업자를 위한 7가지", minutes: (n: number) => `${n}분`, numberTitle: "숫자로 보는 창업", paperTitle: "연구 결과", classTitle: "무료 강의", original: "원문",
   tune: "필터", own: "내 조건", ownLine: "넣으면 맞는 것부터 보여드려요", see: (count: number) => `${count.toLocaleString("ko-KR")}개 보기`, others: "다른 항목 보기", tasks: "맡길 일",
   fitClear: "초기화",
-  fitLine: "고른 것과 본 것에 맞춰 순서를 바꿔요.",
   recent: "최근 본 항목", because: (field: string) => `자주 보신 ${field}부터 보여드려요`,
-  take: "가져오기", share: "공유", shared: "주소를 복사했어요", shareFailed: "주소를 복사하지 못했어요",
+  take: "이 사업처럼 시작하기", share: "공유", shared: "주소를 복사했어요", shareFailed: "주소를 복사하지 못했어요",
   photoNote: "사진은 AI로 그렸어요",
 } as const;
 

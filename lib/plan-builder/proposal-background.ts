@@ -24,7 +24,7 @@ export async function queueProposalUpdate(ownerHash: string, planId: string, com
   catch {
     // A lost create response may still have started the same durable job. Never replace its ID.
     try { await (await binding.get(id)).status(); }
-    catch { throw new ProposalError("dispatch_pending", "요청은 저장됐지만 실행 접수를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요", 503); }
+    catch { throw new ProposalError("dispatch_pending", "아직 시작하지 못했어요. 다시 확인을 눌러 주세요", 503); }
   }
   return saved;
 }

@@ -15,7 +15,7 @@ import type { AgentVault, VaultKey } from "./types";
  *   업종 · 파는 것  대화 · 계획서 값 — plan. 업종을 못 찾으면 사업 설명 · 파는 것 · 이름 순으로 찾을 말을 짐작 — guess
  *   사업장 구분   손님이 말하거나 고른 일할 곳(집 / 빌린 곳) — plan. 업종으로 미루어 본 곳 · 모르면 집에서 시작 — guess
  *   개업일      목표 글에 날짜(월 · 일)가 분명히 있으면 그 날짜 — plan. 없으면 신청하는 날(오늘, 한국 시간) — guess
- *   직원 수     운영 범위에 '혼자 · 1인'이 있으면 0명(혼자) — plan. 없어도 0명(혼자) — guess
+ *   직원 수     운영 범위에 적힌 대로 — '혼자 · 1인'은 0명(혼자), '직원·아르바이트 1~2명'은 1~2명. AI 가 정해 둔 운영 범위면 guess. 적혀 있지 않으면 비운다(0명으로 단정하지 않는다)
  *   과세 유형    예상 연 매출이 기준 금액 이상이면 일반과세, 아니거나 알 수 없으면 간이과세 — 늘 guess
  *   온라인 판매처  온라인으로 팔 때만 이름 = 상호 — guess, 주소는 비워 둔다. 온라인으로 팔지 않으면 두 칸 다 '해당 없음'
  *   사업장 주소   지어내지 않는다 — 계획에 없으면 비워 두고 사이트의 주소 찾기에서 손님이 직접 고른다
@@ -31,6 +31,13 @@ type PlanLike = Pick<Plan, "id" | "title" | "answers"> & Partial<Plan>;
  */
 export const SIMPLIFIED_TAX_ANNUAL_LIMIT = 104_000_000;
 export const SOLO_EMPLOYEES = "0명(혼자)";
+
+/** 운영 범위 글에 적힌 직원 수 — 없으면 null. 사람 수는 '직원 · 아르바이트' 바로 뒤의 수만 읽는다('한 달 300명'은 손님 수다) */
+export function employeesFrom(text: string): string | null {
+  const staff = text.match(/(?:직원|종업원|아르바이트생?|알바생?)\s*(\d+)(?:\s*[~–-]\s*(\d+))?\s*명(?:\s*(이상|이하))?/);
+  if (staff) return `${staff[1]}${staff[2] ? `~${staff[2]}` : ""}명${staff[3] ? ` ${staff[3]}` : ""}`;
+  return /혼자|1\s*인(?!분)|한\s*명이서/.test(text) ? SOLO_EMPLOYEES : null;
+}
 
 /** 오늘 날짜(한국 시간) YYYY-MM-DD — 서버(UTC)와 손님 기기 어디서 불러도 같은 날 */
 export function koreaToday(now: Date = new Date()): string {
@@ -106,7 +113,8 @@ export function autoVault(plan: PlanLike, today: string): AutoVault {
   const planned = explicitDate(field("goal"), today);
   if (planned) put("openDate", planned, "plan"); else put("openDate", today, "guess");
 
-  put("employees", SOLO_EMPLOYEES, /혼자|1\s*인(?!분)|한\s*명이서/.test(field("capacity")) ? "plan" : "guess");
+  const employees = employeesFrom(field("capacity"));
+  if (employees) put("employees", employees, coach?.fields.find((item) => item.key === "capacity")?.basis === "proposal" ? "guess" : "plan");
 
   const annual = plannedAnnualSales(plan);
   put("taxType", annual != null && annual >= SIMPLIFIED_TAX_ANNUAL_LIMIT ? "일반과세" : "간이과세", "guess");

@@ -40,7 +40,9 @@ export async function POST(request: Request) {
   if (!user) return privateJson({ error: { code: "AUTH_REQUIRED", message: "로그인이 필요해요." } }, { status: 401 });
 
   try {
-    const input = createSchema.parse(await request.json());
+    const parsed = createSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return privateJson({ error: { code: "INVALID_REQUEST", message: "환불할 주문을 다시 골라 주세요." } }, { status: 400 });
+    const input = parsed.data;
     // 본인 주문·결제 완료 여부를 서버에서 검증한다 — 화면 값을 믿지 않는다
     const history = await listPaymentHistory(user.id);
     const order = history.find((item) => item.orderId === input.orderId);

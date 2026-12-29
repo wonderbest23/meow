@@ -40,15 +40,12 @@
 .more { justify-self: start; margin-top: 10px; padding: 0; border: 0; background: none; color: #7b7b7b; font-family: inherit; font-size: 14px; line-height: 19px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; cursor: pointer; }
 
 /*
- * 요약(components/ai-consent/AiConsentSummary.tsx) — 접힌 동안 값은 한 줄(줄임표), '자세히'를 누르면 전부 · 받는 곳마다 언제 · 작업 서버 줄 · 처리방침 링크.
- * 글자는 줄이지 않는다(보이는 모양만) — 화면 낭독은 접혀 있어도 전부 읽는다.
+ * 요약(components/ai-consent/AiConsentSummary.tsx) — 접힌 동안은 받는 곳만, 누르면 전부 · 받는 곳마다 언제 · 작업 서버 줄 · 처리방침 링크. 글은 자르지 않는다.
  */
 .summary, .listSummary { display: grid; min-width: 0; }
-.fold { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
-[data-ai-consent-summary][data-open] .fold { display: block; -webkit-line-clamp: unset; line-clamp: none; overflow: visible; }
 [data-ai-consent-summary]:not([data-open]) .when { display: none; }
 .detail { display: grid; min-width: 0; }
-.detail[hidden] { display: none; }
+.detail[hidden], .rows > div[hidden], .listRows > div[hidden] { display: none; }
 .policy { justify-self: start; margin-top: 6px; color: #7b7b7b; font-size: 14px; line-height: 19px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .sheet.sheet .body .more { min-height: 0; border-radius: 0 !important; font-weight: 400 !important; }
 

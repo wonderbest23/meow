@@ -146,8 +146,14 @@
 .inspector input[hidden] { display: none; }
 .inspector details { margin: 16px 0; font-size: .75rem; }
 .inspector summary { margin-bottom: 16px; cursor: pointer; }
-.generationOptions { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
-.generationOptions label { text-align: left; }
+/* 만들기 전 — 이름 · 저장된 업종 · 할 일 하나를 화면 폭에 맞춰 같은 왼쪽 줄에서 시작한다 */
+.start { display: grid; gap: 16px; max-width: 520px; margin: 0 auto; padding: 24px 16px; }
+.start h2 { margin: 0; font-size: var(--app-state-title); font-weight: 700; }
+.start p { margin: 0; color: var(--ui-sub); font-size: .875rem; line-height: 1.6; word-break: keep-all; }
+.facts { margin: 0; border-block: 1px solid var(--ui-hair); }
+.facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; font-size: .9375rem; }
+.facts dt { flex: none; color: var(--ui-sub); }
+.facts dd { margin: 0; min-width: 0; text-align: right; word-break: keep-all; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .businessFields { grid-template-columns: minmax(0,1fr); gap: 16px; }
   .calculation dl { grid-template-columns: minmax(0,1fr); }

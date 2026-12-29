@@ -40,20 +40,18 @@ export const PUBLIC_SAMPLE = {
   pages: { plan: pages("plan", 4), homepage: pages("homepage", 3) },
 } as const;
 
-/** 내 사업 목록의 '완성 예시'에 보이는 샘플 */
-export const LISTED_SAMPLE_IDS: ReadonlySet<string> = new Set([PUBLIC_ID, "sample_pilates"]);
-
 /*
- * 뺀 예시의 옛 주소 → 남은 예시. 대화 방식이 하나가 되며(2026-12-04 사장님) 다른 방식으로 만든 반찬가게 예시를 뺐다 —
- * 그 주소(공유 링크 · 즐겨찾기)로 들어오면 같은 가게의 남은 예시로 보낸다(middleware).
+ * 뺀 예시의 옛 주소 — 들어오면(공유 링크 · 즐겨찾기) 남은 예시로 보낸다(middleware).
+ *   expert   대화 방식이 하나가 되며 뺐다(2026-12-04 사장님)
+ *   그 밖     옛 방식으로 쓴 계획서. 셈이 틀리고(타임 수를 회원 수로 곱한 매출 · 고정비에서 빠진 대표 급여) 만든 쪽 말(owner_pay · unknown)이 보였다(2026-12-29 화면 점검).
+ *            하나씩 고쳐 여럿을 두지 않는다 — 예시는 지금 계획서와 같은 길로 쓴 하나만 내건다. 예시를 바꿀 때는 scripts/bake-plan-sample.mts 로 새로 굽는다.
  */
-const RETIRED_SAMPLES: Readonly<Record<string, string>> = { sample_banchan_expert: PUBLIC_ID };
+const RETIRED_SAMPLES: ReadonlySet<string> = new Set(["sample_banchan_expert", "sample_pilates", "sample_coffee", "sample_flower_psst", "sample_flower_fm"]);
 
 /** 주소의 planId 가 뺀 예시면 남은 예시로 바꾼 주소, 아니면 null */
 export function retiredSampleHref(pathWithSearch: string): string | null {
   const url = new URL(pathWithSearch, "http://local");
-  const to = RETIRED_SAMPLES[url.searchParams.get("planId") ?? ""];
-  if (!to) return null;
-  url.searchParams.set("planId", to);
+  if (!RETIRED_SAMPLES.has(url.searchParams.get("planId") ?? "")) return null;
+  url.searchParams.set("planId", PUBLIC_ID);
   return `${url.pathname}${url.search}`;
 }

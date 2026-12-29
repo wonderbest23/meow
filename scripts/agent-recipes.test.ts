@@ -61,8 +61,8 @@ for (const field of filled) {
   if (field.state === "filled") assert.ok(Object.keys(vault).some((key) => vaultText(vault, key as keyof AgentVault) === field.value), `'${field.label}' 값이 금고에 없다`);
 }
 assert.deepEqual(missingKeys(reg, vault), ["employees"], "없어도 되는 칸(온라인 판매처)은 모자란 값이 아니다");
-assert.deepEqual(recipeProgress(reg, vault), { ready: 5, total: 6 }, "꼭 필요한 칸만 센다");
-assert.deepEqual(recipeProgress(reg, { ...vault, address: undefined, employees: "0명(혼자)" }), { ready: 6, total: 6 }, "주소(사이트에서 직접 고르는 칸)가 없어도 다 준비된 것이다");
+assert.deepEqual(recipeProgress(reg, vault), { ready: 6, total: 7 }, "없어도 되는 칸(온라인 판매처) · 손님만 넣는 칸은 세지 않는다");
+assert.deepEqual(recipeProgress(reg, { ...vault, address: undefined, employees: "0명(혼자)" }), { ready: 6, total: 7 }, "사업장 주소가 비어 있으면 '입력 완료'로 다 세지 않는다");
 assert.deepEqual(empty.filter((field) => field.state !== "customer").map((field) => field.state), ["missing", "missing", "site", "missing", "missing", "missing", "missing", "missing", "missing"], "값이 없는 주소는 '사이트에서 직접'");
 assert.deepEqual(prepareFields(reg, {}, { notApplicable: ["mallName", "mallUrl"] }).filter((field) => field.state === "na").map((field) => field.vaultKey), ["mallName", "mallUrl"]);
 for (const recipe of AGENT_RECIPES) for (const field of recipe.fields) {

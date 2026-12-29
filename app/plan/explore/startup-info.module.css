@@ -23,6 +23,7 @@
 .title { color: var(--ui-ink); font-size: 16px; font-weight: 700; line-height: 22px; word-break: keep-all; overflow-wrap: anywhere; }
 .who { color: var(--ui-ink); font-size: 14px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
 .facts, .summary { color: var(--ui-sub); font-size: 14px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.whole { white-space: nowrap; }
 .summary { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 /* 요약의 금액 · 비율 · 수 — 형광펜 대신 굵은 검정 글(규칙 함수 summaryParts) */
 .summary b { color: var(--ui-ink); font-weight: 700; }
@@ -74,10 +75,11 @@ input.control { padding-right: 0; -moz-appearance: textfield; appearance: textfi
 .control::-webkit-outer-spin-button, .control::-webkit-inner-spin-button { margin: 0; -webkit-appearance: none; }
 .control::placeholder { color: var(--ui-sub); font-weight: 400; }
 .control:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; }
-.traits { display: grid; gap: 2px; min-width: 0; padding: 16px 0 8px; border-bottom: 1px solid var(--ui-hair); }
-.traitRow { display: flex; flex-wrap: wrap; gap: 0 20px; min-width: 0; }
-.trait { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 44px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--ui-sub); font: inherit; font-size: 15px; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.trait[aria-pressed=true] { color: var(--ui-ink); font-weight: 700; text-decoration: underline; text-decoration-color: var(--ui-accent); text-decoration-thickness: 2px; text-underline-offset: 7px; }
+.traits { display: grid; gap: 8px; min-width: 0; padding: 16px 0; border-bottom: 1px solid var(--ui-hair); }
+/* 여럿 고르기 — 네 칸씩 두 줄(긴 외국어 낱말이면 그 칸만 넓어진다). 고르기 전에도 테가 있어 누르는 것인 줄 안다 */
+.traitRow { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.trait { flex: 0 1 calc((100% - 24px) / 4); display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: min-content; min-height: 44px; margin: 0; padding: 0 4px; border: 1px solid var(--ui-faint); border-radius: var(--ui-r); background: transparent; color: var(--ui-ink); font: inherit; font-size: 15px; line-height: 1.2; text-align: center; word-break: keep-all; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.trait[aria-pressed=true] { border: 2px solid var(--ui-accent); font-weight: 700; }
 /* '더 자세히' — 나이 · 사업자 형태 · 소상공인 칸을 펴고 접는다 */
 .profileMore { justify-self: start; display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; min-height: 44px; margin: 4px 0 0; padding: 0; border: 0; background: transparent; color: var(--ui-ink); font: inherit; font-size: 15px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .profileMore svg { flex: none; width: 16px; height: 16px; transition: transform .15s ease; }

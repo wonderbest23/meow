@@ -137,6 +137,11 @@ const fakeWindow = (search: string) => { let url = `/plan/talk${search}`; return
     assert.match(view, new RegExp(`CREATE_LABEL = "${own("files.createButton")}"`), "만들기 단추 글 = 우리 모양 표");
     assert.equal(decl(css, ".create").height, decl(read("components/talk-side-screen.module.css"), ".titlePage")["line-height"], "만들기 단추 높이 = 제목 줄 높이");
     assert.match(view, /onClick=\{\(\) => setSheet\(true\)\} data-files-create=""/, "만들기 단추 → 만들기 시트");
+    // 만들기 단추는 한 화면에 하나 — 빈 파일 칸에서는 가운데 단추만(2026-12-29 화면 점검: 같은 단추가 위 · 가운데 둘)
+    assert.match(view, /const headCreate = loaded !== null && !\(tab === "files" && !groups\.length\);/); assert.match(view, /\{headCreate && <button [^>]*className=\{styles\.create\}/, "제목 줄 단추는 가운데 단추가 없을 때만");
+    assert.match(view, /empty\("아직 만든 파일이 없어요", FileText, true\)/, "빈 파일 칸의 만들기는 가운데 하나");
+    // 시트 줄의 설명은 명사 예시만 — 문장으로 풀어 쓰지 않는다
+    for (const [, text] of [...view.matchAll(/\{ ask: "\w+", title: "[^"]+", text: "([^"]*)"/g), ...read("lib/artifacts/sheet.ts").matchAll(/\{ key: "\w+", title: "[^"]+", text: "([^"]*)"/g)]) assert.doesNotMatch(text!, /(?:요|다)$/, `시트 줄 설명이 문장이다: ${text}`);
     assert.equal(decl(read("components/talk-sheet.module.css"), ".scrim").background, "rgb(0 0 0 / 0.3)", "막 #B2B2B2 = 흰 위 30% 검정(시트는 사람 · 보관함이 같이 쓴다)");
     // 만들기 시트 줄 — 잰 회색 판(88 · #FAFAFA · 흰 원 타일 48) 대신 가는 줄로 나눈 줄(2026-12-25)
     const row = decl(css, ".kind"); assert.equal(row["min-height"], L.files.kind); assert.equal(row["border-bottom"], L.hair); assert.ok(!row.background && !row["border-radius"], "줄에 판을 깔지 않는다");

@@ -41,7 +41,7 @@ await run("404", async () => { const p = await go("/this-page-does-not-exist", 2
 await run("missing-out", async () => { const p = await go("/plan/studio?planId=nope", 4000); await sweep(p, { screen: "missing-out", width: W }); await p.close(); });
 await run("support-page-out", async () => { const p = await go("/account/support", 3000); await sweep(p, { screen: "support-page-out", width: W }); await p.close(); });
 await run("sample", async () => {
-  for (const [name, path] of [["sample-plan", "/plan/document?planId=sample_coffee"], ["sample-homepage", "/plan/homepage?planId=sample_coffee"], ["sample-launch", "/plan/studio?planId=sample_coffee&tab=launch"], ["sample-ops", "/plan/studio?planId=sample_coffee&tab=operations"]]) {
+  for (const [name, path] of [["sample-plan", "/plan/document?planId=sample_banchan_easy"], ["sample-homepage", "/plan/homepage?planId=sample_banchan_easy"], ["sample-launch", "/plan/studio?planId=sample_banchan_easy&tab=launch"], ["sample-ops", "/plan/studio?planId=sample_banchan_easy&tab=operations"]]) {
     const p = await go(path, 5000);
     console.log(name, "->", p.url().replace(/^.*?:\d+/, ""));
     await sweep(p, { screen: name, width: W, maxSteps: 14 });

@@ -3,8 +3,14 @@
 # 이게 없으면 CSS 최적화기가 제 기본값으로 판단해 -webkit- 접두사를 떨어뜨린다.
 # 실제로 -webkit-text-size-adjust 가 지워져 아이폰에서만 글자가 제멋대로 커졌다
 # (사파리는 접두사 없는 text-size-adjust 를 지원하지 않는다).
-> 0.3%
-last 2 versions
+#
+# 하나씩 이름을 적는다. '> 0.3%' · 'last 2 versions' 로 두었더니 오페라 미니 · 카이OS · iOS 11 까지 끌려 들어와
+# :is(button, a) 가 더 센 옛 이름으로 한 벌 더 나왔고, 뒤에 적은 스타일이 앞의 것에 졌다(scripts/rule-css-as-written.test.ts).
 iOS >= 15
 Safari >= 15
-not dead
+ChromeAndroid >= 100
+Chrome >= 100
+Edge >= 100
+Samsung >= 17
+Firefox >= 100
+FirefoxAndroid >= 100

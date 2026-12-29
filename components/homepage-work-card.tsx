@@ -198,7 +198,7 @@ export function HomepageWorkOffer({ state, planId, inApp }: { state: HomepageWor
     </div>;
   }
   return <div className={styles.offer}>
-    <h3 className={styles.look}>{t("homepage.work.make.look")} <small>{t("homepage.work.make.example")}</small></h3>
+    <h3 className={styles.look}>{t("homepage.work.make.look")} <small>{t("sample.mark")}</small></h3>
     <img className={styles.shot} src="/samples/homepage-make.webp" alt={t("homepage.work.make.alt")} width={600} height={480} loading="lazy" />
     <p className={styles.price}>{won(t, HOMEPAGE_MAKE_PRODUCT_AMOUNT)}<small>{t("homepage.work.make.once")}</small></p>
     <Rows items={[

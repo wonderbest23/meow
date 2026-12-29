@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { APP_LOCK_TEXT } from "../lib/app-lock";
+import { APP_LOCK_SWITCHES, APP_LOCK_TOAST } from "../lib/prefs/settings-menu";
 import { talkFailChips } from "../lib/talk/fail-table";
 
 /*
@@ -184,7 +186,9 @@ async function main() {
     const gate = code(read("components/app-lock-gate.tsx"));
     assert.match(gate, /useEffect\(\(\) => \{ if \(!locked\) return; setAsking\(true\); setWhy\(""\); void unlock\(\); \}, \[locked, unlock\]\);/, "잠기면 곧바로 시스템 확인 창(실측 12-18)");
     assert.match(gate, /if \(asking\) return <div className=\{styles\.screen\}[^>]*data-app-lock-asking="" \/>;/, "확인 창이 떠 있는 동안 = 빈 흰 화면(앱 내용 · 잠금 그림 없음)");
-    assert.match(read("lib/app-lock.ts"), /rowLabel: "앱 잠금 활성화"/, "설정 줄 이름(실측 12-18-b)");
+    // 줄 이름은 실측 12-18-b '앱 잠금 활성화'의 우리말 — 앱의 잠금 화면(/plan/my/app-lock)과 같은 말을 한 곳에서 쓴다(2026-12-29 화면 점검: '활성화' · '기기 잠금 수단'은 번역 투)
+    assert.deepEqual([APP_LOCK_TEXT.rowLabel, APP_LOCK_TEXT.rowLine, APP_LOCK_TEXT.noDeviceLock], [APP_LOCK_SWITCHES[0]!.label, APP_LOCK_SWITCHES[0]!.line, APP_LOCK_TOAST], "두 잠금 화면의 말이 다르다");
+    assert.doesNotMatch(Object.values(APP_LOCK_TEXT).join(" "), /활성화|기기 잠금 수단/, "번역 투 말");
     assert.match(read("app/plan/my/lock/page.tsx"), /if \(!appLockOn\(gate\.sees\)\) notFound\(\);/, "스위치가 꺼져 있으면 없는 화면");
     assert.match(read("app/plan/my/privacy/page.tsx"), /appLockOn\(gate\.sees\) && /, "들어가는 줄도 스위치 뒤");
     assert.match(read("app/plan/my/lock/AppLockSwitch.tsx"), /if \(!credential\) \{ setNote\(APP_LOCK_TEXT\.noDeviceLock\); return; \}/, "기기 잠금이 없으면 켜지지 않고 토스트(실측 12-3-c)");

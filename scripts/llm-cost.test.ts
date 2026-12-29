@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { isBillingDuplicate, kstDay, krwPerUsd, priceFor, rowCostUsd, summarizeUsage, type UsageRow } from "../lib/llm/cost";
+import { readFileSync } from "node:fs";
+import { MODEL_PRICES, cappedCostUsd, isBillingDuplicate, kstDay, krwPerUsd, priceFor, rowCostUsd, summarizeUsage, type UsageRow } from "../lib/llm/cost";
 import { usageContext, withUsageContext } from "../lib/llm/usage-context";
 import { currentUsageContext } from "../lib/llm/usage-context-reader";
 
@@ -62,6 +63,15 @@ await withUsageContext({ planId: "plan_x", ownerHash: "owner" }, async () => {
   assert.equal(usageContext()?.planId, "plan_x");
 });
 assert.equal(usageContext(), undefined);
+
+// 상한을 세는 값 — 요금표에 없는 모델이 0원으로 세이면 상한이 없는 것과 같다(2026-12-29). 장부(rowCostUsd)는 그대로 '모름'
+{
+  const row = { kind: "talk", model: "claude-new-model-9", ok: true, input_tokens: 1_000_000, output_tokens: 1_000_000, created_at: "" };
+  assert.equal(rowCostUsd(row), null);
+  for (const { prefix } of MODEL_PRICES) assert.ok(cappedCostUsd(row) >= rowCostUsd({ ...row, model: prefix })!, `${prefix} 보다 싸게 세지 않는다`);
+  assert.equal(cappedCostUsd({ ...row, model: MODEL_PRICES[0].prefix }), rowCostUsd({ ...row, model: MODEL_PRICES[0].prefix }), "아는 모델은 요금표 그대로");
+  assert.doesNotMatch(readFileSync(new URL("../lib/schedule/server.ts", import.meta.url), "utf8"), /rowCostUsd/, "예약한 일의 실행 상한은 cappedCostUsd 로 센다");
+}
 
 console.log("llm-cost: model prices, cache split, ai-edit duplicate skipped, KST days, KRW rate, summary, plan context");
 })().catch(error => { console.error(error); process.exit(1); });

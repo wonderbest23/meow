@@ -12,7 +12,11 @@ export type AlertContactView = { phone: string; agreedAt: string; enabled: boole
 /** 동의 문구 — 화면과 기록이 같은 글을 쓴다. 바꾸면 다시 동의를 받아야 한다 */
 /* 지금 실제로 보내는 네 가지만 적는다(발송 1차) — 동의한 것과 받는 것이 같아야 한다. 단계를 늘리면 여기도 늘린다 */
 export const STAGE_ALERT_MOMENTS = ["사업 방향 정리 완료", "사업계획서 완성", "홈페이지 공개", "시작 준비 완료"] as const;
-export const STAGE_ALERT_CONSENT = "진행 단계 안내 수신 동의 (선택). 아래 때에 다음 순서를 이 번호로 문자(카카오 알림톡을 시작하면 알림톡)로 받는 데 동의합니다. 번호는 알림에만 쓰고 언제든 끌 수 있어요.";
+/* 무엇을 받는지 동의 글 안에 다 있다 — '아래 때에' 라고 적으면 아래 목록이 없는 화면(대화 안 권유)에서는 가리키는 것이 없었다(2026-12-29). 받는 길(문자 · 알림톡)과 때는 그대로라 받아 둔 동의는 유효하다 */
+export const STAGE_ALERT_CONSENT = `진행 단계 안내 수신 동의 (선택). ${STAGE_ALERT_MOMENTS.join(" · ")} 알림을 이 번호로 문자나 카카오 알림톡으로 받는 데 동의합니다. 번호는 알림에만 쓰고 언제든 끌 수 있어요.`;
+/** 동의 줄(components/consent-list)에 넣는 모양 — 위 한 덩어리를 이름과 내용으로 나눌 뿐 글은 그대로다. '선택' 표시는 동의 줄이 이름 앞에 붙인다 */
+const nameEnd = STAGE_ALERT_CONSENT.indexOf(". ");
+export const STAGE_ALERT_CONSENT_ITEM = { key: "stage", required: false, label: STAGE_ALERT_CONSENT.slice(0, nameEnd).replace(" (선택)", ""), note: STAGE_ALERT_CONSENT.slice(nameEnd + 2) };
 
 export const maskAlertPhone = (phone: string) => `${phone.slice(0, 3)}-••••-${phone.slice(-4)}`;
 export const viewOf = (contact: AlertContact | null): AlertContactView | null =>

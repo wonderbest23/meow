@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import {
   SHOWCASE_BUSINESSES, SHOWCASE_CATEGORIES, SHOWCASE_COST_BANDS, SHOWCASE_EXAMPLE_LABEL, SHOWCASE_EXAMPLE_NOTICE, SHOWCASE_FAIL_LINE, SHOWCASE_MIN_DAYS, SHOWCASE_STAGES,
-  showcaseAmounts, showcaseBackerFaces, showcaseById, showcaseCampaignOpen, showcaseList, showcaseSentence, showcaseStageLine, showcaseStartHref,
+  showcaseAmounts, showcaseById, showcaseCampaignOpen, showcaseList, showcaseSentence, showcaseStageLine, showcaseStartHref,
   SHOWCASE_COST_RANGE, SHOWCASE_PURPOSES, showcaseDaysLeft, showcaseFundList, showcaseMonthProfit, showcaseRaisedPct, showcaseStartTotal,
   SHOWCASE_CONFIRM_TEXT, SHOWCASE_MINE_TEXT, SHOWCASE_MISSING_TEXT, SHOWCASE_RISKS, SHOWCASE_STEP_SEPARATOR, showcaseCampaignFull, showcaseCampaignState, showcaseDefaultAmount, showcaseStepHref, showcasePhoto,
 } from "../lib/explore/showcase-data";
@@ -92,7 +92,6 @@ const strip = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").re
       assert.ok(index === 0 || update.at < b.updates[index - 1].at, `${b.id}: 소식은 최신이 위`);
     });
     if (b.updates.length && b.campaign) assert.equal(b.updates.at(-1)!.at, b.campaign.startsAt, `${b.id}: 첫 소식은 모집을 시작한 날`);
-    assert.equal(showcaseBackerFaces(b).length, 5);
   }
   assert.equal(showcaseStageLine(showcaseById("alley-lunchbox")!, new Date("2026-12-10T12:00:00+09:00")), "운영 21개월째", "2025-03 에 문 연 가게는 2026-12 에 21개월째");
   for (const c of cats) assert.ok(SHOWCASE_BUSINESSES.filter((b) => b.category === c).length >= 3, `${c}: 업종마다 3개 이상`);
@@ -161,7 +160,7 @@ const strip = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").re
     const campaign = business.campaign;
     if (!campaign) continue;
     const amounts = showcaseAmounts(campaign), first = showcaseDefaultAmount(campaign), remaining = campaign.goal - campaign.raised;
-    // 고를 금액이 없으면(목표를 다 모음) '모집 중'으로 보이지 않고, 상세는 참여 단추 대신 [이 사업처럼 시작하기]
+    // 고를 금액이 없으면(목표를 다 모음) '모집 중'으로 보이지 않고, 상세에 참여 단추가 없다
     if (!amounts.length) { assert.deepEqual(showcaseCampaignState(campaign, now), { open: false, label: "목표를 다 모았어요" }, `${business.id}: 고를 금액이 없으면 '목표를 다 모았어요'`); assert.equal(first, 0); continue; }
     assert.ok(amounts.includes(first), `${business.id}: 처음 고른 금액(${first})이 고를 수 있는 금액 안`);
     for (const value of amounts) assert.ok(value % 1000 === 0 && value > 0 && value <= remaining, `${business.id}: 금액 ${value} 은 천 원 단위 · 남은 모집 금액(${remaining}) 안`);
@@ -195,7 +194,11 @@ const strip = (source: string) => source.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").re
   assert.match(SHOWCASE_CONFIRM_TEXT.where, /내 참여 · 저장/);
   assert.ok(!/<input|<textarea|<select|계좌|카드 ?번호|송금|본인 ?확인|fetch\(|\/api\//i.test(confirm), "확인 시트에 입력칸 · 결제 말 · 서버 보내기가 없다");
   assert.match(detail, /data-showcase-dock-status=""/, "취소 · 실패 안내는 아래 단추 바로 위에(보이는 곳)");
-  assert.match(detail, /\{campaign && open && \(state\.pledge \|\| !full\) \?/, "목표를 다 모은 모집은 새로 넣는 단추가 없다(넣은 것 취소는 된다)");
+  assert.match(detail, /<RewardPanel [^\n]*>\n\s*\{open && \(state\.pledge \|\| !full\) \?[\s\S]*?data-showcase-action="pledge">[^\n]*\n\s*<\/RewardPanel>/, "참여 · 취소는 보상 층 안에만 · 목표를 다 모은 모집은 새로 넣는 단추가 없다(넣은 것 취소는 된다)");
+  // 아래 고정은 [이 사업처럼 시작하기] 하나 — 지어낸 모집의 금액 · 참여 단추가 늘 떠 있으면 돈을 내는 것처럼 보인다(2026-12-29)
+  const dock = detail.slice(detail.indexOf('data-showcase-dock=""'), detail.indexOf("{profile ?"));
+  assert.ok(dock.includes('data-showcase-dock-start=""') && !/pledge|amount|won\(/.test(dock), "아래 고정 단추에 참여 · 금액이 없다");
+  assert.equal(detail.match(/data-showcase-action="start"/g)?.length, 1, "시작 단추는 한 화면에 하나");
   assert.match(strip(read("app/plan/explore/showcase/[id]/RewardPanel.tsx")), /const picking = open && !pledge && !full;[\s\S]*?data-showcase-full=""/, "다 모은 모집은 보상을 고르지 않고, 다 모았다고 밝힌다");
 
   // 저장 안내가 실제 칸 이름과 같다 · 협업 · 질문 안내는 정직하게
@@ -334,6 +337,7 @@ const storeChecks = (async () => {
   assert.match(SHOWCASE_EXAMPLE_LABEL, /예시/);
   assert.match(section, /\{SHOWCASE_EXAMPLE_LABEL\}/, "목록 첫 사업에 '예시로 만든 사업이에요'");
   assert.match(section, /data-showcase-card=[\s\S]*?data-showcase-example-mark="">예시<\/span>/, "카드마다 '예시'");
+  for (const [name, src] of [["목록", section], ["상세", detail]] as const) assert.ok(!/cheers|응원/.test(src), `${name}: 지어낸 사업에 응원 수를 보이지 않는다`);
   // 카드 그림은 그 사업의 사진(2026-12-25 — 이모지 표지 대신. 무슨 사업인지가 먼저 보인다). 지어낸 사업이니 AI 로 만든 사진이라고 목록 · 상세에 적는다
   assert.match(section, /src=\{showcasePhoto\(business\.id\)\}[^\n]*data-showcase-cover=""/, "카드마다 그 사업의 사진"); assert.match(section, /data-showcase-card=[\s\S]{0,200}?\{photo\(business, lead\)\}/);
   assert.ok(!/business\.emoji/.test(section + detail), "이모지 표지가 남지 않았다");

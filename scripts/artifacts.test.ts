@@ -308,7 +308,7 @@ const tool = (name: string) => { const found = ARTIFACT_TOOLS.find((item) => ite
     assert.deepEqual(ARTIFACT_SHEET_ROWS.map((row) => row.title), ["문서", "이미지", "미니앱"]);
     const { TALK_ASKS } = await import("../lib/talk/asks");
     for (const row of ARTIFACT_SHEET_ROWS) assert.ok(TALK_ASKS[row.key], `${row.key} 초안이 표에`);
-    for (const row of ARTIFACT_SHEET_ROWS) assert.ok(row.text.length <= 34, `${row.title}: 설명이 두 줄 안(${row.text.length}자)`);
+    for (const row of ARTIFACT_SHEET_ROWS) assert.ok(row.text.length <= 20, `${row.title}: 예시가 한 줄 안(${row.text.length}자)`);
     const view = read("app/plan/files/Files.tsx");
     assert.ok(view.indexOf("ARTIFACT_SHEET_ROWS.map") < view.indexOf("FILE_KINDS.map"), "참고 앱 줄이 먼저");
     assert.match(view, /\{artifacts && ARTIFACT_SHEET_ROWS\.map/, "스위치를 켠 운영자에게만");

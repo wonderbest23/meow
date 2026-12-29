@@ -31,6 +31,7 @@ import chatUi from "../../../components/coach-chat-ui.module.css";
 import theme from "../../../components/workspace-theme.module.css";
 import ChatLoading from "./loading";
 import StageAlertOffer from "./StageAlertOffer";
+import { boundText } from "../../../components/bound-text";
 import { GenerationCard, GenerationDialog, generationFinished, generationStalled, useGenerationProgress } from "../GenerationProgress";
 import { InlineLogin, openLogin } from "../../../components/login-dialog";
 import { coachFieldDisplay, shownFieldLabel } from "../../../lib/plan-builder/coach-presentation";
@@ -38,7 +39,7 @@ import { ResourcePanel } from "./intake-ui/ResourcePanel";
 import { IdeaExploration } from "./intake-ui/IdeaExploration";
 import { meaninglessText, NOT_A_BUSINESS_HINT } from "../../../lib/plan-builder/meaningless-text";
 import { businessDescriptionText, incompleteChoiceText, isGreetingOnly, nextRefinementQuestion, questionPromptText } from "./intake-ui/model";
-import { composerEnterSends, composerLimitNote, resultUpdateNotice, resumeSummary, visibleComposerText } from "./intake-ui/guidance";
+import { composerEnterSends, composerLimitNote, resultUpdateNotice, visibleComposerText } from "./intake-ui/guidance";
 import { nativePlatform } from "../../../lib/native-app";
 import { LANDING_IDEA_PARAM, clearLandingIdea, readLandingIdea, stashLandingIdea, withoutLandingIdea } from "../../../lib/plan-builder/landing-idea";
 import { ENTRY_PARAM, isEntryMode, STUDIO_PATH, studioHref, type StudioTab } from "../../../lib/plan-builder/studio";
@@ -439,7 +440,6 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
   const [loginGate, setLoginGate] = useState(false);
   const [preparedRevision, setPreparedRevision] = useState<number | null>(null);
   const prepared = preparedRevision !== null && preparedRevision === (plan?.coach.documentRevision ?? plan?.coach.revision);
-  const [resume, setResume] = useState("");
   const [view, setView] = useState<"input" | "summary">("input");
   // Coach chat (messenger layout, chips that send on their own). Off → the current intake screen, unchanged.
   const coach = COACH_CHAT;
@@ -562,7 +562,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     const controller = new AbortController();
     controllers.current.add(controller);
     const timeout = window.setTimeout(() => controller.abort(), 20000);
-    setLoaded(false); setLoadFailed(false); setNewEntry(startNew); setError(""); setLogin(false); setPrepareLoginAsked(false); setPrepareLimitNote(""); setPreparedRevision(null); setResume(""); setConnectionError(false); setView("input"); setOwnerChanged(false); setSessionLost(false); setPlanLimit(false);
+    setLoaded(false); setLoadFailed(false); setNewEntry(startNew); setError(""); setLogin(false); setPrepareLoginAsked(false); setPrepareLimitNote(""); setPreparedRevision(null); setConnectionError(false); setView("input"); setOwnerChanged(false); setSessionLost(false); setPlanLimit(false);
     busyRef.current = false; setBusy(false); planRef.current = null; setPlan(null); setPreview(null); ownerScope.current = null; lastDesign.current = ""; setAmountCheck(null); setJustFinished(false); sawGenerating.current = false; runFinishedAt.current = null;
     setEditTarget(null); setStudioText(""); setChatEditLocal(false); setChatSent(false);
     draftRef.current = emptyDraft(); setDraft(draftRef.current); conflictRef.current = false; earlyAction.current = null;
@@ -576,8 +576,6 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
       if (typedEarly && (typedEarly.memo.trim() || typedEarly.introMessage?.trim())) writeDraft({ ...draftRef.current, memo: typedEarly.memo, introMessage: typedEarly.introMessage || draftRef.current.introMessage });
       if (!startNew && data.plan) {
         installPlan(data.plan, true); updateUrl(data.plan.planId);
-        // 계획서 수정 대화(?edit=chat)에서는 '이어가면 돼요' 안내가 맞지 않는다 — 계획서가 있으면 resumeSummary도 비어 있다
-        setResume(query.get("edit") === "chat" ? "" : resumeSummary(data.plan));
       }
     }).catch(caught => {
       if (epoch !== routeEpoch.current) return;
@@ -738,7 +736,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
     const lastSaid = planRef.current?.coach.messages.filter(message => message.role === "user").at(-1)?.text.trim();
     if (SENT_BUBBLE_ACTIONS.has(pending.command.action) && pending.command.message?.trim() && pending.command.message.trim() !== lastSaid) setSentBase({ requestId: pending.command.requestId, users: planRef.current?.coach.messages.filter(message => message.role === "user").length ?? 0 });
     else setSentBase(null);
-    busyRef.current = true; setBusy(true); setStatus("saving"); setError(""); setLogin(false); setResume(""); setPrepareFailed(false); setPrepareLimitNote("");
+    busyRef.current = true; setBusy(true); setStatus("saving"); setError(""); setLogin(false); setPrepareFailed(false); setPrepareLimitNote("");
     // Keep the edited question visible until acknowledgement; a failed request must retain its composer.
     writeDraft({ ...draftRef.current, pending });
     // 기다리는 답이 더 있으면 그 답까지 얹어 그린다 — 서버 응답 사이에 이미 넘긴 질문이 다시 나타나지 않게
@@ -2290,7 +2288,6 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
               ...(saidAnswers.length > 0 ? [{ key: "understood", place: { kind: "local" as const, after: FIRST_REPLY }, value: <section className={styles.understood} aria-label="이해한 내용">{understoodBox("said", "이렇게 이해했어요", saidAnswers, saidAnswers.map(item => item.value).join(" · "))}</section> }] : []),
               /* 작업실 PC 작업 기록 — 계획서 작성을 시작한 시각 자리. 시각을 모르면 저장된 말 끝 */
               ...(historyLog ? [{ key: "plan-log", place: { kind: "local" as const, at: timelineTime(historyLog.at) }, value: historyLog.node }] : []),
-              { key: "resume", place: { kind: "end", rank: 10 }, value: resume && <div className={styles.resumeNotice} role="status"><p>{resume}</p><button type="button" className={styles.iconButton} aria-label="이어하기 안내 닫기" onClick={() => setResume("")}><X size={16} aria-hidden="true" /></button></div> },
               { key: "sent", place: { kind: "end", rank: 11.5 }, value: sentText && <div className={styles.sentTurn} data-sent-pending><article className={styles.userMessage} data-coach-message="user"><p>{sentText}</p></article><ReplyTyping /></div> },
               { key: "update-notice", place: { kind: "end", rank: 11 }, value: updateNotice && !coach && <section className={styles.updateNotice} aria-label="변경 내용 반영 상태"><strong>저장된 결과 확인</strong><p>{updateNotice}</p><small>새로 만들기를 선택하기 전까지 기존 결과는 유지돼요.</small></section> },
               { key: "job", place: { kind: "end", rank: 12 }, value: job && <section className={styles.job} aria-label="AI 작업 상태">{aiBusy && (!showCompletion || job.kind === "help") && job.kind !== "design" && job.kind !== "edit" && <JobProgress snapshot={plan} announce variant="chat" />}{job.status === "failed" && <div className={styles.error} role="alert"><p>{job.error || "AI 작업을 완료하지 못했어요."}</p><p>저장한 답변과 메모는 그대로 남아 있습니다.</p><AppButton type="button" variant="text" className={styles.textButton} disabled={blocked} onClick={() => void send(job.kind === "extract" ? { action: "extract" } : job.kind === "design" ? { action: "design" } : job.kind === "ideas" ? { action: "ideas", message: job.request || "지금 조건으로 다른 사업을 제안해 주세요" } : job.kind === "edit" ? { action: "edit", message: job.request ?? "" } : { action: "help", message: job.request || draft.help })}><RefreshCw size={16} aria-hidden="true" />다시 요청</AppButton></div>}{/* 사업 방향(design) 결과는 아래 카드 한 곳에서만 보인다 — 예전엔 같은 내용이 대화 글로도 한 번 더 나왔다 */}{job.status === "complete" && job.reply && job.kind !== "design" && !plan.coach.messages.some(message => message.id === `${job.id}:reply`) && <div className={styles.aiReply}><h3>{job.kind === "help" ? "AI 답변" : "메모 정리 결과"}</h3><ConversationText key={job.id} fold={false} text={job.reply} /></div>}</section> },
@@ -2320,7 +2317,7 @@ function IntakeWorkspace({ onPrepared, onDesignComplete, studioSide = null, focu
                 {nextStep === "prepare" && !studioTurn && filledAnswers.length > 0 && <section className={styles.assumed} aria-label="AI 추천 내용">
                   <h3 title="맞지 않으면 눌러서 고쳐 주세요">AI 추천 내용</h3>
                   {/* 전부 보인다 — 돈과 닿는 값(가격 · 한 건 비용 · 매달 비용 · 예산)을 앞에 둔다. 나머지 값을 접어 두던 줄은 없앴다(2026-11-30 사장님: 접기가 더 없어 보이고 자리도 엉뚱했다) */}
-                  <div>{[...filledAnswers].sort((a, b) => Number(!MONEY_FIRST.has(a.id)) - Number(!MONEY_FIRST.has(b.id))).map(item => <button type="button" key={item.id} disabled={blocked} onClick={() => editQuestion(item.id)}><small>{shownFieldLabel(item.label)}</small>{item.value}</button>)}</div>
+                  <div>{[...filledAnswers].sort((a, b) => Number(!MONEY_FIRST.has(a.id)) - Number(!MONEY_FIRST.has(b.id))).map(item => <button type="button" key={item.id} disabled={blocked} onClick={() => editQuestion(item.id)}><small>{shownFieldLabel(item.label)}</small><span>{boundText(item.value)}</span><ChevronRight size={16} aria-hidden="true" /></button>)}</div>
                 </section>}
                 {studioTurn ?? <NextStepAction reflect={reflectStyle} preparing={preparing} note={prepareNote} snapshot={plan} prepared={started} disabled={blocked} aiBusy={aiBusy} announce minimal={coach && !!currentIdentity(plan)} onDesign={() => void send({ action: "design" })} onPrepare={startPrepare} />}
                 {/* 사업 방향을 정리한 직후 한 번 — 다음 할 일을 카카오톡으로 받을지 권한다(계정에 한 번만) */}

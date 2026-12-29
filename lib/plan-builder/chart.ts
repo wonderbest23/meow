@@ -165,10 +165,12 @@ export function chartToSvg(spec: ChartSpec): string {
 
   /* x축 라벨 — 12개월이면 격월로 솎아야 글자가 겹치지 않는다 */
   const everyOther = n > 8;
+  /* 끝 이름표('12개월차')가 그림 밖으로 나가 '차'가 잘렸다 — 안쪽으로 당기고, 그 바로 앞 이름표는 뺀다(PDF 와 같은 규칙) */
+  const labelHalf = (label: string) => label.length * 5.5 + 2;
   const xLabels = spec.points
     .map((p, i) =>
-      !everyOther || i % 2 === 0 || i === n - 1
-        ? `<text x="${x(i).toFixed(1)}" y="${(H - padB + 20).toFixed(1)}" text-anchor="middle" font-size="12" fill="${AXIS}">${p.label}</text>`
+      !everyOther || (i % 2 === 0 && i !== n - 2) || i === n - 1
+        ? `<text x="${Math.min(x(i), W - labelHalf(p.label)).toFixed(1)}" y="${(H - padB + 20).toFixed(1)}" text-anchor="middle" font-size="12" fill="${AXIS}">${p.label}</text>`
         : "",
     )
     .join("");

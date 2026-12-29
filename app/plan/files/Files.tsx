@@ -24,6 +24,7 @@ import { FILES_FRAME, FilesHead } from "./FilesHead";
 /*
  * 모음함(옛 이름 보관함) 탭 — 참고 앱 실측 2-6(값은 lib/talk/measured.json files · createSheet · files.module.css):
  *   흰 바탕 · 큰 제목 줄(오른쪽 '+ 만들기' 글자 단추) · 나눔 단추 2칸(파일 · 미디어) · 비었으면 가운데 빈 상태 + [만들기] → 만들기 시트(종류 3줄).
+ *   만들기 단추는 한 화면에 하나 — 빈 파일 칸은 가운데 것만, 그 밖에는 제목 줄 것만(2026-12-29 화면 점검).
  *   우리 모양(2026-12-08 사장님 "카피캣 소리 듣고 싶지 않다" — lib/look/own-look.json files.*): 참고 앱의 오른쪽 아래 떠 있는 + 원 대신 제목 줄 글자 단추 · 시트 제목 · 문서 줄 설명.
  *   파일   이 계정의 사업계획서 · 홈페이지 · 시작 준비(lib/files/items.ts) — 날짜 묶음, 누르면 그 결과 화면. 사업 목록은 기존 저장본(hydrateFromServer), 홈페이지는 /api/plan/landing.
  *   미디어 홈페이지에 넣은 사진 — 없으면 빈 상태.
@@ -33,9 +34,9 @@ import { FILES_FRAME, FilesHead } from "./FilesHead";
  * 규칙 시험: scripts/five-tabs-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑬
  */
 const FILE_KINDS = [
-  { ask: "plan", title: "사업계획서", text: "말로 설명하면 계획서로 정리해 드려요", icon: FileText },
-  { ask: "homepage", title: "홈페이지", text: "가게 홈페이지를 만들고 공개까지 도와요", icon: Globe },
-  { ask: "documents", title: "서류", text: "신고 · 지원 신청 서류를 한 묶음으로 모아요", icon: Stamp },
+  { ask: "plan", title: "사업계획서", text: "", icon: FileText },
+  { ask: "homepage", title: "홈페이지", text: "", icon: Globe },
+  { ask: "documents", title: "서류", text: "신고 · 지원 신청", icon: Stamp },
 ] as const;
 /** 만들기 단추 글 · 시트 제목(우리 말 — own-look files.createButton · files.sheetTitle) */
 export const CREATE_LABEL = "만들기";
@@ -94,13 +95,15 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
     <Icon className={styles.emptyIcon} aria-hidden="true" strokeWidth={1.4} />
     <p className={styles.emptyTitle} data-files-empty-title="">{title}</p>
     {/* 빈 '파일' 칸에는 만들기 단추 하나(같은 만들기 시트) */}
-    {create && <button type="button" className={styles.emptyCreate} aria-haspopup="dialog" onClick={() => setSheet(true)} data-files-empty-create=""><Plus aria-hidden="true" />{CREATE_LABEL}</button>}
+    {create && <button type="button" className={styles.emptyCreate} aria-haspopup="dialog" onClick={() => setSheet(true)} data-files-create="empty"><Plus aria-hidden="true" />{CREATE_LABEL}</button>}
   </div>;
 
+  /* 제목 줄 만들기 — 다 불러온 뒤, 가운데 만들기 단추가 없을 때만(불러오는 동안 떴다가 사라지지 않게) */
+  const headCreate = loaded !== null && !(tab === "files" && !groups.length);
   return <TalkSideScreen {...FILES_FRAME}>
     <div className={styles.screen} data-files="" aria-busy={loaded ? undefined : true}>
       {/* 제목 줄 오른쪽 '+ 만들기' — 참고 앱의 떠 있는 + 원 자리를 옮겼다(own-look files.createButton). 단추 높이는 제목 줄(28)과 같아 제목이 움직이지 않는다 */}
-      <div className={styles.head}><FilesHead /><button type="button" className={styles.create} aria-haspopup="dialog" onClick={() => setSheet(true)} data-files-create=""><Plus aria-hidden="true" />{CREATE_LABEL}</button></div>
+      <div className={styles.head}><FilesHead />{headCreate && <button type="button" className={styles.create} aria-haspopup="dialog" onClick={() => setSheet(true)} data-files-create=""><Plus aria-hidden="true" />{CREATE_LABEL}</button>}</div>
       <div className={styles.segment} role="tablist" aria-label="모음함 보기" data-files-segment="">
         <button type="button" role="tab" aria-selected={tab === "files"} onClick={() => setTab("files")}>파일</button>
         <button type="button" role="tab" aria-selected={tab === "media"} onClick={() => setTab("media")}>미디어</button>
@@ -120,7 +123,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
               <LineArt src={fileArtUrl(item.kind)} className={styles.art} /><span className={styles.itemText}><b>{item.title}</b><small>{KIND_LABEL[item.kind]}</small></span><ChevronRight className={styles.itemGo} aria-hidden="true" />
             </Link>; })}
           </section>)}
-        </div> : empty("아직 만든 문서가 없어요", FileText, true))
+        </div> : empty("아직 만든 파일이 없어요", FileText, true))
         : (loaded.media.length || loaded.captures.length ? <div className={styles.media}>
           {loaded.captures.map((item, at) => <a key={item.key} href={item.src} className={styles.photo} aria-label={item.title} onClick={(event) => { notAfterPress(event); if (!event.defaultPrevented) { event.preventDefault(); setViewing(at); } }} data-files-capture="" {...press({ id: item.key, text: item.title, role: "assistant" })}>
             <img src={item.src} alt="" loading="lazy" />
@@ -139,7 +142,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
         </Link>; })}
         {FILE_KINDS.map((kind) => { const Icon = kind.icon; return <Link key={kind.ask} href={talkAskHref(kind.ask)} className={styles.kind} data-files-kind={kind.ask}>
           <span className={styles.kindTile} data-files-tile=""><Icon aria-hidden="true" /></span>
-          <span className={styles.kindBody}><b className={styles.kindTitle}>{kind.title}</b><span className={styles.kindText}>{kind.text}</span></span>
+          <span className={styles.kindBody}><b className={styles.kindTitle}>{kind.title}</b>{kind.text && <span className={styles.kindText}>{kind.text}</span>}</span>
           <ChevronRight className={styles.kindArrow} aria-hidden="true" />
         </Link>; })}
       </nav>

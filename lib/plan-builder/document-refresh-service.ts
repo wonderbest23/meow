@@ -25,7 +25,7 @@ export function documentRefreshRuntime(ownerHash: string): DocumentRefreshRuntim
 
 function makePreview(ownerHash: string, plan: ServerPlan, keys: string[], target: RewriteTarget | null): DocumentRefreshPreview {
   const coach = readCoach(plan.answers), saved = readSavedProposal(plan.answers);
-  if (!coach || !saved) throw new ProposalError("not_initialized", "공통 사업 정보와 저장된 제안서가 필요해요");
+  if (!coach || !saved) throw new ProposalError("not_initialized", "공통 사업 정보와 저장된 사업 소개서가 필요해요");
   if (!keys.length || keys.length > 3 || new Set(keys).size !== keys.length) throw new ProposalError("invalid_sections", "서로 다른 문서 항목을 최대 3개 선택해 주세요", 400);
   const entries = chaptersForType(plan.planType).flatMap(chapter => chapter.sections.map(section => ({ key: `${chapter.id}/${section.id}`, chapterTitle: chapter.title, sectionTitle: section.title })));
   if (keys.some(key => !entries.some(entry => entry.key === key))) throw new ProposalError("invalid_sections", "이 계획서에 포함된 항목만 선택해 주세요", 400);

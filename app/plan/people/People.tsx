@@ -23,6 +23,7 @@ import { PEOPLE_FRAME, PeopleHead } from "./PeopleHead";
  *   사람은 이 기기에만 저장한다(lib/people/store.ts). 줄을 누르면 사람 프로필(/plan/people/<번호> — 실측 12-4, 지우기는 프로필 ⋯ 메뉴).
  *   [직원 연결]은 대화 초안만 넣는다(직원 업무 이어받기는 따로 설계 중) — 표의 열쇠 ?ask=staff(lib/talk/asks.ts).
  *   친구(계정끼리 · 요청 · 수락 · 공개 범위 · 막기)는 FriendsSlot — 스위치가 꺼져 있으면 아무것도 그리지 않는다(FriendsSection.tsx).
+ *   검색칸 · 묶음은 사람이 한 명이라도 있을 때만. 채운 단추는 [직원 연결] 하나 — 업무 등록 · 업무 지도 입구는 묶음 머리와 같은 줄이다.
  * 규칙 시험: scripts/five-tabs-measured.test.ts · scripts/ui-rules.mjs 규칙 ⑬
  */
 export default function People({ ideas = false, staff = false, learn = false, friends = false }: {
@@ -57,12 +58,13 @@ export default function People({ ideas = false, staff = false, learn = false, fr
         {/* 설명 줄('직원이 하던 업무를 대화에서 이어받을 수 있어요.')은 없앴다 — 제목 · [직원 연결]이 말한다(빈 상태 = 제목 + 단추, 2026-12-11) */}
         <Link href={talkAskHref("staff")} className={styles.emptyButton}>직원 연결</Link>
       </section>
-      <label className={styles.search} data-people-search="">
+      {/* 적어 둔 사람이 없으면 검색칸 · 0명짜리 묶음을 그리지 않는다(빈 화면 = 한 줄 + 할 일 하나, 2026-12-29) */}
+      {people.length > 0 && <label className={styles.search} data-people-search="">
         <Search aria-hidden="true" />
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="이름, 그룹 검색" aria-label="사람 찾기" enterKeyHint="search" />
-      </label>
+      </label>}
       <div className={styles.list}>
-        {PEOPLE_GROUPS.map((item) => {
+        {people.length > 0 && PEOPLE_GROUPS.map((item) => {
           const rows = shown.filter((person) => person.group === item.id), closed = folded[item.id];
           return <section key={item.id} className={styles.card} data-people-group={item.id} aria-label={item.label}>
             <button type="button" className={styles.groupHead} aria-expanded={!closed} onClick={() => setFolded((value) => ({ ...value, [item.id]: !value[item.id] }))} data-people-fold="">

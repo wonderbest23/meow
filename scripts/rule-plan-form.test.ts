@@ -17,6 +17,7 @@ import { FORM, isTableName, OFFICIAL_FORM } from "../lib/delivery/form-style";
 import { renderDocx, renderPdf, type BusinessDocument, type DocumentProjectMeta } from "../lib/delivery/document-renderer";
 import { chaptersForType, documentArrangement, FORM_PARTS, partLabel, partNumber, PLAN_BLUEPRINT, PLAN_TYPE_SECTIONS } from "../lib/plan-builder/blueprint";
 import { SAMPLE_DOCS } from "../lib/plan-builder/samples";
+import { OLD_PLAN_DOCS } from "./old-plan-docs";
 import { inlineText } from "../lib/delivery/block-lines";
 import { createIntake } from "../lib/plan-builder/intake-core";
 import { lexPlanMarkdown } from "../lib/plan-builder/markdown";
@@ -196,7 +197,7 @@ async function main() {
   const font = readFileSync("public/fonts/NanumGothic-Regular.ttf");
   const meta = (form: DocumentProjectMeta["form"], title: string): DocumentProjectMeta => ({ title, sector: "", model: type, customer: "-", generatedAt: date.toISOString(), sample: false, form });
   const document = (title: string, markdown: string): BusinessDocument => ({ id: "plan", title, type, versionLabel: "초안", markdown });
-  const files = [{ id: "시험 글", title: "동네 반찬가게", made, sections }, ...SAMPLE_DOCS.map(doc => {
+  const files = [{ id: "시험 글", title: "동네 반찬가게", made, sections }, ...[...SAMPLE_DOCS, ...OLD_PLAN_DOCS].map(doc => {
     const title = doc.title.replace(/^샘플\s*·\s*/, ""), list = chaptersForType(doc.planType).flatMap(chapter => chapter.sections.map(section => ({ key: `${chapter.id}/${section.id}`, chapterTitle: chapter.title, sectionTitle: section.title as string, markdown: doc.sections?.[`${chapter.id}/${section.id}`]?.markdown ?? "" }))).filter(section => section.markdown.trim());
     return { id: doc.id, title, sections: list, made: assemblePlanForm({ title, planType: doc.planType, sections: list, business: { industry: doc.industry }, date, sample: true, plan: { id: doc.id, title, planType: doc.planType, updatedAt: date.toISOString(), answers: doc.answers as never, sections: doc.sections } }) };
   })];

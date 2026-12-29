@@ -111,7 +111,7 @@ const users = [
   "app/plan/workspace/LaunchWorkspace.tsx", "app/plan/workspace/MarketingKit.tsx", "app/plan/workspace/OperatingAnalysisPanel.tsx",
   "app/plan/workspace/OperatingWorkspace.tsx", "app/plan/workspace/WorkspaceContent.tsx", "components/account-auth-form.tsx",
   "components/confirm-dialog.tsx", "components/homepage-source-update.tsx", "components/landing-image-crop.tsx", "components/next-services.tsx",
-  "app/plan/me/AccountActions.tsx", "app/plan/settings/SettingsIndex.tsx", "app/plan/settings/preferences/Preferences.tsx",
+  "app/plan/me/AccountActions.tsx", "app/plan/settings/preferences/Preferences.tsx",
 ];
 for (const path of users) {
   const source = read(path);

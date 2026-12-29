@@ -68,12 +68,10 @@ export const FEATURE_GATES: FeatureGateRow[] = [
   { file: "lib/staff-learn/service.ts", see: 1, operator: 0, open: ["보여 주며 가르치기 — 마치기 · 목록 · 확정 · 지우기(넘겨받은 판단 · STAFF_LEARN_ENABLED — 기본 꺼짐)"], keep: [] },
   { file: "lib/staff-map/service.ts", see: 0, operator: 0, wired: 1, wiredBy: ["lib/staff-map/server.ts"], open: ["일 지도 길 — 권한 받기 · 훑기(넘겨받은 판단 · 하루 훑기 횟수 · AI 호출 상한은 그대로)"], keep: [] },
   // 내 설정
-  { file: "app/plan/my/page.tsx", see: 3, operator: 4, open: ["연결 권한 줄 · 금고 사용 기록 줄 · 화면 언어"], keep: ["대화 사용량 · 맡긴 일 한도 줄에 넘기는 진짜 운영자 값(숫자는 계정 한도 표 lib/account-limits.ts 가 하나로 — 막는 곳과 같은 값)", "'운영자 계정' 표시", "계정 보호(2단계 인증) 줄"] },
+  { file: "app/plan/my/page.tsx", see: 3, operator: 2, open: ["연결 권한 줄 · 금고 사용 기록 줄 · 화면 언어"], keep: ["대화 사용량을 읽을 때 넘기는 진짜 운영자 값(숫자는 계정 한도 표 lib/account-limits.ts 가 하나로 — 막는 곳과 같은 값)", "계정 보호(2단계 인증) 줄"] },
   { file: "app/plan/my/account-security/page.tsx", see: 1, operator: 0, open: ["계정 보호 허브(로그인된 기기 보기 · 끊기)"], keep: [] },
   { file: "app/plan/my/activity/page.tsx", see: 1, operator: 0, open: ["금고 사용 기록"], keep: [] },
   { file: "app/plan/my/alerts/page.tsx", see: 2, operator: 0, open: ["예약 알림 설정 · 알림 꺼짐 안내"], keep: [] },
-  { file: "app/plan/my/app-prefs/page.tsx", see: 1, operator: 0, open: ["앱 설정"], keep: [] },
-  { file: "app/plan/my/character/page.tsx", see: 1, operator: 0, open: ["말투 · 캐릭터"], keep: [] },
   { file: "app/plan/my/lock/page.tsx", see: 1, operator: 0, open: ["앱 잠금"], keep: [] },
   { file: "app/plan/my/privacy/page.tsx", see: 1, operator: 0, open: ["앱 잠금 줄"], keep: [] },
   { file: "app/plan/my/social/page.tsx", see: 1, operator: 0, open: ["소셜 연결"], keep: [] },

@@ -5,7 +5,7 @@ import { ALERT_KINDS, ALERT_KINDS_KEY, alertKindLocked, alertKindOn, cleanAlertK
 /*
  * 내 설정 › 알림 — 알림 종류 다섯 줄(알림 받기 · 친구 신청 · 친구 신청 수락 · 다른 AI 와의 대화 · 아침 인사)은 기기 알림이 아직 꺼져 있어도 줄과 저장이 있다.
  * 2026-12-06 참고 앱 행동 표 [알림 설정]: 같은 다섯 칸이 있다(문구는 우리 말 — 참고 앱 문구를 옮기지 않는다). 운영 DB 표는 바꾸지 않는다 — 이 기기에 저장(사람 탭과 같은 길).
- *   1) 다섯 줄 · 이 차례 · 이름 · 설명이 비지 않고 겹치지 않는다
+ *   1) 다섯 줄 · 이 차례 · 이름이 비지 않고 겹치지 않는다 · 이름을 되풀이하는 설명 줄이 없다(2026-12-29 화면 점검)
  *   2) 저장값 다듬기 — 기본은 모두 켜짐 · 모르는 칸은 버림 · 참/거짓이 아니면 기본 · 깨진 값이면 기본
  *   3) 다섯 칸 모두 끄고 켜기가 저장을 거쳐 그대로 돌아온다(칸마다 왕복) · 저장 칸이 막히면 저장 실패를 돌려준다(화면이 앞 값으로 되돌린다)
  *   4) '알림 받기'를 끄면 나머지는 잠기고(값은 그대로) 보내는 쪽 판단(alertKindOn)도 꺼짐 — 판단은 한 함수
@@ -26,14 +26,13 @@ function memory(broken = false) {
 }
 const IDS: AlertKindId[] = ["allow", "friendAsk", "friendYes", "aiTalk", "morning"];
 
-rule("1) 다섯 줄 · 이 차례 · 이름 · 설명이 비지 않고 겹치지 않는다", () => {
+rule("1) 다섯 줄 · 이 차례 · 이름이 비지 않고 겹치지 않는다 · 설명 줄 없음", () => {
   assert.deepEqual(ALERT_KINDS.map((kind) => kind.id), IDS);
   for (const kind of ALERT_KINDS) {
     assert.ok(kind.label.trim() && kind.label.length <= 14, `${kind.id}: 이름(14자 안) — ${kind.label}`);
-    assert.ok(kind.line.trim() && kind.line.length <= 30, `${kind.id}: 설명(30자 안) — ${kind.line}`);
+    assert.ok(!("line" in kind), `${kind.id}: 이름만 — 설명 줄이 없다`);
   }
   assert.equal(new Set(ALERT_KINDS.map((kind) => kind.label)).size, 5, "이름이 겹치지 않는다");
-  assert.equal(new Set(ALERT_KINDS.map((kind) => kind.line)).size, 5, "설명이 겹치지 않는다");
 });
 
 rule("2) 저장값 다듬기 — 기본 모두 켜짐 · 모르는 칸 버림 · 참/거짓 아니면 기본", () => {

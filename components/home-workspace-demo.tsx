@@ -126,8 +126,8 @@ export function HomeWorkspaceDemo({ previewProgress }: { previewProgress?: numbe
           <div className={styles.world}>
             <div className={styles.appHeader}><ChevronLeft size={24} /><div><strong>내 사업 관리</strong><span>오늘창업</span></div><img src="/today-startup-mark-2026-128.webp" width="28" height="28" loading="lazy" alt="" /></div>
             <div className={`${workspace.content} ${styles.content}`}>
-              {/* 실제 내 사업 관리와 같게 — 탭은 네 개, '대화 이어가기'는 상태 칩 옆(2026-10-15 이동) */}
-              <WorkspaceIdentity title="새벽커피" status="문서 완성" action={<span className={workspace.titleAction}>대화 이어가기</span>} />
+              {/* 실제 내 사업 관리와 같게 — 탭은 네 개, 대화로 가는 단추는 본문에 하나 */}
+              <WorkspaceIdentity title="새벽커피" status="문서 완성" />
               <WorkspaceNavigation view={step === 0 ? "summary" : "documents"} onChange={noop} />
               <div className={styles.pages}>
                 <section className={`${workspace.section} ${styles.summary}`} data-workspace-page>

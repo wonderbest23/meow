@@ -78,10 +78,10 @@
 .itemBody h3 { min-width: 0; font-size: 18px; line-height: 1.45; font-weight: 700; }
 .price { flex: 0 0 auto; max-width: 50%; color: var(--accent); font-size: 17px; font-weight: 700; text-align: right; }
 
-/* 좋은 점 — 체크 목록 */
-.points { display: grid; gap: 14px; padding: 40px 20px; }
-.point { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 16px; align-items: start; padding: 22px 20px; border-radius: 10px; background: var(--soft); }
-.check { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: #fff; background: var(--mint); }
+/* 좋은 점 — 가는 줄로 나눈 목록. 색 동그라미 · 체크 표 · 색 상자를 두른 카드 셋은 어디서나 보는 틀이라 걷었다(2026-12-29 화면 점검) */
+.points { display: grid; padding: 40px 20px; }
+.point { padding: 20px 0; border-top: 1px solid var(--line); }
+.point:last-child { border-bottom: 1px solid var(--line); }
 .point h3 { margin-bottom: 6px !important; font-size: 18px; line-height: 1.45; font-weight: 700; }
 .point p { font-size: 15px; line-height: 1.7; opacity: .72; white-space: pre-wrap; }
 
@@ -132,7 +132,8 @@
 .desktop .menu { max-width: 1110px; margin: 0 auto; padding: 120px 24px 40px; }
 .desktop .items { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 30px; }
 .desktop .points { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 30px; max-width: 1110px; margin: 0 auto; padding: 72px 24px; }
-.desktop .point { grid-template-columns: 1fr; padding: 32px 30px; }
+.desktop .point { padding: 24px 0; }
+.desktop .point:last-child { border-bottom: 0; }
 .desktop .story { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 96px; align-items: center; max-width: 1110px; margin: 0 auto; padding: 80px 24px 140px; }
 .desktop .storyCopy h2 span { display: block; }
 .desktop .visitWrap { padding: 24px 24px 0; }
@@ -151,9 +152,9 @@
 .heroCopy { transform: translate3d(0, calc(var(--pass, 0) * -70px), 0); opacity: calc(1 - var(--pass, 0) * 1.1); }
 /* 이용 순서 사진: 작은 사진이 큰 사진보다 빨리 움직이는 시차 */
 .storySub { transform: translate3d(0, calc((var(--view, .5) - .5) * -60px), 0); will-change: transform; }
-.point, .item { transition: transform .5s cubic-bezier(.16, 1, .3, 1), box-shadow .5s ease, scale var(--press-out) var(--press-ease); }
+.item { transition: transform .5s cubic-bezier(.16, 1, .3, 1), box-shadow .5s ease, scale var(--press-out) var(--press-ease); }
 /* 카드 들림·사진 확대는 마우스 기기에서만 — 터치(휴대폰·태블릿)에서는 누른 뒤에도 들린 채 남았다(움직임 조사 2026-11-17) */
-@media (hover: hover) and (pointer: fine) { .point:hover, .item:hover { transform: translateY(-4px); box-shadow: 0 24px 50px rgba(22, 28, 45, .1); } }
+@media (hover: hover) and (pointer: fine) { .item:hover { transform: translateY(-4px); box-shadow: 0 24px 50px rgba(22, 28, 45, .1); } }
 @media (prefers-reduced-motion: reduce) {
   .heroImage, .heroCopy, .storySub, .point, .item, .itemImage img { transform: none !important; transition: none !important; }
   .hero::after { opacity: 0; }

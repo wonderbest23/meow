@@ -8,6 +8,7 @@ import { previewProposalSourceChange, renderableProposal, setProposalSlideEdits,
 import { PPT_GENERATION_VERIFIED } from "./deck-availability";
 import { coachDocumentSnapshot } from "./coach-document";
 import { chaptersForType } from "./blueprint";
+import { documentIndustryLabel } from "./business-launch";
 import type { BusinessConditionsView } from "./proposal-business";
 import { artifactStaleItems, proposalReviewDocument, pruneArtifactSlideMetadata } from "./artifact-source-status";
 import { pruneProposalRetainedSlides } from "./proposal-revision";
@@ -27,6 +28,9 @@ function view(state: ServerPlanState, planId: string) {
   const business: BusinessConditionsView | null = coach && snapshot ? { revision: coach.revision, fields: coach.fields,
     documents: { total, current: items.filter(item => item.current).length,
       missing: snapshot.missing, stale: snapshot.stale, manualReview: snapshot.manualReview, items } } : null;
+  /** 계획서가 있나 — 만들기 길(app/api/plan/deck)과 같은 잣대. 없으면 화면은 '사업계획서 만들기' 하나만 보인다 */
+  let planReady = true;
+  try { deckSource(plan, state.business, { allowOutdated: true }); } catch { planReady = false; }
   let sourceChanged = false;
   let affectedSlides: string[] = [];
   try {
@@ -36,7 +40,9 @@ function view(state: ServerPlanState, planId: string) {
     if (saved && sourceChanged) affectedSlides = previewProposalSourceChange(saved.document, source).affected.map(slide => slide.title);
   } catch { sourceChanged = !!saved; }
   return {
-    title: plan.title, saved: saved ? { ...saved, receipts: undefined } : null, sourceChanged, affectedSlides, business,
+    title: plan.title, saved: saved ? { ...saved, receipts: undefined } : null, sourceChanged, affectedSlides, business, planReady,
+    /** 저장된 업종 — 계획서 표지 · 사업자등록과 같은 함수(확정 분류 → 업종 가이드 → 넓은 업종) */
+    industry: documentIndustryLabel(plan),
     generationEnabled: PPT_GENERATION_VERIFIED,
     generation: job ? { ...publicDeckJob(job)!, editable: job.status === "complete" && job.result?.blueprint?.version === 2 } : null,
   };
@@ -48,7 +54,7 @@ export async function updateSavedProposal(ownerHash: string, planId: string, cha
     const state = await loadPlanState(ownerHash), plan = state.plans.find(item => item.id === planId);
     if (!plan) throw new ProposalError("not_found", "이 사업을 찾을 수 없어요", 404);
     const saved = readSavedProposal(plan.answers);
-    if (!saved) throw new ProposalError("not_initialized", "저장된 제안서를 먼저 열어 주세요");
+    if (!saved) throw new ProposalError("not_initialized", "저장된 사업 소개서를 먼저 열어 주세요");
     const next = change(structuredClone(saved), state, plan);
     if (!next) return saved;
     const before = plan.updatedAt;
@@ -84,7 +90,7 @@ export async function saveProposalEditor(ownerHash: string, planId: string, inpu
     if (command.type === "initialize") {
       if (old) throw new ProposalError("already_initialized", "이미 편집본이 있어요. 저장된 편집본을 열어 주세요");
       const job = readDeckJob(plan.answers);
-      if (job?.status !== "complete" || job.token !== command.generationToken || job.result?.blueprint?.version !== 2) throw new ProposalError("generation_required", "새 형식으로 생성이 완료된 제안서가 필요해요");
+      if (job?.status !== "complete" || job.token !== command.generationToken || job.result?.blueprint?.version !== 2) throw new ProposalError("generation_required", "새 형식으로 생성이 완료된 사업 소개서가 필요해요");
       let source;
       try { source = deckSource(plan, state.business); } catch { throw new ProposalError("source_changed", "최신 사업계획서를 먼저 완성해 주세요"); }
       if (deckFingerprint({ ...source, ...(job.presentation ? { presentation: job.presentation } : {}) }) !== job.fingerprint) throw new ProposalError("source_changed", "생성 후 원문이 바뀌었어요. 최신 원문으로 다시 생성해 주세요");

@@ -27,16 +27,16 @@ import styles from "./showcase.module.css";
  *             내 참여 · 저장 = 이 기기에서 예시로 참여한 사업과 저장한 사업, 주소 #showcase/mine ·
  *             사람들 사업 = 사람들이 올린 사업 — OpenList.tsx, 스위치 OPEN_BUSINESSES_ENABLED 가 켜졌을 때만, 주소 #showcase/people)
  *             오른쪽 '맞추기'(업종 · 단계 · 시작 비용 · 순서와 내 조건 — 네이티브 select). 첫 화면에는 이 둘뿐이고 바로 사진
- *   첫 사업   큰 사진 + 이름 + 한 줄 + 시작 비용 · 매출 + [가져와서 고치기](그 사업 번호로 대화를 연다)
+ *   첫 사업   큰 사진 + 이름 + 한 줄 + 시작 비용 · 매출 + [이 사업처럼 시작하기](그 사업 번호로 대화를 연다)
  *   나머지    작은 사진 72 + 이름 / 한 줄 / 시작 비용 · 매출 (펀딩은 모은 돈 막대 + % · 남은 날) / 흐린 줄
  *   순서      인기순일 때 맞춤(lib/explore/taste.ts) — 이 기기에서 본 업종이 먼저, 다섯 번째마다 안 본 업종 하나
+ *   응원 수는 보이지 않는다(2026-12-29 점검 — 지어낸 사업에 사람이 누른 것 같은 숫자)
  *   모든 줄에 '예시' · 첫 사업 사진 바로 아래에 '오늘창업이 예시로 만든 사업이에요 · 사진은 AI로 그렸어요'(사업 · 숫자 · 사진 모두 지어낸 것)
  * 고른 칸 · 칩 · 펼친 수 · 스크롤 자리는 이 탭(세션 저장소)에 남긴다 — 상세에서 ← 로 돌아오면 보던 그대로(lib/explore/showcase-view.ts)
  * 자료는 저장소(lib/explore/showcase-store.ts) · 자료 함수(lib/explore/showcase-data.ts)로 읽는다 — 지금은 목업 + 이 기기 저장.
  * 규칙 시험: scripts/frame-vocabulary.test.ts · scripts/explore-showcase.test.ts · scripts/measured-values-5.test.ts · scripts/ui-rules.mjs '사업 구경' · scripts/ui-rules.d/showcase-frame.mjs · showcase-press.mjs
  */
 type Chip = "all" | ShowcaseCategoryId;
-type Row = { business: ShowcaseBusiness; cheers: number };
 const won = (value: number) => `${Math.round(value).toLocaleString("ko-KR")}원`;
 
 function readListState(): ShowcaseListState | null {
@@ -56,7 +56,7 @@ export default function ShowcaseSection({ taste, people = false, fit, onFit, lea
   const [sort, setSort] = useState<ShowcaseSort>("popular");
   const [fundSort, setFundSort] = useState<ShowcaseFundSort>("closing");
   const [shown, setShown] = useState(PAGE);
-  const [items, setItems] = useState<Row[] | null>(null);
+  const [items, setItems] = useState<ShowcaseBusiness[] | null>(null);
   const [mine, setMine] = useState<Array<{ business: ShowcaseBusiness; pledge: ShowcasePledge }>>([]);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
@@ -98,8 +98,7 @@ export default function ShowcaseSection({ taste, people = false, fit, onFit, lea
           : purpose === "mine"
             ? (await repo.list({})).filter((business) => marks.saved.includes(business.id))
             : await repo.list({ category: chip, stage, cost, sort });
-        const rows = await Promise.all(list.map(async (business) => ({ business, cheers: await repo.cheers(business) })));
-        if (live) { setMine(pledges); setItems(rows); setFailed(false); }
+        if (live) { setMine(pledges); setItems(list); setFailed(false); }
       } catch {
         if (live) { setFailed(true); setItems([]); }
       }
@@ -117,7 +116,7 @@ export default function ShowcaseSection({ taste, people = false, fit, onFit, lea
   // 상세로 갈 때 — 지금 스크롤 자리까지 남긴다
   const leave = () => writeListState(snapshot(root.current?.closest("[data-side-screen]")?.scrollTop ?? 0));
   const tagsOf = (business: ShowcaseBusiness) => [fieldTag(business.category), stageTag(business.stage)];
-  const ordered = useMemo(() => (items && purpose === "idea" && sort === "popular" ? orderByTaste(items, (row) => tagsOf(row.business), taste.settled, taste.profile, taste.now) : items), [items, purpose, sort, taste.settled, taste.profile, taste.now]);
+  const ordered = useMemo(() => (items && purpose === "idea" && sort === "popular" ? orderByTaste(items, tagsOf, taste.settled, taste.profile, taste.now) : items), [items, purpose, sort, taste.settled, taste.profile, taste.now]);
 
   const pick = <T,>(set: (value: T) => void) => (value: T) => { set(value); setShown(PAGE); };
   const reset = () => { setChip("all"); setStage("all"); setCost("all"); setSort("popular"); setFundSort("closing"); setShown(PAGE); };
@@ -138,10 +137,10 @@ export default function ShowcaseSection({ taste, people = false, fit, onFit, lea
   const pledgeOf = (id: string) => mine.find((item) => item.business.id === id)?.pledge ?? null;
 
   const photo = (business: ShowcaseBusiness, lead = false) => <img className={lead ? styles.leadPhoto : styles.photo} src={showcasePhoto(business.id)} alt="" width={lead ? 716 : 72} height={lead ? 537 : 72} loading={lead ? "eager" : "lazy"} decoding="async" data-showcase-cover="" />;
-  const money = (business: ShowcaseBusiness) => <span className={styles.facts}><span>{SHOWCASE_SECTION_TEXT.start} <b>{showcaseManLabel(showcaseStartTotal(business.note))}</b></span><span>{showcaseRevenueLabel(business.revenue)}</span></span>;
+  const money = (business: ShowcaseBusiness) => <span className={styles.facts}><span>{SHOWCASE_SECTION_TEXT.start} <b>{showcaseManLabel(showcaseStartTotal(business.note))}</b></span><span>{business.revenue ? <>월 매출 <b>{showcaseRevenueLabel(business.revenue)}</b></> : showcaseRevenueLabel(null)}</span></span>;
   const go = (business: ShowcaseBusiness) => { leave(); taste.learn(tagsOf(business)); };
 
-  const card = ({ business, cheers }: Row, fund: boolean, lead = false) => {
+  const card = (business: ShowcaseBusiness, fund: boolean, lead = false) => {
     const campaign = fund ? business.campaign : undefined;
     const days = campaign ? showcaseDaysLeft(campaign, now) : null;
     const pledge = fund ? pledgeOf(business.id) : null;
@@ -158,7 +157,7 @@ export default function ShowcaseSection({ taste, people = false, fit, onFit, lea
             <span className={styles.facts}><span><b>{showcaseRaisedPct(campaign)}%</b> · {showcaseCampaignFull(campaign) ? SHOWCASE_FULL_TEXT.state : showcaseDaysLeftLabel(days ?? 0)}</span><span>{showcaseFundLine(campaign)}</span></span>
             {pledge ? <span className={styles.facts} data-showcase-card-pledge=""><b>{SHOWCASE_MINE_TEXT.mine(won(pledge.amount))}</b></span> : null}
           </> : money(business)}
-          <span className={styles.meta}><span data-showcase-example-mark="">예시</span> · {showcaseCategoryLabel(business.category)} · {business.region} · 응원 {cheers.toLocaleString("ko-KR")}</span>
+          <span className={styles.meta}><span data-showcase-example-mark="">예시</span> · {showcaseCategoryLabel(business.category)} · {business.region}</span>
         </span>
       </Link>
       {start ? <Link href={start} className={styles.take} onClick={() => { leave(); taste.learn(tagsOf(business), "start"); keepFrom({ id: sampleFrom(business.id), name: business.name }); }} data-showcase-take={business.id}>{HUB_TEXT.take}</Link> : null}

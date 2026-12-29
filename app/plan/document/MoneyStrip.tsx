@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import type { EasySummary } from "../../../lib/plan-builder/executive-summary";
-import type { PlanLead } from "../../../lib/plan-builder/plan-lead";
+import { leadLine, type PlanLead } from "../../../lib/plan-builder/plan-lead";
 import { useT } from "../../../lib/i18n/client";
 import styles from "./MoneyStrip.module.css";
 
@@ -25,12 +25,12 @@ export function GoodPoints({ easy }: { easy: EasySummary }) {
   </aside>;
 }
 
-/** 계획서를 열면 처음 보이는 카드 — 결론, 되는 길, 오늘 할 일. 글은 '한눈에 보기' 장에서 그대로 온다(plan-lead.ts) */
+/** 계획서를 열면 처음 보이는 카드 — 결론과 오늘 할 일. 글은 '한눈에 보기' 장에서 그대로 온다(plan-lead.ts) */
 export function PlanLeadCard({ lead }: { lead: PlanLead }) {
-  const t = useT();
+  const t = useT(), line = leadLine(lead);
   return <section className={styles.lead} aria-label={t("plan.lead.label")}>
     <h2>{lead.title}</h2>
-    {lead.detail && <p>{lead.detail}</p>}
+    {line && <p>{line}</p>}
     {lead.first && <div className={styles.first}><span>{t("plan.lead.today")}</span><b>{lead.first}</b></div>}
   </section>;
 }

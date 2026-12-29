@@ -12,7 +12,7 @@ import styles from "./tabs.module.css";
 /*
  * 프로필 첫째 · 둘째 칸 — 참고 앱 실측(10 문서 12-2 · 2026-12-06 실측 042 · 058 · 079, 값 lib/measured/registry.json profile/* · 모양 tabs.module.css 머리 주석).
  *   한 일     비었을 때(2차 시안 2026-12-16 사장님 — 우리가 정한 모양 · 값 lib/look/sub-v2-help.json · 규칙 시험 scripts/rule-sub-v2-help.test.ts):
- *             제목 → 설명 → '이런 일을 맡겨 보세요' + 맡길 수 있는 일 카드 셋(선 아이콘 + 이름 + 한 줄) → 파란 단추(누르면 대화로).
+ *             제목 → '추천 업무' + 맡길 수 있는 일 카드 셋(선 아이콘 + 이름) → 단추(누르면 대화로). 안내 문장 · 카드 설명 줄은 2026-12-29 에 뺐다(이름과 단추가 이미 같은 말이다).
  *             카드는 모음함 만들기 시트와 같은 길 — 대화 입력창에 초안만 넣는다(lib/talk/asks.ts plan · documents · homepage, 보내지 않는다).
  *             맡긴 일 · 진행 중 · 끝난 일 수는 두지 않았다 — 이 화면이 가진 것은 예약 실행 기록(끝난 일)뿐이라 셋을 셀 수 없다.
  *             기억 칸이 비었을 때는 예전 모양 그대로: 그림 → 제목 → 설명 두 줄 → 검정 알약 — 구현(실측). 그림은 우리 것 · 글은 역할만 같고 우리 말.
@@ -42,13 +42,12 @@ export function ProfileDone({ items = [], now = 0, kind = "done" }: { items?: Pr
   </div>;
   if (kind === "done") return <div className={styles.ask} data-profile-done="">
     <p className={styles.askTitle} data-profile-done-title="">{tr("profile.done.empty.title")}</p>
-    <p className={styles.askText} data-profile-done-text="">{tr("profile.done.empty.text")}</p>
     <h3 className={styles.askHead} data-profile-ask-head="">{tr("profile.done.suggest.title")}</h3>
     <ul className={styles.askList}>
       {PROFILE_ASKS.map(({ ask, Icon }) => <li key={ask}>
         <Link href={talkAskHref(ask)} className={styles.askCard} data-profile-ask={ask}>
           <span className={styles.askIcon} aria-hidden="true"><Icon size={20} strokeWidth={2} /></span>
-          <span className={styles.askBody}><strong className={styles.askName}>{tr(`profile.done.suggest.${ask}`)}</strong><span className={styles.askLine}>{tr(`profile.done.suggest.${ask}.line`)}</span></span>
+          <span className={styles.askBody}><strong className={styles.askName}>{tr(`profile.done.suggest.${ask}`)}</strong></span>
           <ChevronRight className={styles.askGo} size={18} strokeWidth={2} aria-hidden="true" />
         </Link>
       </li>)}
@@ -64,9 +63,9 @@ export function ProfileDone({ items = [], now = 0, kind = "done" }: { items?: Pr
       <rect x="60" y="24" width="35" height="30" rx="6" fill="#4C4C4C" />
       <path d="M70 24v-4a7.5 7.5 0 0 1 15 0v4" fill="none" stroke="#4C4C4C" strokeWidth="2.5" />
     </svg>
-    <p className={styles.doneTitle} data-profile-done-title="">{tr(kind === "memory" ? "profile.memory.empty.title" : "profile.done.empty.title")}</p>
-    <p className={styles.doneText} data-profile-done-text="">{tr(kind === "memory" ? "profile.memory.empty.text" : "profile.done.empty.text")}</p>
-    <Link href="/plan/talk" className={styles.doneButton} data-profile-done-button="">{tr(kind === "memory" ? "profile.memory.empty.button" : "profile.done.empty.button")}</Link>
+    <p className={styles.doneTitle} data-profile-done-title="">{tr("profile.memory.empty.title")}</p>
+    <p className={styles.doneText} data-profile-done-text="">{tr("profile.memory.empty.text")}</p>
+    <Link href="/plan/talk" className={styles.doneButton} data-profile-done-button="">{tr("profile.memory.empty.button")}</Link>
   </div>;
 }
 

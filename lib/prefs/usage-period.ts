@@ -49,16 +49,16 @@ export function exhaustedErrorLine(period: UsagePeriod, resetAt: Date | null, no
   return `${PERIOD_WORD[period]} 쓸 수 있는 대화를 다 써서 보내지 못했어요. ${refill ? `${refill}에` : NEXT_WORD[period]} 다시 채워지니 그때 보내 주세요.`;
 }
 
-export type UsageSummary = { percent: number | null; headline: string; detail: string; remaining: number | null; exhausted: boolean };
+export type UsageSummary = { percent: number | null; headline: string; detail: string; /** 쓴 수 — 모르면 null */ used: number | null; limit: number; remaining: number | null; exhausted: boolean };
 
 /** 화면에 보일 두 줄 + 막대(%) + 남음 · 다 씀 — 쓴 양을 모르거나 한도가 0 이면 percent 는 null(막대를 그리지 않는다) */
 export function usageSummary(usage: TalkUsage, now: Date): UsageSummary {
   const period = usage.period ?? "day";
-  if (usage.limit <= 0) return { percent: null, headline: "지금은 쓸 수 없어요", detail: `${PERIOD_SPAN[period]} 한도가 0으로 맞춰져 있어요.`, remaining: 0, exhausted: true };
-  if (usage.used === null) return { percent: null, headline: `${PERIOD_SPAN[period]} ${usage.limit}회까지 쓸 수 있어요`, detail: `${PERIOD_WORD[period]} 쓴 양은 아직 여기서 볼 수 없어요.`, remaining: null, exhausted: false };
+  if (usage.limit <= 0) return { percent: null, headline: "지금은 쓸 수 없어요", detail: `${PERIOD_SPAN[period]} 한도가 0으로 맞춰져 있어요.`, used: null, limit: 0, remaining: 0, exhausted: true };
+  if (usage.used === null) return { percent: null, headline: `${PERIOD_SPAN[period]} ${usage.limit}회까지 쓸 수 있어요`, detail: `${PERIOD_WORD[period]} 쓴 양은 아직 여기서 볼 수 없어요.`, used: null, limit: usage.limit, remaining: null, exhausted: false };
   const used = Math.min(Math.max(0, Math.floor(usage.used)), usage.limit);
   const percent = used === 0 ? 0 : Math.min(100, Math.max(1, Math.round((used / usage.limit) * 100)));
   const exhausted = used >= usage.limit, refill = refillPhrase(usage.resetAt, now);
   const detail = exhausted ? exhaustedLine(period, usage.resetAt, now) : `${PERIOD_SPAN[period]} ${usage.limit}회 중 ${used}회${refill ? ` · ${refill}에 다시 채워져요` : ""}`;
-  return { percent, headline: `${PERIOD_WORD[period]} ${percent}% 썼어요`, detail, remaining: usage.limit - used, exhausted };
+  return { percent, headline: `${PERIOD_WORD[period]} ${percent}% 썼어요`, detail, used, limit: usage.limit, remaining: usage.limit - used, exhausted };
 }

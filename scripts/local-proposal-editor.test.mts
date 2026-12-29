@@ -165,7 +165,7 @@ try {
   for (const width of [320, 768, 1440]) {
     await again.setViewportSize({ width, height: 1000 });
     assert(await again.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `No page overflow at ${width}px`);
-    const canvas = again.getByLabel("제안서 슬라이드 미리보기", { exact: true });
+    const canvas = again.getByLabel("사업 소개서 슬라이드 미리보기", { exact: true });
     const bounds = await canvas.boundingBox(); assert(bounds && bounds.width > 250 && bounds.height > 130);
     const { PNG } = createRequire(`${runtime}/package.json`)("pngjs");
     const pixels = PNG.sync.read(await canvas.screenshot());

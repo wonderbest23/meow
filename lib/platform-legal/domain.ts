@@ -440,7 +440,7 @@ function businessDocument(settings: PlatformLegalSettings, options: LegalDocumen
             ? `신고 면제 근거: ${shown(settings.mailOrderExemptionReason)}`
             : "통신판매업 신고번호: 신고 완료 후 표시",
         `사업장 주소: ${shown(formatRoadAddress(settings.businessAddress))}`,
-        `고객 문의: ${supportChannels || "사이트 우측 하단 1:1 상담(전화·이메일은 신고 전 등록)"}`,
+        `고객 문의: ${supportChannels || "고객센터"}`,
         `인터넷 도메인 이름: ${shown(settings.internetDomainName)}`,
         `호스팅서비스 제공자: ${shown(settings.hostingProvider)}`,
         `호스트서버 소재지: ${shown(settings.hostServerLocation)}`,

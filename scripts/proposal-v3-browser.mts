@@ -116,7 +116,7 @@ try {
     checks.push(`${width}px real form edit, alignment, undo/redo and persistence`);
     await page.evaluate(() => window.scrollTo(0, 0));
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `viewport ${width}`);
-    const canvas = page.getByLabel("제안서 슬라이드 미리보기", { exact: true });
+    const canvas = page.getByLabel("사업 소개서 슬라이드 미리보기", { exact: true });
     const pixels = PNG.sync.read(await canvas.screenshot()); let ink = 0;
     for (let i = 0; i < pixels.data.length; i += 4) if (pixels.data[i] < 200 || pixels.data[i + 1] < 200 || pixels.data[i + 2] < 200) ink++;
     assert(ink / (pixels.width * pixels.height) > .02);

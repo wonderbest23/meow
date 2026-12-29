@@ -109,6 +109,12 @@ export function rowCostUsd(row: UsageRow): number | null {
   return (plain * p.input + cacheRead * p.cacheRead + cacheWrite * p.cacheWrite + output * p.output) / 1_000_000;
 }
 
+/** 상한을 셀 때의 비용(달러) — 요금표에 없는 모델은 0 이 아니라 표에서 가장 비싼 값으로 센다(0 이면 상한이 없는 것과 같다). 장부에 적는 값은 rowCostUsd */
+export function cappedCostUsd(row: UsageRow): number {
+  const dearest = MODEL_PRICES.reduce((top, entry) => (entry.price.output > top.price.output ? entry : top));
+  return rowCostUsd(row) ?? rowCostUsd({ ...row, model: dearest.prefix })!;
+}
+
 type Bucket = { calls: number; failed: number; inputTokens: number; outputTokens: number; cacheReadTokens: number; usd: number; unpriced: number };
 const emptyBucket = (): Bucket => ({ calls: 0, failed: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, usd: 0, unpriced: 0 });
 function add(bucket: Bucket, row: UsageRow, usd: number | null) {

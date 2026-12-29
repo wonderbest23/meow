@@ -10,10 +10,11 @@
 .back:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .textLink:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .headTitle { margin: 0; color: var(--ui-ink); font-size: 19px; font-weight: 700; line-height: 1.3; text-align: center; word-break: keep-all; }
-.body { padding-top: 24px; }
+/* 코드 칸 여섯(49 × 6 + 8 × 5 = 334)과 단추가 같은 왼쪽 · 오른쪽 선에 선다 — 너비를 묶음이 정한다 */
+.body { width: min(334px, 100%); margin: 0 auto; padding-top: 24px; }
 .title { margin: 52px auto 0; max-width: 358px; color: var(--ui-ink); font-size: 22px; font-weight: 700; line-height: 30px; text-align: center; white-space: pre-line; word-break: keep-all; }
 .error { margin: 12px auto 0; max-width: 320px; color: var(--ui-danger); font-size: 14px; line-height: 19px; text-align: center; word-break: keep-all; }
-.cta { display: flex; width: min(328px, 100%); margin: 40px auto 0; }
+.cta { display: flex; width: min(334px, 100%); margin: 40px auto 0; }
 .textLink { display: block; width: fit-content; min-height: 44px; margin: 20px auto 0; padding: 0 12px; color: var(--ui-sub); font-size: 15px; line-height: 44px; text-align: center; text-decoration: none; }
 
 /* 틀 밖 주 단추(2026-12-17 남은 화면 맞추기 · scripts/rule-rest-v2.test.ts R9) — 공통 단추의 그림자 · 번짐을 걷어 틀 안 화면(AppChrome [data-frame])과 같은 납작한 파랑으로 */

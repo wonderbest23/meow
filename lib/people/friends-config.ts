@@ -40,7 +40,7 @@ export type FriendView = { link: string; name: string; state: LinkState; level: 
 
 export const FRIENDS_TEXT = {
   section: "친구",
-  invite: "친구 초대 링크",
+  invite: "초대 링크",
   inviteTitle: "친구 초대",
   inviteLine: "링크를 받은 사람이 요청을 보내고, 내가 수락하면 친구가 돼요.",
   inviteName: "친구에게 보일 내 이름",
@@ -54,8 +54,6 @@ export const FRIENDS_TEXT = {
   accept: "수락",
   decline: "거절",
   cancel: "요청 취소",
-  /** 빈 상태 = 짧은 사실 한 줄 — '초대 링크를 보내 보세요'는 머리줄 [친구 초대 링크] 단추가 말한다(2026-12-11 사장님 '쓸데없는 문구는 없어졌으면' · scripts/rule-card-text-plain.test.ts 16) */
-  empty: "아직 친구가 없어요.",
   blockedList: "차단한 사람",
   unblock: "차단 해제",
   level: "공개 범위",
@@ -75,12 +73,12 @@ export const FRIENDS_TEXT = {
   addSend: "친구 요청 보내기",
   addSent: "요청을 보냈어요. 상대가 수락하면 친구가 돼요.",
   addFriends: "이미 친구예요.",
-  addBack: "사람으로",
+  addBack: "확인",
 } as const;
 
 export const FRIENDS_ERROR: Record<string, string> = {
-  FRIEND_INVITE_INVALID: "링크가 맞지 않아요. 새 링크를 받아 주세요.",
-  FRIEND_INVITE_EXPIRED: "링크가 지났어요. 새 링크를 받아 주세요.",
+  FRIEND_INVITE_INVALID: "잘못된 링크예요",
+  FRIEND_INVITE_EXPIRED: "만료된 링크예요",
   FRIEND_SELF: "내 링크예요. 친구에게 보내 주세요.",
   FRIEND_UNAVAILABLE: "이 사람에게는 요청을 보낼 수 없어요.",
   FRIEND_DAILY_LIMIT: "오늘은 요청을 더 보낼 수 없어요.",

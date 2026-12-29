@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { AGENT_RECIPES, MODE_LABEL } from "../lib/agent/recipes";
+import { AGENT_RECIPES, recipeName } from "../lib/agent/recipes";
 import { prepareFields, VAULT_LABEL } from "../lib/agent/fill";
 import { agentBoardHref, agentTaskHref, LAUNCH_STEP_RECIPE, launchStepRecipe } from "../lib/agent/links";
 import { cleanTyped, cleanTypedValue, typedKey, TYPED_MAX } from "../lib/agent/typed";
@@ -11,7 +11,7 @@ import { supportChatPhoneHide } from "../components/support-chat-visibility";
  * 실행판(/plan/agent) · 준비 화면(/plan/agent/[id]) 규칙 — 일(작업 설명서)이 몇 장으로 늘어도 화면이 지켜야 하는 것.
  * 1) 버튼 · 입력칸은 공통 부품(components/app-button · app-field)만 — 맨 <button> · <input> · <textarea> · <select> 가 없다
  * 2) 손님만 넣는 칸(개인 식별 정보)에는 입력칸을 그리지 않는다 — 받지도 저장하지도 않는다
- * 3) 준비 중(soon)인 일에는 사이트를 여는 단추가 없다. 사이트 열기는 준비 화면 한 곳, 새 창 + rel noopener
+ * 3) 실행판은 지금 되는 일(ready)만 이름 · 상태 한 줄로 싣는다. 준비 중(soon)인 일은 목록에 없다. 준비 중인 일에는 사이트를 여는 단추가 없다. 사이트 열기는 준비 화면 한 곳, 새 창 + rel noopener
  * 4) 화면은 서버 · AI 를 부르지 않는다(값 준비와 복사뿐). 손님이 넣은 값은 이 기기에만, 정해진 칸 · 모양만 남는다
  * 5) 손님이 읽는 글에 내부 말(레시피 · 금고 · vault)이 없고, 과세 유형을 추천하는 글이 없다(손님이 고른다)
  * 6) 모양: --app-* 토큰만(다크 테마), outline:none 없음, 아래 고정 막대는 휴대폰 안전 영역을 비운다, 글은 낱말 단위로 줄바꿈
@@ -63,9 +63,10 @@ for (const recipe of AGENT_RECIPES) for (const field of prepareFields(recipe, {}
   assert.ok(editingAt > 0 && editorAt > editingAt && editorAt < editingEnd, "입력칸은 손님이 [고치기] · [넣기]를 누른 줄(editing)에만 그린다 — 빈 칸이라고 입력칸을 늘어놓지 않는다");
   assert.match(task, /const \[editing, setEditing\] = useState\(false\);/, "처음에는 어느 줄도 열려 있지 않다");
   assert.doesNotMatch(row, /state === "missing" \|\| editing/, "빈 칸을 처음부터 입력칸으로 그리던 예전 규칙");
-  assert.match(row, /<p className=\{styles\.empty\}>\{emptyLine\(field\)\}<\/p>/, "값이 없는 줄은 안내 한 줄");
-  assert.match(task, /계획서와 대화 내용으로 채웠어요\. 틀린 곳만 눌러서 고치세요\./, "맨 위 한 줄");
-  assert.match(row, /field\.basis === "guess" && <StatusBadge tone="neutral">추정<\/StatusBadge>/, "짐작한 값에는 작은 '짐작' 표시");
+  assert.match(row, /<p className=\{styles\.empty\}>\{emptyLine\(field, siteName\)\}<\/p>/, "값이 없는 줄은 안내 한 줄");
+  assert.doesNotMatch(task, /채웠어요/, "계획서가 없는데 '계획서로 채웠어요'라고 하지 않는다 — 값의 출처는 칸마다 붙는 '추정'이 말한다");
+  assert.match(row, /\{tag && <StatusBadge tone=\{tag\.tone\}>\{tag\.text\}<\/StatusBadge>\}/, "이름 옆 표 하나"); assert.match(row, /const tag = fieldTag\(field, siteName\);/);
+  assert.match(task, /field\.basis === "guess" \? \{ tone: "neutral", text: "추정" \} : null/, "짐작한 값에는 작은 '짐작' 표시");
   assert.match(task, /taskFields\(recipe, plan, meta\)/, "출처(짐작 · 해당 없음)를 함께 넘긴다 — 카드와 같은 한 함수(lib/agent/task-fields.ts)");
   assert.match(read("lib/agent/task-fields.ts"), /prepareFields\(recipe, filled\.vault, filled\)/, "한 함수가 출처(meta)를 함께 넘긴다");
   for (const path of screens) { const source = uncomment(read(path)); assert.doesNotMatch(source, /확인 필요|\.verified\b/, `${path}: 칸 이름 확인 여부는 내부 일 — 화면에 내보내지 않는다`); }
@@ -113,11 +114,16 @@ for (const path of screens) for (const text of visible(uncomment(read(path)))) {
 for (const recipe of AGENT_RECIPES) for (const text of [recipe.title, recipe.summary, recipe.done, ...recipe.customerActions, ...recipe.fields.flatMap((field) => [field.label, field.note ?? ""])]) {
   assert.doesNotMatch(text, INTERNAL, `${recipe.id}: 손님이 읽는 글에 내부 말 — ${text}`);
 }
-for (const text of [...Object.values(MODE_LABEL), ...Object.values(VAULT_LABEL)]) assert.doesNotMatch(text, INTERNAL);
+for (const text of Object.values(VAULT_LABEL)) assert.doesNotMatch(text, INTERNAL);
 assert.equal(VAULT_INPUT.taxType.kind, "choice", "과세 유형은 손님이 고른다");
-assert.match(board, /MODE_LABEL\[recipe\.mode\]/, "방식 표시는 MODE_LABEL");
+// 목록은 이름과 상태만 — 설명 · 방식 문구를 싣지 않는다(준비 중인 일에 '알아서 해 드려요'라고 적혀 있던 자리)
+assert.doesNotMatch(board, /recipe\.(?:summary|mode|done|customerActions)\b|드려요|직접 누르/, "목록에 설명 · 방식 문구가 있다");
+assert.doesNotMatch(read("lib/agent/recipes.ts"), /MODE_LABEL/, "방식 문구 표가 남아 있다");
+for (const recipe of AGENT_RECIPES) assert.ok(recipeName(recipe).length <= 18, `${recipe.id}: 화면 이름이 한 줄(18자)을 넘는다 — short 를 적는다: ${recipeName(recipe)}`);
 assert.match(board, /recipeProgress\(recipe, vault\)/, "열린 일은 준비된 값 n/m");
-assert.match(board, /준비 중/, "준비 중인 일은 표시한다");
+assert.match(board, /\{ready\.map\([\s\S]*?<Link className=\{styles\.row\} href=\{agentTaskHref\(recipe\.id, plan\.id\)\}/, "지금 되는 일이 줄 목록이다");
+assert.doesNotMatch(board, /준비 중|soon|<details/, "할 수 없는 일은 목록에 싣지 않는다(2026-12-29 화면 점검)");
+assert.doesNotMatch(task.slice(soonReturn, task.indexOf("const fields = taskFields", soonReturn)), /recipe\.(?:summary|mode)\b/, "준비 중인 일의 화면은 해 준다고 말하지 않는다");
 
 // 6) 모양
 const css = read(`${DIR}/agent.module.css`).replace(/\/\*[\s\S]*?\*\//g, "");

@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { AppButton } from "../../../components/app-button";
 import { TextField } from "../../../components/app-field";
-import { STAGE_ALERT_CONSENT } from "../../../lib/notify/account-alert-contact";
+import { ConsentList } from "../../../components/consent-list";
+import { STAGE_ALERT_CONSENT_ITEM } from "../../../lib/notify/account-alert-contact";
 import styles from "./StageAlertOffer.module.css";
 
 /*
@@ -38,15 +39,15 @@ export default function StageAlertOffer() {
   }
   if (!show) return null;
   // 처음엔 한 줄 — 사업 방향을 정리한 화면의 주 단추는 '사업계획서 만들기' 하나다. 누르면 번호 칸이 펼쳐진다(2026-11-29)
-  if (!open && !done) return <button type="button" className={styles.offerLink} data-stage-alert-offer onClick={() => setOpen(true)}>다음 할 일을 문자로 받기</button>;
+  if (!open && !done) return <button type="button" className={styles.offerLink} data-stage-alert-offer onClick={() => setOpen(true)}>문자 알림</button>;
   if (done) return <p className={styles.done} role="status">등록했어요. 단계가 넘어가면 다음 할 일을 보내 드릴게요.</p>;
   return <form className={styles.offer} data-stage-alert-offer onSubmit={async event => { event.preventDefault(); if (await send({ action: "register", phone, agreed })) setDone(true); }} noValidate>
     <strong>다음 할 일을 문자로 받아 볼까요?</strong>
     <p>계획서 완성, 홈페이지 공개처럼 단계가 넘어갈 때만 보내요.</p>
     <label className={styles.label} htmlFor="stage-offer-phone">휴대폰 번호</label>
     <div className={styles.input}><TextField id="stage-offer-phone" type="tel" inputMode="numeric" autoComplete="tel" placeholder="010-0000-0000" aria-invalid={error.includes("번호") || undefined} aria-describedby={error ? "stage-offer-error" : undefined} value={phone} onChange={event => setPhone(event.target.value)} /></div>
-    {/* 환경설정 등록 칸과 같은 모양 — 번호 → 회색 동의 상자 → 단추. 동의 글은 첫 문장을 제목으로 나눠 보인다 */}
-    <label className={styles.agree}><input id="stage-offer-agree" type="checkbox" checked={agreed} onChange={event => setAgreed(event.target.checked)} /><span><b>{STAGE_ALERT_CONSENT.slice(0, STAGE_ALERT_CONSENT.indexOf(". "))}</b>{STAGE_ALERT_CONSENT.slice(STAGE_ALERT_CONSENT.indexOf(". ") + 1)}</span></label>
+    {/* 환경설정 등록 칸과 같은 모양 — 번호 → 동의 줄(공용 목록) → 단추 */}
+    <ConsentList items={[STAGE_ALERT_CONSENT_ITEM]} values={{ stage: agreed }} onChange={next => setAgreed(Boolean(next.stage))} />
     {error && <p id="stage-offer-error" role="alert" className={styles.error}>{error}</p>}
     <div className={styles.acts}>
       <AppButton type="submit" variant="primary" disabled={busy}>받을게요</AppButton>

@@ -82,18 +82,20 @@ async function main() {
   await rule("X-15 · X-16 채운 단추 = 검정 네모 48 한 모양(explore .sheetStart) · 못 누를 때 옅은 바탕 · 나머지는 가는 테나 글자 단추", () => {
     const detail = read(DETAIL), css = read(CSS), start = decl(read("app/plan/explore/explore.module.css"), ".sheetStart"), shape = decl(read("app/plan/explore/explore.module.css"), ".sheetStart, .sheetSoon");
     assert.equal(start.background, ED.button.fill); assert.equal(start.color, ED.button.onFill); assert.equal(shape["border-radius"], ED.button.radius); assert.equal(shape.height, px(V.primary.height));
-    assert.match(tag(detail, 'data-showcase-dock-start=""'), /^<Link href=\{start\} className=\{explore\.sheetStart\}/, "[가져와서 고치기](아래 고정)");
+    assert.match(tag(detail, 'data-showcase-dock-start=""'), /^<Link href=\{start\} className=\{explore\.sheetStart\}/, "[이 사업처럼 시작하기](아래 고정)");
     assert.match(tag(read("app/plan/explore/showcase/[id]/OwnerSheet.tsx"), 'data-showcase-owner-close=""'), /^<button type="button" className=\{`\$\{explore\.sheetStart\} \$\{styles\.press\}`\}/, "프로필 시트 [닫기]");
-    for (const [src, marker] of [[detail, 'data-showcase-action="pledge"'], [detail, 'data-showcase-action="pledge-cancel"'], [detail, 'data-showcase-action="collab"'], [detail, 'data-showcase-action="question"']] as const)
+    for (const [src, marker] of [[detail, 'data-showcase-action="collab"'], [detail, 'data-showcase-action="question"']] as const)
       assert.match(tag(src, marker), /^<button type="button" className=\{`\$\{explore\.sheetStart\} \$\{styles\.press\}`\}/, `${marker}: 채운 단추가 아니에요`);
+    for (const marker of ['data-showcase-action="pledge"', 'data-showcase-action="pledge-cancel"']) assert.match(tag(detail, marker), /^<button type="button" className=\{styles\.plain\}/, `${marker}: 가는 테 네모 — 채운 단추는 아래 고정 하나`);
     const off = decl(css, ".press:disabled"); assert.equal(off.background, "var(--ui-chip)"); assert.equal(off.color, "var(--ui-sub)");
     assert.equal(decl(css, ".press").border, "0");
     const plain = decl(css, ".take, .plain"); assert.equal(plain.border, ED.button.outline); assert.equal(plain["border-radius"], ED.button.radius); assert.equal(plain.background, "transparent"); taps(css, ".take, .plain");
   });
 
-  await rule("X-15 · X-16 켜고 끄는 것 = 글자 단추 — 응원 · 저장 · 단골 · 협업 종류. 눌림은 읽는 사람에게도 · 굵기와 밑줄로 보인다", () => {
+  await rule("X-15 · X-16 켜고 끄는 것 = 글자 단추 — 저장 · 협업 종류. 눌림은 읽는 사람에게도 · 굵기와 밑줄로 보인다", () => {
     const detail = read(DETAIL), css = read(CSS);
-    for (const marker of ['data-showcase-action="cheer"', 'data-showcase-action="save"', 'data-showcase-action="regular"', "data-showcase-collab="]) {
+    assert.ok(!/data-showcase-action="(?:cheer|regular)"/.test(detail), "마음에 든 사업은 [관심 저장] 하나로 — 응원 · 단골 단추를 늘어놓지 않는다");
+    for (const marker of ['data-showcase-action="save"', "data-showcase-collab="]) {
       const found = tag(detail, marker);
       assert.match(found, /^<button (?:key=\{[^}]+\} )?type="button" className=\{styles\.textButton\}/, `${marker}: 글자 단추가 아니에요 — ${found.slice(0, 80)}`);
       assert.match(found, /aria-pressed=/, `${marker}: 눌림 상태`);
@@ -107,7 +109,7 @@ async function main() {
     assert.ok(parseFloat(bar.height) <= 4, "두꺼운 막대가 아니다"); assert.equal(bar.background, "var(--ui-meter)"); assert.ok(!bar["border-radius"], "둥근 끝 없음"); assert.equal(decl(css, ".bar span").background, "var(--ui-ink)");
   });
 
-  await rule("X-17 상세 층 = 가는 줄로 나눈 구역 · 큰 이름 26 · 값 줄 · 층 순서(사진 → 시작 노트 → 어떤 사업 → 하는 사람 → 모집 → 위험 → 소식 → 사람들 → 더 하기) · 아래 고정 하나", () => {
+  await rule("X-17 상세 층 = 가는 줄로 나눈 구역 · 큰 이름 26 · 값 줄 · 층 순서(사진 → 시작 노트 → 어떤 사업 → 하는 사람 → 모집 → 위험 → 소식 → 더 하기) · 아래 고정 하나", () => {
     const css = read(CSS), detail = read(DETAIL);
     const layer = decl(css, ".layer");
     assert.ok(!layer.background && !layer["border-radius"], "층은 카드가 아니다"); assert.equal(layer["border-bottom"], OWN_ROW);
@@ -117,9 +119,9 @@ async function main() {
     assert.equal(decl(css, ".noteRows [data-showcase-note-sum=profit] dd").color, "var(--ui-accent)", "초록은 남는 돈에만");
     assert.equal(decl(css, ".grid2")["grid-template-columns"], "repeat(2, minmax(0, 1fr))", "두 칸 격자");
     assert.ok(!/data-showcase-face|styles\.face/.test(detail + read("app/plan/explore/showcase/[id]/OwnerSheet.tsx")), "지어낸 사람의 얼굴 원 · 첫 글자 그림을 두지 않는다");
-    for (const id of ["hero", "note", "about", "owner", "risks", "news", "backers", "more"]) assert.ok(detail.includes(`<section className={styles.layer} data-showcase-layer="${id}">`), `층 '${id}'`);
+    for (const id of ["hero", "note", "about", "owner", "risks", "news", "more"]) assert.ok(detail.includes(`<section className={styles.layer} data-showcase-layer="${id}">`), `층 '${id}'`);
     for (const id of ["numbers", "rewards", "fee"]) assert.match(read(REWARD), new RegExp(`className=\\{styles\\.layer\\} data-showcase-layer="${id}"`), `층 '${id}'`);
-    const order = ["hero", "note", "about", "owner", "<RewardPanel", "risks", "news", "backers", "more", "data-showcase-dock"].map((id) => detail.indexOf(id.startsWith("<") || id.startsWith("data-") ? id : `data-showcase-layer="${id}"`));
+    const order = ["hero", "note", "about", "owner", "<RewardPanel", "risks", "news", "more", "data-showcase-dock"].map((id) => detail.indexOf(id.startsWith("<") || id.startsWith("data-") ? id : `data-showcase-layer="${id}"`));
     assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])), "층 순서 — 돈(시작 노트)이 이야기보다 먼저");
     assert.equal(decl(css, ".dock").position, "sticky"); assert.equal(decl(css, ".dock").bottom, "0");
   });

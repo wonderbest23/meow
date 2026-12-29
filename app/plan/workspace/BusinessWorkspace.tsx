@@ -228,8 +228,9 @@ export function BusinessWorkspace({ view: paneView }: { view?: "launch" | "opera
     </div></div> : <div className={styles.scroll}><div className={styles.content}>
       {!plan || !hub ? <section className={styles.empty}><EmptyIcon icon={loadError ? AlertCircle : requested ? FolderSearch : FolderOpen} /><h1>{loadError ? "사업을 불러오지 못했어요" : requested ? "사업을 찾지 못했어요" : "먼저 사업을 선택해 주세요"}</h1>{loadError && !signedOut ? <AppButton type="button" variant="primary" className={styles.primary} onClick={() => window.location.reload()}>다시 시도</AppButton> : signedOut ? <AppButton variant="primary" className={styles.primary} href={`/account?next=${encodeURIComponent(currentPath)}`}>로그인하고 이어서 보기<ChevronRight size={18} aria-hidden="true" /></AppButton> : <AppButton variant="primary" className={styles.primary} href="/plan">내 사업으로<ChevronRight size={18} aria-hidden="true" /></AppButton>}</section> : <>
         {loadError && <p role="status" className={styles.notice}>최신 상태를 확인하지 못했어요. 연결되면 다시 확인할게요.</p>}
-        {/* 유지보수 화면에는 유지보수만 — 사업 요약·내 자료 탭과 '대화 이어가기'는 헷갈린다(소유자 지적 2026-10-07). 대화는 왼쪽 목록의 '대화'로 */}
-        {!embedded && <WorkspaceIdentity title={businessDisplayName(plan.title)} status={hub.status} tone={hub.statusTone} action={view === "operations" ? undefined : hub.coach ? <Link className={styles.titleAction} href={chat}>대화 이어가기</Link> : <button type="button" className={styles.titleAction} onClick={openLegacy}>사업계획서 열기</button>} />}
+        {/* 유지보수 화면에는 유지보수만 — 사업 요약·내 자료 탭과 '대화 이어가기'는 헷갈린다(소유자 지적 2026-10-07). 대화는 왼쪽 목록의 '대화'로.
+            본문에 같은 곳(대화 · 예전 계획서)으로 가는 단추가 있는 화면에서는 위 링크를 두지 않는다 — 한 화면에 길 하나(2026-12-29 화면 점검) */}
+        {!embedded && <WorkspaceIdentity title={businessDisplayName(plan.title)} status={hub.status} tone={hub.statusTone} action={view === "operations" || view === "documents" || (view === "summary" && !(hub.coach && written)) ? undefined : hub.coach ? <Link className={styles.titleAction} href={chat}>대화 이어가기</Link> : <button type="button" className={styles.titleAction} onClick={openLegacy}>사업계획서 열기</button>} />}
         {/* 탭 줄은 유지보수에서도 그대로 둔다 — 유지보수로 오면 탭 줄이 사라지고 제목까지 바뀌어 다른 화면으로 넘어간 줄 알았다(여정 점검 2026-10-22) */}
         {/* 작업실 칸에는 탭 줄·사업명 줄이 없다(작업실 탭이 대신한다). 칸 안에서 다른 화면으로 가는 길도 없다 */}
         {!embedded && <WorkspaceNavigation view={view} onChange={tab} operating={hub.coach?.stage === "operating"} />}

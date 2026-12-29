@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ALWAYS_ASK_LINE, AUTONOMY_LEVELS, autonomyAt, autonomyIndex, type AutonomyLevel } from "../../../lib/prefs/autonomy";
 import { MY_SUB_SCREENS } from "../../../lib/prefs/settings-menu";
@@ -11,8 +10,8 @@ import styles from "./my.module.css";
  *   칸 ↔ 저장 값은 표의 함수(autonomyAt · autonomyIndex)로만 — 운영 표 account_prefs.autonomy 의 세 값과 같다(#570, scripts/prefs-autonomy.test.ts).
  *   움직이면 칸 이름 · 요약 카드가 바로 바뀌고, 멈추면(0.25초) 저장한다(PUT /api/prefs/autonomy). 저장이 안 되면 앞의 칸으로 되돌리고 한 줄로 알린다.
  *   진짜 입력은 투명한 range 하나(끌기 · 누르기 · 화살표 키 · 화면 읽기 프로그램) — 그림(채움 · 칸 점 · 손잡이)은 그 위치를 따라 그린다.
- *   모양은 2차 시안(사장님 2026-12-17 남은 화면 맞추기 · 값 lib/look/sub-v2-rest-my.json): 흰 바탕 · 테두리 대표 카드 · 파란 기운 요약 · 아래 안내 13 회색 + 파란 링크. 막대 한 벌(판 · 채움 · 칸 점 · 손잡이)은 실측 값 그대로.
- *   아래 한 줄(결제 · 송금 · 최종 제출 · 삭제는 언제나 묻는다)은 늘 보인다. 첫 대화의 같은 세 단계 선택지(app/plan/talk/TalkFirst.tsx)도 같은 길로 저장한다.
+ *   모양은 2차 시안(사장님 2026-12-17 남은 화면 맞추기 · 값 lib/look/sub-v2-rest-my.json): 흰 바탕 · 테두리 대표 카드 · 파란 기운 요약 · 아래 안내 13 회색 한 줄. 막대 한 벌(판 · 채움 · 칸 점 · 손잡이)은 실측 값 그대로.
+ *   아래 한 줄(결제 · 송금 · 최종 제출 · 삭제는 언제나 묻는다)은 늘 보인다. 대화로 바꾸는 길은 없다 — AI 는 단계를 바꾸지 못한다(reference-rules autonomy-ai-cannot-raise). 첫 대화의 같은 세 단계 선택지(app/plan/talk/TalkFirst.tsx)도 같은 길로 저장한다.
  */
 const LAST = AUTONOMY_LEVELS.length - 1;
 const TITLE = MY_SUB_SCREENS.autonomy.title;
@@ -68,6 +67,6 @@ export function AutonomySlider({ initial }: { initial: AutonomyLevel }) {
       </div>
     </div>
     <p className={styles.saveNote} role="status" data-failed={note === "failed" ? "" : undefined}>{note === "saved" ? "저장했어요" : note === "failed" ? "지금은 저장하지 못했어요. 잠시 후 다시 움직여 주세요." : ""}</p>
-    <p className={styles.v2LevelNote} data-my-autonomy-note="">{ALWAYS_ASK_LINE} 세부 설정은 대화로 변경할 수 있어요.<br /><Link href="/plan/talk" className={styles.v2Link} data-my-autonomy-talk="">대화로 변경하기</Link></p>
+    <p className={styles.v2LevelNote} data-my-autonomy-note="">{ALWAYS_ASK_LINE}</p>
   </section>;
 }

@@ -49,7 +49,14 @@ svg.lucide { stroke-linecap: round; stroke-linejoin: round; }
  * 이 동작이 없어 재현되지 않는다. 우리가 정한 크기를 그대로 쓰게 못박는다.
  */
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-body { margin: 0; color: var(--ink); background: #fff; font-family: var(--font-sans); word-break: keep-all; }
+body { margin: 0; color: var(--ink); background: #fff; font-family: var(--font-sans); word-break: keep-all; text-wrap-style: pretty; }
+/*
+ * 마지막 줄에 낱말 하나만 남지 않게 — 제목은 줄 길이를 고르게, 본문은 끝줄을 채워서(2026-12-29 화면 점검: '환불 안내 … 뒤' · '잠금 … 켜요'가 한 낱말씩 떨어졌다).
+ * 화면마다 줄을 손보지 않고 여기 한 곳에서 정한다. 글을 쓰는 칸은 치는 동안 줄이 움직이지 않게 뺀다.
+ * -style 만 정한다 — text-wrap 으로 적으면 물려받은 한 줄 규칙(white-space: nowrap)까지 풀려 옆으로 밀리는 줄이 꺾인다.
+ */
+h1, h2, h3, h4, h5, h6, dt, legend, button { text-wrap-style: balance; }
+textarea, input, [contenteditable]:not([contenteditable="false"]) { text-wrap-style: auto; }
 /* 코드·주소 조각은 SF Mono 계열로 */
 code, pre, kbd, samp { font-family: var(--font-mono); }
 button, input, select { font: inherit; }
@@ -4830,14 +4837,9 @@ body:has(.document-editor-studio) .support-chat-widget.open { inset: 0; bottom: 
 .platform-legal-layout > aside a.active { border-left: 3px solid var(--legal-accent); background: var(--legal-tint); color: var(--legal-accent); font-weight: 700; }
 .platform-legal-document { border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); overflow: hidden; }
 .platform-legal-document > header { padding: 46px 50px 38px; border-bottom: 1px solid var(--ui-hair); background: var(--ui-card); }
-.platform-legal-document > header > span { color: var(--legal-accent); display: flex; align-items: center; gap: 6px; font-size: .6875rem; font-weight: 700; }
-.platform-legal-document > header > span svg { width: 16px; }
 .platform-legal-document h1 { margin: 14px 0 10px; font-size: 2.125rem; letter-spacing: 0; }
 .platform-legal-document > header p { max-width: 680px; margin: 0 0 15px; color: var(--legal-muted); font-size: .875rem; line-height: 1.7; }
 .platform-legal-document > header small { color: var(--ui-ink); font-size: .625rem; }
-.platform-legal-draft { margin: 28px 50px 0; padding: 15px 17px; border: 0; border-radius: var(--ui-r); background: var(--legal-tint); }
-.platform-legal-draft strong { font-size: .8125rem; }
-.platform-legal-draft p { margin: 4px 0 0; color: var(--legal-muted); font-size: .6875rem; line-height: 1.6; }
 .platform-legal-document > section { margin: 0 50px; padding: 32px 0; border-bottom: 1px solid var(--ui-hair); }
 .platform-legal-document > section h2 { margin: 0 0 14px; font-size: 1.0625rem; letter-spacing: 0; }
 .platform-legal-document > section p, .platform-legal-document > section li { color: var(--legal-muted); font-size: .8125rem; line-height: 1.85; }
@@ -5061,7 +5063,6 @@ body:has(.document-editor-studio) .support-chat-widget.open { inset: 0; bottom: 
   .platform-legal-document { border: 0; border-radius: 0; }
   .platform-legal-document > header { padding: 34px 20px 28px; }
   .platform-legal-document h1 { font-size: 1.6875rem; }
-  .platform-legal-draft { margin: 20px 18px 0; }
   .platform-legal-document > section { margin: 0 20px; padding: 26px 0; }
   .platform-legal-document > footer { padding: 24px 20px 34px; }
   .account-auth-shell { width: 100%; min-height: auto; padding: 28px 16px 56px; }
@@ -17406,7 +17407,10 @@ html[data-app-theme="dark"]:has([data-screen-bg]):not(:has([data-screen-bg="blac
  */
 @media (max-width: 640px) {
   .platform-legal-layout > aside { overflow: visible; }
-  .platform-legal-layout > aside nav { display: flex; flex-wrap: wrap; width: auto; overflow: visible; gap: 6px; }
+  .platform-legal-layout > aside nav { display: flex; flex-wrap: wrap; width: auto; overflow: visible; gap: 0 16px; }
+  /* 상자 다섯이 세 줄로 쌓여 첫 화면 3분의 1을 차지했다 → 짧은 이름의 글자 탭 한 줄(2026-12-29 화면 점검) */
+  .platform-legal-layout > aside a { min-height: 44px; padding: 0; border: 0; border-radius: 0; font-size: .875rem; }
+  .platform-legal-layout > aside a.active { border: 0; border-bottom: 2px solid var(--legal-accent); background: none; }
 }
 /*
  * 법적 고지 — 큰 글씨(뿌리 글자 200%)에서도 옆으로 넘치지 않는다(2026-12-07 점검 C-44: 문서 탭 · 제목이 오른쪽에서 잘림).

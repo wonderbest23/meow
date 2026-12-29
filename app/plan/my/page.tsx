@@ -7,7 +7,6 @@ import { t } from "../../../lib/i18n";
 import { requestLocale } from "../../../lib/i18n/server";
 import { usageSummaryIn } from "../../../lib/i18n/settings";
 import { readTalkUsage } from "../../../lib/prefs/usage-server";
-import { accountLimits } from "../../../lib/account-limits";
 import { talkPageGate } from "../../../lib/talk/server";
 import { planOwnerKey } from "../../../lib/plan-builder/account-linking";
 import My from "./My";
@@ -26,7 +25,7 @@ export const dynamic = "force-dynamic";
  * 내 설정 — 참고 앱 실측 순서(lib/prefs/settings-menu.ts 의 MY_LAYOUT): 사용량 카드 → 연결 카드 → 개인정보 · 보안 → 앱 사용 → 고객 지원 → 계정 카드.
  * '어디까지 알아서 할까요'(/plan/my/autonomy) · 알림(/plan/my/alerts) · 개인정보 안내(/plan/my/privacy)는 줄을 누르면 가는 하위 화면이다.
  * 계정 · 결제 · 탈퇴 · 알림 번호는 기존 화면(/plan/me · /plan/settings/*)에 그대로 있고 여기서는 그리로 가는 줄만 둔다. 문은 자율 채팅과 같다(lib/talk/gate.ts).
- * 값은 서버에서 한 번에 읽어 넘긴다 — 사용량(lib/prefs/usage-server.ts) · 이 계정의 하루 한도(lib/account-limits.ts — 막는 곳과 같은 표, 운영자인지 함께) · 연결한 서비스(기존 lib/agent/connections-service.ts — 이름만 넘긴다) · 계정 이메일(계정 카드).
+ * 값은 서버에서 한 번에 읽어 넘긴다 — 사용량(lib/prefs/usage-server.ts)(이 계정의 하루 한도 — lib/account-limits.ts, 막는 곳과 같은 표) · 연결한 서비스(기존 lib/agent/connections-service.ts — 이름만 넘긴다) · 계정 이메일(계정 카드).
  * account: 이 화면의 주인(서버가 지금 확인한 계정 — 대화 화면이 받는 값과 같다). '지우기' 줄이 함께 실어 보내, 로그인이 다른 계정으로 바뀐 줄 모르는 옛 화면이 지금 계정의 기록을 지우지 않게 한다(lib/talk/owner-refusal.ts)
  */
 export default async function MyPage() {
@@ -48,7 +47,7 @@ export default async function MyPage() {
   // 화면 언어 — 운영자 + I18N_ENABLED=1 일 때만 고른 언어 → 브라우저 언어 → 한국어(lib/i18n/server.ts). 꺼져 있으면 한국어 · 언어 줄 없음 · 남은 고른 언어는 지운다
   const { locale, enabled, setting } = await requestLocale({ operator: gate.sees });
   return <>
-    <My account={planOwnerKey(identity.ownerHash)} usage={usageSummaryIn(locale, usage, new Date())} limits={accountLimits(gate.operator)} operator={gate.operator} connections={connections} email={identity.email} operatorRows={operatorRows} locale={locale} localeRow={enabled ? <LocalePicker locale={locale} setting={setting} /> : undefined} servedAt={Date.now()} />
+    <My account={planOwnerKey(identity.ownerHash)} usage={usageSummaryIn(locale, usage, new Date())} connections={connections} email={identity.email} operatorRows={operatorRows} locale={locale} localeRow={enabled ? <LocalePicker locale={locale} setting={setting} /> : undefined} servedAt={Date.now()} />
     {!enabled && setting !== null && <LocaleCookieClear />}
   </>;
 }

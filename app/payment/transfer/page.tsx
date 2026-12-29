@@ -50,7 +50,7 @@ function TransferStatus() {
   const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
-    if (!orderId) throw new Error("주문번호가 없어요.");
+    if (!orderId) throw new Error("");
     const data = await responsePayload<{ order: TransferOrder; bankAccount: BankAccount }>(await fetch(`/api/payments/orders?orderId=${encodeURIComponent(orderId)}`, { cache: "no-store" }));
     setOrder(data.order); setBank(data.bankAccount); setLoading(false);
     if (data.order.status === "done" && data.order.projectId) window.localStorage.removeItem("venture-pending-order");
@@ -79,7 +79,7 @@ function TransferStatus() {
   };
 
   if (loading) return <main className="manual-payment-page"><PlanLoading fullPage note="주문을 확인하고 있어요" /></main>;
-  if (!order || !bank) return <main className="manual-payment-page error"><ShieldCheck /><h1>주문을 확인할 수 없어요</h1><p>{message || "로그인했는지 확인해 주세요."}</p>{/* 두 단추는 한 줄 · 같은 모양(글 + 오른쪽 ›). 주문번호가 없으면 로그인해도 볼 주문이 없어 홈으로만(손님 여정 3회차 점검 5위) */}<div className="manual-payment-actions">{orderId && <Link href={`/account?next=${encodeURIComponent(`/payment/transfer?orderId=${orderId}`)}`}>로그인하기<ChevronRight /></Link>}<Link href="/">홈으로<ChevronRight /></Link></div></main>;
+  if (!order || !bank) return <main className="manual-payment-page error"><ShieldCheck /><h1>주문을 확인할 수 없어요</h1>{orderId && <p>{message || "로그인했는지 확인해 주세요."}</p>}{/* 두 단추는 한 줄 · 같은 모양(글 + 오른쪽 ›). 주문번호가 없으면 로그인해도 볼 주문이 없어 홈으로만(손님 여정 3회차 점검 5위) */}<div className="manual-payment-actions">{orderId && <Link href={`/account?next=${encodeURIComponent(`/payment/transfer?orderId=${orderId}`)}`}>로그인하기<ChevronRight /></Link>}<Link href="/">홈으로<ChevronRight /></Link></div></main>;
   const copy = statusCopy[order.status] ?? statusCopy.awaiting_deposit;
   const expired = Date.parse(order.expiresAt) <= Date.now() && order.status === "awaiting_deposit";
   /* 입금 기한이 지난 주문 — 같은 사업·같은 상품 결제 화면으로 가는 주 단추(대표 결정 r41). 주문에서 모르면 내 사업으로 */

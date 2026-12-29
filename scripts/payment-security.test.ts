@@ -9,11 +9,13 @@ import { readFileSync } from "node:fs";
   const publicConfig = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   assert.doesNotMatch(publicConfig, /"MANUAL_TRANSFER_[A-Z_]+"\s*:/, "입금 계좌 설정은 공개 설정 파일이 아니라 운영 비밀값에");
   // 안내 · 관리 화면의 '결제 가능'은 카드 결제 설정으로(계좌이체 설정을 보지 않음 — 계좌이체는 열지 않기로 결정)
-  for (const file of ["app/api/platform/readiness/route.ts", "app/plan/info/page.tsx", "app/api/admin/legal/route.ts", "components/platform-legal-page.tsx"]) {
+  for (const file of ["app/api/platform/readiness/route.ts", "app/api/admin/legal/route.ts"]) {
     const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
     assert.match(source, /paymentsConfigured: nicepayConfigured\(\)/, file);
     assert.doesNotMatch(source, /manualTransferPaymentConfigured/, file);
   }
+  // 손님이 보는 약관 두 화면은 결제 준비 상태를 아예 말하지 않는다(2026-12-29 — 운영자 화면만)
+  for (const file of ["app/plan/info/page.tsx", "components/platform-legal-page.tsx"]) assert.doesNotMatch(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"), /paymentsConfigured|LaunchReadiness|manualTransferPaymentConfigured/, file);
 }
 import {
   PACKAGE_AMOUNT,

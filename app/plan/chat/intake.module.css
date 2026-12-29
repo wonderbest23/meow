@@ -352,9 +352,6 @@
 .undecidedHelp { margin-top: 14px; color: var(--app-body); }
 .undecidedHelp summary { cursor: pointer; font-size: .875rem; font-weight: 600; padding: 8px 0; }
 .undecidedHelp > p { margin: 8px 0 14px; line-height: 1.7; }
-.resumeNotice { display: flex; align-items: flex-start; gap: 12px; margin: 20px 0; padding: 12px 0; border-block: 1px solid var(--app-line); color: var(--app-body); }
-.resumeNotice p { flex: 1; margin: 0; line-height: 1.7; overflow-wrap: anywhere; }
-.resumeNotice button { flex-shrink: 0; }
 .updateNotice { margin: 20px 0; padding: 14px 0 14px 14px; border-left: 3px solid color-mix(in srgb, var(--app-bg) 30%, var(--app-warning)); }
 .updateNotice > p { margin: 8px 0; font-size: .9375rem; line-height: 1.7; }
 .updateNotice > small { color: var(--app-muted); line-height: 1.6; }
@@ -722,10 +719,6 @@ div.nextStepHint { display: grid; justify-items: start; gap: 6px; padding-top: 1
 @media (min-width: 901px) {
   .page[data-coach] .summaryPane .identityCompact { display: none; }
 }
-/* "여기서부터 이어갈게요" reads as the coach talking, not a banner. */
-.page[data-coach] .resumeNotice { width: fit-content; max-width: 84%; margin: 14px 0 4px; padding: 9px 10px 9px 16px; border: 0; border-radius: var(--ui-r); background: var(--app-raised); color: var(--app-text); align-items: center; }
-.page[data-coach] .resumeNotice p { margin: 0; font-size: .9375rem; line-height: 1.375rem; }
-.page[data-coach] .resumeNotice button { color: var(--app-muted); }
 .page[data-coach] .chatQuestion .option input[type="checkbox"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .page[data-coach] .chatQuestion .sendPartial { color: var(--app-text); border-color: var(--app-line-strong); }
 /* AI business candidates are cards, not pills: full width, title + short description, quiet "자세히 보기". */
@@ -1085,9 +1078,6 @@ button.workLogRow { min-height: 32px; }
 .page[data-embedded][data-studio-pro] .sendButton:disabled { background: color-mix(in srgb, var(--app-bg) 80%, var(--app-body)); color: var(--app-surface); }
 .page[data-embedded][data-studio-pro] .sendButton:hover:not(:disabled) { background: var(--app-primary-hover); }
 .page[data-embedded][data-studio-pro] .sendButton svg { width: 18px; height: 18px; }
-.page[data-embedded][data-studio-pro] .resumeNotice { width: auto; max-width: 100%; margin: 0 0 14px; padding: 0; border-radius: 0; background: none; align-items: flex-start; }
-.page[data-embedded][data-studio-pro] .resumeNotice p { font-size: .90625rem; line-height: 1.65; color: var(--app-text); }
-.page[data-embedded][data-studio-pro] .resumeNotice button { width: 32px; height: 32px; color: var(--app-muted); }
 .page[data-embedded][data-studio-pro] .lockedTurn .chipRow, .page[data-embedded][data-studio-pro] .editTurn .chipRow { margin: -4px 0 14px; }
 .page[data-embedded][data-studio-pro] .lockedTurn .chip.chipStrong { border-color: var(--app-primary); background: var(--app-primary); color: var(--app-surface); }
 .page[data-embedded][data-studio-pro] .lockedTurn .chip.chipStrong:hover { border-color: var(--app-primary-hover); background: var(--app-primary-hover); }
@@ -1466,14 +1456,18 @@ button.workLogRow { min-height: 32px; }
 .understood.understood h3 > button > span { margin: 0 6px; }
 .understood.understood h3 > button > i { white-space: nowrap; }
 
-/* 계획서 만들기 직전 '제가 정한 값' — 진한 칸 없이 작은 제목 + 점선 칩(누르면 그 질문을 고친다) */
+/* 계획서 만들기 직전 'AI 추천 내용' — 가는 줄로 나눈 '이름 | 값' 목록(누르면 그 질문을 고친다). 값은 낱말에서만 줄이 바뀌고 한 글자만 떨어지지 않게 고르게 나눈다 */
 .assumed { margin: 12px 0 4px; }
 .assumed h3 { margin: 0 0 8px; font-size: .875rem; font-weight: 600; color: var(--app-text); }
 .assumed h3 small { margin-left: 6px; font-size: .75rem; font-weight: 400; color: var(--app-muted); }
-.assumed > div { display: flex; flex-wrap: wrap; gap: 6px; }
-.assumed button { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; min-height: 36px; padding: 6px 12px; border: 1px dashed var(--app-line-strong); border-radius: var(--ui-r); background: transparent; color: var(--app-text); font: inherit; font-size: .875rem; text-align: left; cursor: pointer; }
-.assumed button small { flex: none; color: var(--app-muted); font-size: .75rem; }
-.assumed button:hover:not(:disabled) { border-style: solid; border-color: var(--app-text); }
+.assumed > div { display: grid; }
+.assumed button { display: grid; grid-template-columns: 88px minmax(0, 1fr) 16px; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 12px 0; border: 0; border-top: 1px solid var(--app-line); border-radius: 0; background: transparent; color: var(--app-text); font: inherit; font-size: .875rem; line-height: 1.5; text-align: left; cursor: pointer; }
+.assumed button:first-child { border-top: 0; }
+.assumed button > span { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+.assumed button > svg { color: var(--app-muted); }
+.assumed button small { align-self: start; color: var(--app-muted); font-size: .875rem; word-break: keep-all; }
+.assumed button:hover:not(:disabled) > svg { color: var(--app-text); }
+.assumed button:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 
 /*
  * 다음 질문을 순서대로(2026-11-28 사장님: Claude 처럼) — 입력 중 점(0.3초) → 질문 글이 흘러나오듯 → 선택지가 하나씩(0.05초 간격) → '잘 모르겠어요' → 아래 안내.
@@ -1542,11 +1536,11 @@ button.workLogRow { min-height: 32px; }
 .result .nameWrite:hover:not(:disabled) { color: var(--app-text); text-decoration: underline; text-underline-offset: 3px; }
 /* 핵심 숫자 · 낱말 형광펜 — 계획서 금액 형광펜(globals --app-marker)과 같은 색 */
 .keyMark { padding: 0 2px; border-radius: 3px; background: var(--app-marker); color: var(--app-on-marker); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-/* AI 추천 다른 시작 방법 — 고르는 카드(테두리 · 바탕), 누르면 '이렇게 시작해요'가 그 안으로 바뀐다 */
-.result .startOptions { display: grid; gap: 8px; margin: 6px 0 0; }
-.result .startOptions > .startOptionsHead { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--app-muted); font-size: .8125rem; font-weight: 600; }
-.result .startOption { display: grid; gap: 4px; width: 100%; margin: 0; padding: 12px 14px; border: 1px solid var(--app-line-strong); border-radius: var(--ui-r); background: var(--app-surface); color: var(--app-text); font: inherit; text-align: left; cursor: pointer; }
-.result .startOption:hover:not(:disabled) { border-color: var(--app-text); }
+/* AI 추천 다른 시작 방법 — 가는 줄로 나눈 고르는 줄, 누르면 '이렇게 시작해요'가 그 안으로 바뀐다 */
+.result .startOptions { display: grid; margin: 8px 0 0; }
+.result .startOptions > .startOptionsHead { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 8px; color: var(--app-muted); font-size: .8125rem; font-weight: 600; }
+.result .startOption { display: grid; gap: 4px; width: 100%; margin: 0; padding: 12px 0; border: 0; border-top: 1px solid var(--app-line); border-radius: 0; background: transparent; color: var(--app-text); font: inherit; text-align: left; cursor: pointer; }
+.result .startOption:hover:not(:disabled) > small { color: var(--app-text); }
 .result .startOption:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 .result .startOption > b { font-size: .9375rem; font-weight: 700; }
 .result .startOption > span { color: var(--app-body); font-size: .875rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }

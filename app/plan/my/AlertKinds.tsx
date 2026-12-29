@@ -8,7 +8,7 @@ import styles from "./my.module.css";
 
 /*
  * 알림 종류 다섯 줄 — 알림 화면 맨 위 묶음(표 · 저장: lib/prefs/alert-kinds.ts).
- * 모양은 2차 시안(사장님 2026-12-16 · 값 lib/look/sub-v2-my.json): 첫 줄 '알림 받기'는 큰 대표 카드, 나머지는 묶음 이름 + 선으로 나눈 줄(앞 선 아이콘 · 제목과 설명 · 오른쪽 스위치). 예전 모양은 실측 알약 줄(2-7-3).
+ * 모양은 2차 시안(사장님 2026-12-16 · 값 lib/look/sub-v2-my.json): 첫 줄 '알림 받기'는 큰 대표 카드, 나머지는 묶음 이름 + 선으로 나눈 줄(앞 선 아이콘 · 제목 · 오른쪽 스위치 — 이름만으로 아는 줄이라 설명은 없다). 예전 모양은 실측 알약 줄(2-7-3).
  * 기기 알림이 아직 꺼져 있어도 줄과 저장이 있다 — 이 기기에 저장하고, 누르면 바로 저장 · 안 되면 앞 값으로 되돌리고 한 줄로 알린다.
  * '알림 받기'를 끄면 아래 넷은 잠근다(값은 그대로). 저장값은 그린 뒤 읽는다(서버가 그린 화면과 어긋나지 않게 — 읽기 전에는 잠금).
  */
@@ -36,9 +36,8 @@ export function AlertKinds({ shown }: { shown: readonly AlertKindId[] }) {
       {hero ? <span className={styles.v2Badge} aria-hidden="true"><Icon size={22} /></span> : <Icon className={styles.v2Icon} aria-hidden="true" />}
       <span className={styles.v2Text}>
         <span className={hero ? styles.v2HeroTitle : styles.v2Title}>{kind.label}</span>
-        <span id={`my-alert-kind-${kind.id}`} className={styles.v2Line}>{kind.line}</span>
       </span>
-      <input type="checkbox" role="switch" className={styles.switch} checked={values ? values[kind.id] : true} disabled={!values || alertKindLocked(values, kind.id)} aria-describedby={`my-alert-kind-${kind.id}`} onChange={(event) => flip(kind.id, event.target.checked)} />
+      <input type="checkbox" role="switch" className={styles.switch} checked={values ? values[kind.id] : true} disabled={!values || alertKindLocked(values, kind.id)} onChange={(event) => flip(kind.id, event.target.checked)} />
     </label>;
   };
 

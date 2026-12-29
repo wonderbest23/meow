@@ -254,14 +254,14 @@ assert.equal(aiFillLanded("", null), false);
 
 // 넓은 업종 '카페 · 음식점'을 고른 반찬가게 — 카페 사진이 아니라 음식 사진(실제 AI 점검 2026-10-23 망원 골목반찬)
 // 홈페이지를 만들 때(landingDraftFromPlan)도, AI 로 채울 때(applyHomepageCopy)도 그 사업의 업종·상호·설명을 먼저 본다
-const foodSet = photoSetFor("반찬")!, cafeSet = photoSetFor("카페")!;
+const foodSet = photoSetFor("식당")!, sideSet = photoSetFor("반찬")!, cafeSet = photoSetFor("카페")!;
 const broadPlan = (name: string, description: string, offer: string) => {
   const state: CoachState = { ...structuredClone(coach), business: { ...coach.business, name, description, industry: "카페 · 음식점" } };
   state.fields = state.fields.map(field => field.key === "offer" ? { ...field, value: offer, quote: offer } : field);
   return { title: name, answers: { [COACH_KEY]: { state } } as Record<string, Record<string, unknown>> };
 };
 const sideDish = broadPlan("망원 골목반찬", "망원동 골목에서 매일 만드는 반찬가게", "매일 아침 무치는 나물과 조림");
-assert.equal(landingDraftFromPlan({ planTitle: sideDish.title, business: {}, answers: sideDish.answers }).heroImageUrl, foodSet.hero, "side-dish shop gets food photos at creation");
+assert.equal(landingDraftFromPlan({ planTitle: sideDish.title, business: {}, answers: sideDish.answers }).heroImageUrl, sideSet.hero, "side-dish shop gets side-dish photos at creation");
 const cafePlan = broadPlan("망원 한잔", "망원동 골목의 작은 커피집", "핸드드립 커피와 라떼");
 assert.equal(landingDraftFromPlan({ planTitle: cafePlan.title, business: {}, answers: cafePlan.answers }).heroImageUrl, cafeSet.hero, "an actual cafe still gets cafe photos");
 // 업종 말이 하나도 없으면 넓은 업종 이름으로 — '카페 · 음식점'의 카페는 보지 않고 음식으로
@@ -274,7 +274,7 @@ namelessDraft.pageData!.businessContent!.offer = "주 2회 정기배송";
 namelessDraft.pageData!.brainwave!.images = {};
 namelessDraft.heroImageUrl = "";
 const fillWith = (businessType: string) => applyHomepageCopy(namelessDraft, copy!, { industry: "카페 · 음식점", businessType }).pageData!.brainwave!.images["0:1325/0/0"];
-assert.equal(fillWith("조리 반찬류 소매업"), foodSet.hero, "KSIC side-dish name picks food");
+assert.equal(fillWith("조리 반찬류 소매업"), sideSet.hero, "KSIC side-dish name picks the side-dish set");
 assert.equal(fillWith("김밥 및 기타 간이 음식점업"), foodSet.hero);
 assert.equal(fillWith("커피 전문점"), cafeSet.hero, "KSIC coffee shop picks cafe");
 assert.equal(fillWith(""), foodSet.hero, "only the broad label: food, not cafe");

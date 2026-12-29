@@ -61,7 +61,7 @@ try {
   });
   await business.getByRole("button", { name: "공통 조건 저장", exact: true }).click();
   await business.getByRole("button", { name: "같은 요청으로 저장 확인", exact: true }).click();
-  await business.getByText("공통 조건을 저장했어요. 기존 문서와 제안서는 보관되어 있어요", { exact: true }).waitFor();
+  await business.getByText("공통 조건을 저장했어요. 기존 문서와 사업 소개서는 보관되어 있어요", { exact: true }).waitFor();
   assert.equal(ids.length, 2); assert.equal(ids[0], ids[1]); await context.unroute(`${LAB_URL}/api/plan/expert`);
   let state = await (await context.request.get(endpoint)).json();
   assert.equal(state.business.revision, 2); assert.equal(state.business.documents.current, 0);

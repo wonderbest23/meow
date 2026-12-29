@@ -71,7 +71,10 @@ async function main() {
   });
 
   await rule("② 옛 주소를 손으로 적는 곳은 보내기 화면 하나 — app · components · lib 전부(주석 포함)", () => {
-    const hits = ["app", "components", "lib"].flatMap(files).filter((path) => path !== OLD_PAGE && read(path).includes(OLD));
+    // 화면 점검 기록(eye-seen.json)은 파일 이름으로 적힌다 — 그 파일의 '파일 이름'만 빼고 본다. 거기 적힌 주소, 다른 파일은 그대로 걸린다
+    const SEEN = "lib/look/eye-seen.json", stale = (path: string, text: string) => (path === SEEN ? text.replaceAll(`"app${OLD}/`, '"') : text).includes(OLD);
+    assert.ok(!stale(SEEN, `{"app${OLD}/page.tsx":"a"}`) && stale(SEEN, `{"at":"${OLD}?planId=1"}`) && stale("lib/x.ts", `"app${OLD}/page.tsx"`), "파일 이름만 빠지고 주소는 걸린다");
+    const hits = ["app", "components", "lib"].flatMap(files).filter((path) => path !== OLD_PAGE && stale(path, read(path)));
     assert.deepEqual(hits, [], `옛 주소가 남은 파일: ${hits.join(", ")}`);
     assert.equal(agentConnectionsHref(), APPS_HREF, "주소 함수 = 새 화면");
     assert.equal(agentConnectionsHref("plan 1"), `${APPS_HREF}?planId=plan%201`, "사업 번호는 그대로 붙는다(← 가 그 사업의 실행판)");
@@ -87,7 +90,7 @@ async function main() {
     const box = screen.indexOf("data-apps-secure=\"\""), boxEnd = screen.indexOf("</Link>", box), pills = screen.indexOf("data-apps-pills");
     assert.ok(box > 0 && boxEnd > box, "보관 상자가 있다");
     const between = screen.slice(boxEnd + "</Link>".length, pills);
-    assert.match(between, /^\s*\{!searching && view === ALL && <div className=\{styles\.vault\} data-apps-vault="">\s*<PhoneVaultLine transferId=\{transferId\} \/>\s*<VaultAccessLine \/>\s*<\/div>\}\s*<div className=\{styles\.pills\}/, "상자 바로 다음 · 휴대폰 금고 → 서버 금고 접근 · 찾는 중 아님 · 전체 보기에서만");
+    assert.match(between, /^\}\s*\{!searching && view === ALL && <div className=\{styles\.vault\} data-apps-vault="">\s*<PhoneVaultLine transferId=\{transferId\} \/>\s*<VaultAccessLine \/>\s*<\/div>\}\s*<div className=\{styles\.pills\}/, "상자 바로 다음 · 휴대폰 금고 → 서버 금고 접근 · 찾는 중 아님 · 전체 보기에서만");
     assert.equal((screen.match(/<PhoneVaultLine /g) ?? []).length, 1); assert.equal((screen.match(/<VaultAccessLine /g) ?? []).length, 1);
     for (const path of ["components/phone-vault-sheet.tsx", "components/vault-access-line.tsx"]) assert.match(code(read(path)), /if \(!status\) return null;/, `${path}: 상태를 못 받으면(스위치 꺼짐 → 404) 줄이 없다`);
     assert.match(code(read("lib/native-vault.ts")), /if \(!res\?\.ok\) return null;/, "휴대폰 금고 상태 — 404 면 null");
@@ -98,9 +101,13 @@ async function main() {
     assert.equal(entry!.vaultTransferId({}), null);
     // 그려 보기 — 기본 보기에서 상자(div)가 보관 상자와 알약 사이에 있다(줄은 상태를 받은 뒤에만 그려진다)
     const { AppsScreen } = load("../app/plan/my/apps/AppsScreen") as typeof import("../app/plan/my/apps/AppsScreen");
-    const html = renderToStaticMarkup(createElement(AppsScreen as never, { items: [], focusSearch: false, transferId: "tr_1" }));
+    const kept = { key: "naver", category: "sell", name: "네이버", summary: "스마트스토어", state: "connected", reason: null, connectedAt: null, lastUsedAt: null, login: null };
+    const html = renderToStaticMarkup(createElement(AppsScreen as never, { items: [kept], focusSearch: false, transferId: "tr_1" }));
     const at = (mark: string) => html.indexOf(mark);
-    assert.ok(at("data-apps-secure") < at("data-apps-vault") && at("data-apps-vault") < at("data-apps-pills"), "보관 상자 → 금고 줄 → 분류 알약");
+    // 보관 상자는 연결한 것이 있을 때만 — 하나도 없으면 '보관 중'이라고 말하지 않는다(금고 줄 자리는 그대로)
+    const none = renderToStaticMarkup(createElement(AppsScreen as never, { items: [{ ...kept, state: "ready" }], focusSearch: false, transferId: "tr_1" }));
+    assert.ok(!none.includes("data-apps-secure") && none.includes("data-apps-vault"), "연결한 것이 없으면 보관 상자가 없다");
+    assert.ok(at("data-apps-secure") > 0 && at("data-apps-secure") < at("data-apps-vault") && at("data-apps-vault") < at("data-apps-pills"), "보관 상자 → 금고 줄 → 분류 알약");
   });
 
   await rule("④ ← 가 가는 곳: 대화 → 사업의 실행판 → 내 설정(화면에 그대로)", () => {

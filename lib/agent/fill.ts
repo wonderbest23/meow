@@ -24,7 +24,7 @@ export type FillMeta = { basis?: VaultBasis; notApplicable?: VaultKey[] };
  */
 export function prepareFields(recipe: AgentRecipe, vault: AgentVault, meta: FillMeta = {}): PreparedField[] {
   return recipe.fields.map((field) => {
-    if (field.customerOnly || !field.vaultKey) return { label: field.label, value: "", raw: "", state: "customer", note: field.note, verified: field.verified };
+    if (field.customerOnly || !field.vaultKey) return { label: field.label, value: "", raw: "", state: "customer", ...(field.bySite ? { bySite: true } : {}), note: field.note, verified: field.verified };
     const key = field.vaultKey, value = vaultText(vault, key);
     const state = value ? "filled" : field.atSite ? "site" : meta.notApplicable?.includes(key) ? "na" : "missing";
     return { label: field.label, value, raw: value ? String(vault[key] ?? "") : "", state, ...(value && meta.basis?.[key] ? { basis: meta.basis[key] } : {}), ...(field.optional || field.atSite ? { optional: true } : {}), note: field.note, ...(field.before ? { before: field.before } : {}), verified: field.verified, vaultKey: key };
@@ -39,9 +39,9 @@ export function missingKeys(recipe: AgentRecipe, vault: AgentVault): VaultKey[] 
   return [...new Set(required(recipe).filter((field) => !vaultText(vault, field.vaultKey!)).map((field) => field.vaultKey!))];
 }
 
-/** 실행판 한 줄의 '준비된 값 n/m' — 꼭 필요한 칸만 센다 */
+/** 실행판 한 줄의 '입력 완료 n/m' — 꼭 필요한 칸 + 사이트에서 직접 고르는 칸(사업장 주소). 신청서에 있어야 하는 값이 비어 있으면 완료로 세지 않는다 */
 export function recipeProgress(recipe: AgentRecipe, vault: AgentVault): { ready: number; total: number } {
-  const own = required(recipe);
+  const own = recipe.fields.filter((field) => !field.customerOnly && field.vaultKey && !field.optional);
   return { ready: own.filter((field) => vaultText(vault, field.vaultKey!)).length, total: own.length };
 }
 

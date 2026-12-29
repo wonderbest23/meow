@@ -62,14 +62,14 @@ export default function SourceUpdatePanel({ planId, saved, sourceChanged, canUpd
   if (!sourceChanged && !pending) return null;
   return <section className={styles.sourceUpdate} aria-label="원문 변경 반영">
     {retainedCharts.length > 0 && <p role="status">차트 확인 필요 {retainedCharts.length}개 페이지. 본문 갱신은 차트 값을 바꾸거나 최신으로 확인하지 않습니다</p>}
-    <div className={styles.updateHeading}><FileDiff size={19} /><div><strong>{job?.status === "ready" ? "검토할 새 문안이 있어요" : "원문과 제안서의 변경분"}</strong><p>현재 제안서는 승인 전까지 그대로 유지됩니다</p></div>
+    <div className={styles.updateHeading}><FileDiff size={19} /><div><strong>{job?.status === "ready" ? "검토할 새 문안이 있어요" : "변경 내용"}</strong><p>확인한 뒤에만 바뀌어요</p></div>
       <AppButton variant="secondary" disabled={!canUpdate || loading} onClick={() => { if (open) setOpen(false); else if (pending) setOpen(true); else void inspect(); }}>{open ? "접기" : job?.status === "ready" ? "새 문안 검토" : "변경분 확인"}</AppButton>
     </div>
     {open && <div className={styles.updateBody}>
       {message && <p role="alert">{message}</p>}
       {loading && <p role="status"><LoaderCircle className={styles.spin} size={16} />처리 상태 확인 중</p>}
-      {job?.status === "running" && <p role="status">{expired ? rewriteErrorMessage("timeout") : job.claimedAt ? "새 문안 작성 중이에요. 저장된 요청으로 상태를 확인합니다" : "요청을 저장했어요. 실행 접수를 기다리는 동안 기존 제안서는 그대로 보관됩니다"}</p>}
-      {job?.status === "running" && !job.claimedAt && !expired && <AppButton variant="secondary" disabled={loading || !canUpdate} onClick={() => void command({ type: "generate", id: job.id, hash: job.preview.hash, consent: true })}>같은 요청으로 실행 접수 확인</AppButton>}
+      {job?.status === "running" && <p role="status">{expired ? rewriteErrorMessage("timeout") : "새 문안을 만들고 있어요. 지금 사업 소개서는 그대로예요"}</p>}
+      {job?.status === "running" && !job.claimedAt && !expired && <AppButton variant="secondary" disabled={loading || !canUpdate} onClick={() => void command({ type: "generate", id: job.id, hash: job.preview.hash, consent: true })}>다시 확인</AppButton>}
       {job?.status === "failed" && <p role="alert">{rewriteErrorMessage(job.error)}</p>}
       {pending && job?.status !== "ready" && <AppButton variant="secondary" disabled={loading || !canUpdate} onClick={() => void command({ type: "dismiss", id: job!.id })}><X size={16} />{job?.status === "running" && !expired ? "결과 반영 취소" : "검토 닫기"}</AppButton>}
       {impact && <><div className={styles.updateSummary}><span>연관 페이지 {impact.affected.length}장</span><span>이미지와 배치 유지</span><span>직접 수정한 문안 {impact.affected.filter(slide => slide.textConflict).length}장</span></div>

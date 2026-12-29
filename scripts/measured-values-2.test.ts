@@ -64,7 +64,7 @@ async function main() {
     assert.match(part, /role="switch"/, "스위치(체크 상자 role=switch)");
     assert.match(part, /method: "DELETE"/, "끄면 철회(서버 기록 지움)");
     assert.match(part, /bridge\.ask\(\)/, "켜면 같은 동의 시트를 연다");
-    assert.match(part, /<label className=\{styles\.v2Hero\} data-ai-consent-switch="">/, "스위치 줄 = 대표 카드"); assert.match(part, /className=\{styles\.v2HeroTitle\}>AI 국외 이전 동의</); assert.match(part, /className=\{styles\.v2Line\} id="ai-consent-switch-line"/);
+    assert.match(part, /<label className=\{styles\.v2Hero\} data-ai-consent-switch="">/, "스위치 줄 = 대표 카드"); assert.match(part, /className=\{styles\.v2HeroTitle\}>\{valueText\(state, locale\)\}</, "이름은 화면 제목에 한 번 — 카드 제목은 지금 상태"); assert.match(part, /role="switch"[^>]*aria-label="AI 국외 이전 동의"/, "스위치의 읽는 이름"); assert.match(part, /className=\{styles\.v2Line\} id="ai-consent-switch-line"/);
     const row = decl(myCss, ".v2Hero"), title = decl(myCss, ".v2HeroTitle"), text = decl(myCss, ".v2Line"), R = V.switchRow;
     assert.equal(row.padding, `${R.padY}px ${R.padX}px`, "줄 안쪽");
     const hero = JSON.parse(read("lib/look/sub-v2-my.json")).alerts.hero;

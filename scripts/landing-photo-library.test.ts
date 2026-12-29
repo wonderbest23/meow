@@ -3,7 +3,7 @@ import { applyPhotoSet, businessPhotoSet, PHOTO_SET_KEYS, photoSetFor } from "..
 
 // 업종 글 → 사진 한 벌. 겹치는 말은 더 구체적인 업종이 먼저(애견 미용 → 반려동물, 필라테스 스튜디오 → 운동)
 const cases: Array<[string, string | null]> = [
-  ["브런치 카페", "cafe"], ["커피 로스터리", "cafe"], ["동네 반찬가게", "food"], ["꽃집", "flower"],
+  ["브런치 카페", "cafe"], ["커피 로스터리", "cafe"], ["동네 반찬가게", "banchan"], ["동네 식당", "food"], ["꽃집", "flower"],
   // 빵집·디저트 가게는 커피 사진이 아니라 빵·케이크 사진(예전엔 카페 한 벌이라 커피 사진이 나왔다)
   ["동네 빵집", "bakery"], ["베이커리 카페", "bakery"], ["수제 케이크 주문 제작", "bakery"], ["디저트 카페", "bakery"],
   ["제과점", "bakery"], ["마카롱 가게", "bakery"], ["소금빵 전문점", "bakery"],
@@ -27,7 +27,7 @@ for (const [text, key] of cases) assert.equal(photoSetFor(text)?.key ?? null, ke
 const mixed: Array<[string, string]> = [
   [" 플로라 꽃집 카페·식당에 납품하는 꽃 장식", "flower"],
   [" 헤어온 미용실 카페 같은 분위기의 헤어 컷", "beauty"],
-  [" 엄마손 반찬 도시락과 커피 세트", "food"],
+  [" 엄마손 반찬 도시락과 커피 세트", "banchan"],
   [" 멍스타일 애견미용 강아지 미용과 펫카페 이용권", "pet"],
   [" 수학공방 학원 중학생 수학 과외와 스터디카페", "education"],
   [" 냥이호텔 고양이 호텔", "pet"],
@@ -39,13 +39,13 @@ for (const [text, key] of mixed) assert.equal(photoSetFor(text)?.key, key, text)
 
 // 업종 코드 이름(표준산업분류)도 알아본다 — 업종을 확정한 사업은 이 이름이 사진 글 맨 앞에 온다
 const ksicNames: Array<[string, string]> = [
-  ["조리 반찬류 소매업", "food"], ["김밥 및 기타 간이 음식점업", "food"], ["한식 일반 음식점업", "food"], ["치킨 전문점", "food"], ["중식 음식점업", "food"],
+  ["조리 반찬류 소매업", "banchan"], ["김밥 및 기타 간이 음식점업", "food"], ["한식 일반 음식점업", "food"], ["치킨 전문점", "food"], ["중식 음식점업", "food"],
   ["간이 음식 포장 판매 전문점", "food"], ["커피 전문점", "cafe"], ["기타 비알코올 음료점업", "cafe"], ["제과점업", "bakery"],
-  ["반찬·도시락 가게", "food"], ["분식·간이음식점", "food"], ["카페(휴게음식점)", "cafe"], ["빵집(제과점)", "bakery"], ["음식점(일반음식점)", "food"],
+  ["반찬·도시락 가게", "banchan"], ["분식·간이음식점", "food"], ["카페(휴게음식점)", "cafe"], ["빵집(제과점)", "bakery"], ["음식점(일반음식점)", "food"],
 ];
 for (const [text, key] of ksicNames) assert.equal(photoSetFor(text)?.key, key, text);
 // 그 사업을 가리키는 글이 먼저, 넓은 업종 이름은 못 알아볼 때만 — 넓은 '카페 · 음식점'의 '카페'는 보지 않는다(망원 골목반찬이 카페 사진을 받던 문제)
-assert.equal(businessPhotoSet("망원 골목반찬 매일 무치는 나물", "카페 · 음식점")?.key, "food");
+assert.equal(businessPhotoSet("망원 골목반찬 매일 무치는 나물", "카페 · 음식점")?.key, "banchan");
 assert.equal(businessPhotoSet("망원 김밥 참치김밥과 라면", "카페 · 음식점")?.key, "food");
 assert.equal(businessPhotoSet("새벽 베이커리 소금빵", "카페 · 음식점")?.key, "bakery");
 assert.equal(businessPhotoSet("망원 한잔 핸드드립 커피", "카페 · 음식점")?.key, "cafe");
@@ -70,6 +70,10 @@ for (const [text] of cases.filter(([, key]) => key)) {
 const bakerySet = photoSetFor("동네 빵집")!;
 assert.ok(!bakerySet.hero.includes("1517433670267"));
 assert.ok(!bakerySet.cards.some(url => /1555507036|1571115177098/.test(url)));
+
+// 담아 파는 가게는 진열한 반찬 · 반찬 통이 먼저이고, 식당 상차림의 비빔밥 그릇이 없다(화면 점검 2026-12-29)
+const banchan = photoSetFor("동네 반찬가게")!;
+assert.ok(banchan.cards[0].includes("1562571708") && !/1590301157890|1718777791262|1498654896293/.test([banchan.hero, ...banchan.cards, banchan.band, banchan.closing].join()));
 
 // 동네 가게 템플릿에 한 벌을 나눠 넣는다(사장님 사진은 그대로)
 const pet = photoSetFor("애견 미용")!;

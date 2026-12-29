@@ -8,8 +8,8 @@ import { WORK_ALERT_SWITCHES, type WorkAlertSwitch } from "../../../lib/prefs/se
 import styles from "./my.module.css";
 
 /*
- * 대신 하는 일 알림 — 스위치 세 개(작업 알림 · 진행 중 알림 · 알림에서 내용 가리기). 우리에게만 있는 설정.
- * 모양은 2차 시안(사장님 2026-12-16 · 값 lib/look/sub-v2-my.json): 묶음 이름 + 선으로 나눈 줄(앞 선 아이콘 · 제목과 설명 · 오른쪽 스위치 52×32). 예전 모양은 실측 알약 줄(2-7-3).
+ * 대신 하는 일 알림 — 스위치 세 개(확인 요청 · 완료 · 실패 / 진행 중 / 알림에서 내용 가리기). 우리에게만 있는 설정.
+ * 모양은 2차 시안(사장님 2026-12-16 · 값 lib/look/sub-v2-my.json): 묶음 이름 + 선으로 나눈 줄(앞 선 아이콘 · 제목 · 오른쪽 스위치 52×32). 예전 모양은 실측 알약 줄(2-7-3).
  * 누르면 바로 저장한다(PUT /api/prefs/work-notices). 저장이 안 되면 앞의 값으로 되돌리고 한 줄로 알린다(됐다고 보이지 않게). 작업 알림을 끄면 아래 둘은 쓸 일이 없어 잠근다(값은 그대로).
  * initial 이 null 이면 대신 하는 일이 꺼진 서버 — 스위치는 잠그고 왜인지 한 줄로 보인다(눌러도 아무 말 없는 줄이 아니다).
  * 저장 · 읽는 쪽: lib/prefs/work-notice-prefs.ts(운영 표 work_notice_prefs, 표가 없으면 메모리) — 작업 알림 보내기가 같은 저장을 읽는다.
@@ -44,9 +44,8 @@ export function WorkAlerts({ initial, children }: { initial: Values | null; /** 
           <Icon className={styles.v2Icon} aria-hidden="true" />
           <span className={styles.v2Text}>
             <span className={styles.v2Title}>{item.label}</span>
-            <span id={`my-switch-${item.id}`} className={styles.v2Line}>{item.line}</span>
           </span>
-          <input type="checkbox" role="switch" className={styles.switch} checked={values ? values[item.id] : false} disabled={locked} aria-describedby={`my-switch-${item.id}`} onChange={(event) => void flip(item.id, event.target.checked)} />
+          <input type="checkbox" role="switch" className={styles.switch} checked={values ? values[item.id] : false} disabled={locked} onChange={(event) => void flip(item.id, event.target.checked)} />
         </label>;
       })}
       {children}

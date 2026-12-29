@@ -77,7 +77,7 @@ const users = [
   "app/plan/workspace/OperatingAnalysisPanel.tsx", "app/plan/workspace/OperatingWorkspace.tsx", "components/account-auth-form.tsx",
   "components/confirm-dialog.tsx", "components/homepage-alert-settings.tsx", "components/homepage-expert-consult.tsx", "components/homepage-kit-panel.tsx",
   "components/landing-domain-connector.tsx", "components/landing-image-crop.tsx", "components/next-services.tsx",
-  "app/plan/me/AccountActions.tsx", "app/plan/SettingsMenu.tsx", "app/plan/settings/SettingsIndex.tsx",
+  "app/plan/me/AccountActions.tsx", "app/plan/SettingsMenu.tsx",
 ];
 const NOT_TEXT = /\btype=(?:"(?:checkbox|radio|range|file|hidden|color)"|\{[^}]*"(?:checkbox|radio)")/;
 for (const path of users) {

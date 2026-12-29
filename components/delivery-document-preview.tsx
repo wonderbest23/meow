@@ -1,7 +1,8 @@
 "use client";
 
 import { Fragment, type ReactNode } from "react";
-import { marked, type Token, type Tokens } from "marked";
+import type { Token, Tokens } from "marked";
+import { lexPlanMarkdown } from "../lib/plan-builder/markdown";
 
 function inline(tokens: Token[] | undefined, fallback = ""): ReactNode[] {
   if (!tokens?.length) return [fallback];
@@ -61,5 +62,5 @@ function blocks(tokens: Token[]): ReactNode[] {
 }
 
 export function DeliveryDocumentPreview({ markdown }: { markdown: string }) {
-  return <div className="delivery-document-body">{blocks(marked.lexer(markdown, { gfm: true }))}</div>;
+  return <div className="delivery-document-body">{blocks(lexPlanMarkdown(markdown))}</div>;
 }

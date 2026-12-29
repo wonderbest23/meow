@@ -1328,7 +1328,7 @@ export function HomepageScreen() {
   return (
     /* 작업실 안이면 main 대신 칸 본문(div) — 저장·공개 단추는 작업실 머리줄(넓은 화면)·칸 맨 위 줄(좁은 화면)에. 머리줄이 없는 작업실이면 예전처럼 칸 위 도구 줄(actions) */
     /* 작업실 PC 새 배치(studioPro)면 바깥 스크롤 틀 대신 흰 카드 — 맨 위 공개 주소 줄(strip) + 그 아래만 굴러가는 본문 */
-    <Root className={`${frame.page} ${styles.page}`} data-embedded={embedded ? "" : undefined} data-studio-pro={studioPro ? "" : undefined} onClickCapture={paneLinkCapture(nav, screenPlanId)}><BusinessAppChrome title="홈페이지" backHref={back} actions={studioHeader ? undefined : headerActions}>
+    <Root className={`${frame.page} ${styles.page}`} data-embedded={embedded ? "" : undefined} data-studio-pro={studioPro ? "" : undefined} onClickCapture={paneLinkCapture(nav, screenPlanId)}><BusinessAppChrome title={sample ? `홈페이지 ${tr("sample.mark")}` : "홈페이지"} backHref={back} actions={studioHeader ? undefined : headerActions}>
       {/* 시안 셋 고르기 → (사진) → 완성 — 막 만든 내 홈페이지에서만. 고치기를 누르면 아래 예전 화면 그대로 */}
     {/* 덮는 창은 칸(스크롤 상자) 안이 아니라 body 에 붙인다(components/screen-cover.tsx) — 아이폰에서 칸 크기로 잘려 작업실 맨 위 줄이 창 위에 보였다 */}
     {pickOpen && draft && pickStage && (
@@ -1394,9 +1394,6 @@ export function HomepageScreen() {
         <div className={styles.previewWrap}>
           {/* 작업실 휴대폰에서는 안내 막대를 그리지 않는다 — 머리의 [공개하기] 하나가 같은 안내를 열고, 개업 준비는 페이지 알약에 있다(같은 단추가 두 번 보였다, 2026-11-10) */}
           {!embedded && <div className={styles.payBar}>
-            {sample && <div>
-              <strong className={styles.payTitle}>예시 홈페이지</strong>
-            </div>}
             <div className={styles.payActions}>
               {sample ? (
                 <AppButton as="a" variant="primary" className={styles.cta} href="/plan/chat?new=1">내 사업으로 만들기<ChevronRight size={18} aria-hidden="true" /></AppButton>

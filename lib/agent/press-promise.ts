@@ -36,9 +36,9 @@ export function pressPromiseRule(): string {
   return `Who presses a button that is hard to undo is fixed by 오늘창업, and what you promise must match it. The founder presses these themselves on the screen - you stop right before them and never press them, not even after approval: ${enList("hand")}. You press these only after the founder approves them on an approval card: ${enList("press")}. On sites ending in ${handSites()} (government sites) the founder presses every one of them. So never promise to do a founder-pressed one "after approval" or "with approval": say you stop before it and that they press it (for example "결제 앞에서 멈출게요. 결제는 직접 눌러 주세요."). Say any of this only in a turn where the founder asks you to do such a step or a work card is on screen; when they only ask a question about one (for example whether a tax invoice can be issued), answer the question and say nothing about who presses it or where you stop.`;
 }
 
-/** 손님에게 보이는 한 줄(첫 대화 안내) */
+/** 손님에게 보이는 한 줄(첫 대화 안내) — 어느 자율 단계에서도 참인 것(인증 + 표의 hand 줄)만. press 줄은 '자동 처리'에서 묻지 않고 누르는 것이 있어(run/guard.ts) 여기서 '먼저 여쭤본다'고 하지 않는다 */
 export function pressPromiseKo(): string {
-  return `${koList("hand")}은 직접 누르시게 그 앞에서 멈추고, ${koList("press")}는 먼저 여쭤본 뒤 제가 눌러요.`;
+  return `인증 · ${koList("hand")}은 직접 눌러 주세요.`;
 }
 
 /*
@@ -57,8 +57,6 @@ const CLAUSE = /(?<=[.!?。])\s+|\n+|;|\s-\s|—|,\s*(?:and|but|while|so)\s|(?:�
 export const handNamesKo = (): string => koList("hand");
 /** 모두 손님이 누르는 사이트인가(정부 사이트 — run/site-policy.ts pressAfterApproval: false) */
 export const founderPressesAll = (url: string): boolean => !sitePolicy(url).pressAfterApproval;
-/** 일 목록 화면 머리 한 줄 — 인증 + 표의 hand 줄은 늘 손님이, 정부 사이트는 제출까지 손님이(site-policy) */
-export const pressBoardLineKo = (): string => `인증 · ${handNamesKo()}은 늘 직접 누르세요. 정부 사이트에서는 제출도 직접 눌러요.`;
 /** 한 사이트의 일 화면 아래 한 줄 — 정부 사이트면 제출까지, 아니면 표의 hand 줄만 손님이 직접 */
 export const sitePressLineKo = (site: { url: string }, name: string): string => (founderPressesAll(site.url) ? govSiteLine(name) : `${handNamesKo()}은 ${name}에서 직접 누르셔야 해요`);
 const govSiteLine = (name: string) => /* 정부 사이트의 한 줄 — 제출까지 손님이 */ `제출은 ${name}에서 직접 누르셔야 해요`;

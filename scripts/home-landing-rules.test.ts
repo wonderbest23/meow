@@ -86,7 +86,7 @@ const SPACE_VIDEO = Object.fromEntries([...constant(heroTsx, "SPACE_VIDEO").matc
   for (const href of ["/business-info", "/privacy", "/ai-notice", "/terms", "/refund"]) assert.ok(footer.includes(`<a href="${href}">`), `바닥글 안내 링크가 없다: ${href}`);
   assert.match(footer, /<details className="home-footer-details" open>/, "사업자 정보는 처음부터 펼쳐 둔다");
   assert.match(footer, /home-footer-empty">사업자 정보를 불러오지 못했어요\. <a href="\/business-info">/, "읽지 못하면 사업자 정보 화면으로");
-  assert.match(footer, /AI로 만든 브랜드 이미지와 가상 사업 예시이며 실제 고객이나 실적이 아니에요/);
+  assert.match(footer, /사진과 화면은 예시이며 실제 고객이나 실적이 아니에요/, "예시라는 것을 밝힌다");
   assert.match(footer, /BRAINWAVE_CREDIT\.url/, "디자인 출처");
   assert.match(footer, /© 2026 오늘창업/);
   // 순서: 판(머리말 · 첫 화면 · 구간) → 판 뒤 마지막 단추 → 바닥글

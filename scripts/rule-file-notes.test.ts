@@ -13,6 +13,7 @@ import { renderDocx, renderPdf, type BusinessDocument, type DocumentProjectMeta 
 import { assemblePlanForm } from "../lib/delivery/plan-form";
 import { chaptersForType } from "../lib/plan-builder/blueprint";
 import { SAMPLE_DOCS } from "../lib/plan-builder/samples";
+import { OLD_PLAN_DOCS } from "./old-plan-docs";
 import { readPdf, squash } from "./read-files";
 import JSZip from "jszip";
 
@@ -70,7 +71,7 @@ async function main() {
   assert.equal(crossed, shapes.length, "모든 모양이 쪽 경계를 한 번은 넘어 봐야 한다");
 
   /* 예시 문서 — 어느 쪽도 딸린 줄 하나로 시작하지 않는다(바로 뒤 표를 여는 안내는 그 표와 함께 간다) */
-  for (const doc of SAMPLE_DOCS) {
+  for (const doc of [...SAMPLE_DOCS, ...OLD_PLAN_DOCS]) {
     const title = doc.title.replace(/^(샘플|예시)\s*·\s*/, ""), sections = chaptersForType(doc.planType).flatMap(chapter => chapter.sections.map(section => ({ key: `${chapter.id}/${section.id}`, chapterTitle: chapter.title, sectionTitle: section.title as string, markdown: doc.sections?.[`${chapter.id}/${section.id}`]?.markdown ?? "" }))).filter(section => section.markdown.trim());
     const made = assemblePlanForm({ title, planType: doc.planType, sections, business: { industry: doc.industry }, date, sample: true, plan: { id: doc.id, title, planType: doc.planType, updatedAt: date.toISOString(), answers: doc.answers as never, sections: doc.sections } });
     const { rows: drawn } = readPdf(await renderPdf([document(made.markdown)], meta(made.form), font));

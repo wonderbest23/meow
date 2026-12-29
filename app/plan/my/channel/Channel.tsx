@@ -73,10 +73,11 @@ function List({ say, ig, reload, posts, footer, onFooter, onNew }: { say: Say; i
   const tabs = <div className={`${styles.tabs} ${styles.tabs2}`} role="tablist" aria-label={say("channel.tab.label")} data-channel-tabs="">
     {(["post", "inbox"] as const).map((id) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={styles.tab} onClick={() => setTab(id)} data-channel-tab={id}>{say(id === "post" ? "channel.tab.post" : "channel.tab.inbox")}</button>)}
   </div>;
+  const newPost = <AppButton variant="primary" size="large" className={styles.wide} onClick={() => setPicking(true)} data-channel-new="">{say("channel.new")}</AppButton>;
   if (tab === "inbox") return <div className={styles.list} data-channel-step="list">{tabs}<Inbox say={say} /></div>;
   return <div className={styles.list} data-channel-step="list">
     {tabs}
-    {posts.length === 0 ? <EmptyState icon={Images} title={say("channel.empty.title")} description={say("channel.empty.line")} />
+    {posts.length === 0 ? <EmptyState icon={Images} title={say("channel.empty.title")} actions={picking ? undefined : newPost} />
       : <ul className={styles.rows} data-channel-rows="">
         {posts.map((post) => <li key={post.id}>
           <Link href={postHref(post.id)} className={styles.row} data-channel-row="">
@@ -97,15 +98,15 @@ function List({ say, ig, reload, posts, footer, onFooter, onNew }: { say: Say; i
       <div className={styles.chips} role="group" aria-label={say("channel.kinds.label")}>
         {POST_KINDS.map((kind) => <button key={kind.id} type="button" className={styles.chip} onClick={() => onNew(kind.id)}>{kind.label}</button>)}
       </div>
-    </div> : <AppButton variant="primary" size="large" className={styles.wide} onClick={() => setPicking(true)} data-channel-new="">{say("channel.new")}</AppButton>}
+    </div> : posts.length > 0 && newPost}
 
     {ig ? <InstagramBox say={say} ig={ig} reload={reload} /> : ig === null ? <p className={styles.note} data-channel-note="">{say("channel.notYet")}</p> : null}
 
-    <label className={styles.field}>
+    {/* 하단 문구는 글이 하나라도 있을 때 — 빈 화면에는 할 일 하나만(2026-12-29 화면 점검) */}
+    {posts.length > 0 && <label className={styles.field}>
       <span className={styles.fieldLabel}>{say("channel.footer.label")}</span>
       <TextArea rows={3} maxLength={FOOTER_MAX} value={footer} placeholder={say("channel.footer.hint")} onChange={(event) => onFooter(event.target.value)} data-channel-footer="" />
-      <span className={styles.fieldNote}>{say("channel.footer.note")}</span>
-    </label>
+    </label>}
   </div>;
 }
 

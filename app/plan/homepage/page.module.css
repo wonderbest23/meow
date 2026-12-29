@@ -132,26 +132,6 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 14px;
-  padding: 16px 18px;
-  border: 1px solid var(--ui-hair);
-  border-radius: var(--ui-r, 6px);
-  background: var(--ui-card);
-}
-
-.payTitle {
-  display: block;
-  font-size: .9375rem;
-  font-weight: 700;
-  letter-spacing: 0;
-  color: var(--text, var(--app-text));
-}
-
-.payNote {
-  margin: 4px 0 0;
-  font-size: .8125rem;
-  line-height: 1.6;
-  color: var(--text-2, var(--app-muted));
-  text-wrap: pretty;
 }
 
 /* 실제 홈페이지 모습 그대로 — 클릭은 막는다(아직 내 것이 아니다) */
@@ -169,22 +149,9 @@
   pointer-events: none;
   user-select: none;
 }
-.preview::before {
-  content: "미리보기";
-  position: absolute;
-  top: 0;
-  left: 16px;
-  display: flex;
-  align-items: center;
-  height: 58px;
-  color: var(--text-2, var(--app-muted));
-  font-size: .8125rem;
-  font-weight: 600;
-}
 
 @media (max-width: 640px) {
   .previewWrap { padding: 14px 14px 32px; }
-  .payBar { padding: 14px; }
   .payActions { width: 100%; }
   .payActions > * { flex: 1; }
   /* '로그인하고 공개하기' 단추는 한 줄로 — 360px 에서 세 줄로 접혔다. 건너뛰는 길은 그 아래 줄에 */

@@ -32,12 +32,14 @@ export type AgentField = {
   label: string;
   vaultKey?: VaultKey;
   customerOnly?: boolean;
+  /** 손님이 로그인하면 사이트가 스스로 채우는 칸(홈택스의 이름 · 주민등록번호) — 손님이 넣을 것이 아니라서 '직접 입력'이라 부르지 않는다 */
+  bySite?: boolean;
   note?: string;
   /** 없어도 되는 칸(온라인 판매처) — 비어 있어도 시작을 막지 않고 '준비된 값 n/m'에 세지 않는다 */
   optional?: boolean;
-  /** 사이트에서 손님이 직접 하는 칸(주소 찾기) — 값이 없으면 지어내지 않고 '직접 고르셔야 해요'로 안내한다. 세지 않는다 */
+  /** 사이트에서 손님이 직접 하는 칸(주소 찾기) — 값이 없으면 지어내지 않고 '필수' 표만 단다. 시작을 막지 않지만, 비어 있으면 '입력 완료'로 세지 않는다 */
   atSite?: boolean;
-  /** 이 칸의 값이 아직 없을 때 먼저 할 수 있는 다른 일(사업장 주소 → 사무실 주소 찾기) — 그 일이 열려 있을 때만 화면에 이어 준다 */
+  /** 이 칸의 값이 아직 없을 때 먼저 할 수 있는 다른 일(사업장 주소 → 소호오피스 찾기) — 그 일이 열려 있을 때만 화면에 이어 준다 */
   before?: { recipeId: string; text: string };
   /** 실제 사이트 화면에서 칸 이름을 확인했는가 — 내부 기록이다(화면에 내보내지 않는다) */
   verified: boolean;
@@ -50,6 +52,8 @@ export type AgentRecipe = {
   id: string;
   stage: AgentStage;
   title: string;
+  /** 화면 이름 — title 이 휴대폰 한 줄에 안 들 때만 */
+  short?: string;
   /** 한 줄 설명 — 에이전트가 무엇을 해 주는지 */
   summary: string;
   mode: AgentMode;
@@ -75,4 +79,4 @@ export type AgentRecipe = {
  * 화면에 보일 한 칸. state — filled: 값이 있다 · missing: 값이 없다 · customer: 손님만 넣는 칸 · site: 사이트에서 직접 고르는 칸(값 없음) · na: 이 사업에는 해당 없음
  * raw 는 저장값(고르기 칸의 home · 간이과세), basis 는 값의 출처(plan · guess · typed)
  */
-export type PreparedField = { label: string; value: string; raw: string; state: "filled" | "missing" | "customer" | "site" | "na"; basis?: "plan" | "guess" | "typed"; optional?: boolean; note?: string; before?: { recipeId: string; text: string }; verified: boolean; vaultKey?: VaultKey };
+export type PreparedField = { label: string; value: string; raw: string; state: "filled" | "missing" | "customer" | "site" | "na"; basis?: "plan" | "guess" | "typed"; bySite?: boolean; optional?: boolean; note?: string; before?: { recipeId: string; text: string }; verified: boolean; vaultKey?: VaultKey };

@@ -12,7 +12,7 @@ import { assertNoSecrets } from "./lib/no-secrets";
  * 1) 값마다 출처가 붙는다: plan(대화 · 계획서에 그대로 있던 값) · guess(짐작) · typed(손님이 고친 값). 값이 있으면 출처가 있고, 출처가 있으면 값이 있다
  * 2) 짐작 규칙 표: 상호 · 업종 · 파는 것 · 사업장 구분 · 개업일 · 직원 수 · 과세 유형 · 온라인 판매처
  * 3) 사업장 주소는 지어내지 않는다 — 어떤 계획에서도 autoVault 가 주소를 만들지 않는다
- * 4) 꼭 필요한 칸이 비어 시작이 막히는 일이 없다 — 이름만 있는 빈 계획이어도 열린 일의 필수 칸이 모두 채워진다(주소 · 없어도 되는 칸 제외)
+ * 4) 이름만 있는 빈 계획이어도 열린 일의 필수 칸이 채워진다 — 주소 · 없어도 되는 칸 · 직원 수는 빼고. 직원 수는 대화에 없으면 비운다(0명으로 단정하지 않는다 — 2026-12-29 화면 점검: '직원·아르바이트 1~2명'이라 했는데 신청서에 0명(혼자))
  * 5) 손님이 고친 값이 먼저다 · 개인정보 칸은 여전히 만들지 않는다
  * 6) 날짜는 한국 시간 · 숫자를 못 읽으면 지어내지 않고 기본 짐작
  * 7) 넘겨받는 순간의 안내: 모든 까닭에 제목 + 2단계 이상, 열린 일의 로그인 안내는 2단계 이상, 마지막 단계는 [다 했어요]
@@ -33,28 +33,29 @@ assert.equal(koreaToday(new Date("2026-12-31T20:00:00Z")), "2027-01-01", "해가
 // 1) · 4) 이름만 있는 빈 계획 — 필수 칸이 모두 채워지고, 값마다 출처가 있다
 {
   const bare = fill({});
-  assert.deepEqual(bare.vault, { bizName: "달빛 반찬", brandName: "달빛 반찬", industry: "달빛 반찬", premises: "home", openDate: TODAY, employees: SOLO_EMPLOYEES, taxType: "간이과세" });
-  assert.deepEqual(bare.basis, { bizName: "plan", brandName: "plan", industry: "guess", premises: "guess", openDate: "guess", employees: "guess", taxType: "guess" });
+  assert.deepEqual(bare.vault, { bizName: "달빛 반찬", brandName: "달빛 반찬", industry: "달빛 반찬", premises: "home", openDate: TODAY, taxType: "간이과세" });
+  assert.deepEqual(bare.basis, { bizName: "plan", brandName: "plan", industry: "guess", premises: "guess", openDate: "guess", taxType: "guess" });
   assert.deepEqual(bare.notApplicable, ["mallName", "mallUrl"], "온라인으로 팔지 않으면 판매처 두 칸은 해당 없음");
   for (const recipe of AGENT_RECIPES) if (recipe.status === "ready") {
-    assert.deepEqual(missingKeys(recipe, bare.vault), [], `${recipe.id}: 빈 계획에서 필수 칸이 비었다 — 시작이 막힌다`);
+    const unknown = recipe.fields.some((field) => field.vaultKey === "employees") ? ["employees"] : [];
+    assert.deepEqual(missingKeys(recipe, bare.vault), unknown, `${recipe.id}: 빈 계획에서 직원 수 말고 필수 칸이 비었다`);
     const progress = recipeProgress(recipe, bare.vault);
-    assert.equal(progress.ready, progress.total, `${recipe.id}: 준비된 값이 모자라다`);
+    assert.equal(progress.total - progress.ready, unknown.length + recipe.fields.filter((field) => field.atSite).length, `${recipe.id}: 비어 있는 값(직원 수 · 주소)만큼 모자라야 한다`);
     assert.ok(progress.total > 0);
   }
   const rows = prepareFields(reg, bare.vault, bare);
   assert.equal(rows.find((row) => row.vaultKey === "address")?.state, "site", "주소는 값 없이 '사이트에서 직접'");
   assert.deepEqual(rows.filter((row) => row.state === "na").map((row) => row.vaultKey), ["mallName", "mallUrl"]);
-  assert.equal(rows.filter((row) => row.state === "missing").length, 0, "빈 줄이 없다");
+  assert.deepEqual(rows.filter((row) => row.state === "missing").map((row) => row.vaultKey), ["employees"], "모르는 직원 수만 빈 줄이다");
   for (const row of rows) { if (row.state === "filled") assert.ok(row.basis, `${row.label}: 값이 있으면 출처가 있다`); else assert.equal(row.basis, undefined, `${row.label}: 값이 없으면 출처가 없다`); }
-  assert.deepEqual(rows.filter((row) => row.basis === "guess").map((row) => row.vaultKey), ["openDate", "industry", "taxType", "premises", "employees"], "짐작한 값에 표시가 붙는다");
+  assert.deepEqual(rows.filter((row) => row.basis === "guess").map((row) => row.vaultKey), ["openDate", "industry", "taxType", "premises"], "짐작한 값에 표시가 붙는다");
   assert.equal(rows.find((row) => row.vaultKey === "premises")?.raw, "home", "고르기 칸은 저장값을 함께 싣는다");
   assert.deepEqual(keyFields(rows).map((row) => VAULT_LABEL[row.vaultKey!]), ["상호", "업종", "개업일"], "채팅 답의 핵심 값 세 줄");
   assert.equal(displayValue(rows.find((row) => row.vaultKey === "openDate")!), "2026년 12월 3일");
   // 이름조차 없는 계획 — 상호는 지어내지 않는다
   const nameless = fill({}, "");
   assert.equal(nameless.vault.bizName, undefined); assert.equal(nameless.vault.industry, undefined);
-  assert.deepEqual(missingKeys(reg, nameless.vault).sort(), ["bizName", "industry"]);
+  assert.deepEqual(missingKeys(reg, nameless.vault).sort(), ["bizName", "employees", "industry"]);
 }
 
 // 2) 짐작 규칙 표
@@ -64,10 +65,13 @@ assert.equal(koreaToday(new Date("2026-12-31T20:00:00Z")), "2027-01-01", "해가
   assert.equal(banchan.vault.bizName, "달빛 반찬가게"); assert.equal(banchan.basis.bizName, "plan");
   assert.equal(banchan.vault.items, "수제 반찬 세트"); assert.equal(banchan.basis.items, "plan");
   assert.ok(banchan.vault.industry); assert.equal(banchan.basis.industry, "plan", "대화 · 계획서에서 찾은 업종");
-  // 직원 수: '혼자'가 있으면 plan, 없으면 guess — 값은 둘 다 0명(혼자)
+  // 직원 수: 운영 범위에 적힌 대로(plan), AI 가 정해 둔 운영 범위면 guess, 적혀 있지 않으면 비운다
   assert.equal(banchan.vault.employees, SOLO_EMPLOYEES); assert.equal(banchan.basis.employees, "plan");
   for (const said of ["1인 운영 / 하루 20건", "혼자서 일주일 40개"]) assert.equal(fill({ __business_coach: coachOf("가", [{ key: "capacity", value: said }]) }).basis.employees, "plan", said);
-  for (const said of ["직원 2명과 하루 100개", "1인분 기준 하루 80그릇", ""]) { const got = fill({ __business_coach: coachOf("가", said ? [{ key: "capacity", value: said }] : []) }); assert.equal(got.vault.employees, SOLO_EMPLOYEES); assert.equal(got.basis.employees, "guess", `'${said}'`); }
+  const staff: Array<[string, string | undefined]> = [["직원·아르바이트 1~2명 / 하루 50그릇", "1~2명"], ["직원 3명 이상 / 하루 200그릇", "3명 이상"], ["직원 2명과 하루 100개", "2명"], ["알바 1명 / 주 5일", "1명"],
+    ["1인분 기준 하루 80그릇", undefined], ["한 달 300명", undefined], ["직원 하루 10명 응대", undefined], ["", undefined]];
+  for (const [said, want] of staff) { const got = fill({ __business_coach: coachOf("가", said ? [{ key: "capacity", value: said }] : []) }); assert.equal(got.vault.employees, want, `직원 수: '${said}'`); assert.equal(got.basis.employees, want ? "plan" : undefined, `직원 수 출처: '${said}'`); }
+  assert.equal(fill({ __business_coach: coachOf("가", [{ key: "capacity", value: "대표자 혼자 / 하루 60개", basis: "proposal" }]) }).basis.employees, "guess", "AI 가 정해 둔 운영 범위는 추정");
   // 개업일: 목표에 날짜가 분명하면 그 날짜(plan), 없으면 오늘(guess)
   assert.equal(banchan.vault.openDate, "2027-03-02"); assert.equal(banchan.basis.openDate, "plan");
   const dates: Array<[string, string | null]> = [["2027년 3월 2일 개업", "2027-03-02"], ["2027-03-02 오픈", "2027-03-02"], ["2027.3.2 오픈", "2027-03-02"], ["12월 20일에 열어요", "2026-12-20"], ["3월 2일 개업", "2027-03-02"], ["12월 3일 시작", "2026-12-03"],
@@ -128,7 +132,7 @@ assert.equal(koreaToday(new Date("2026-12-31T20:00:00Z")), "2027-01-01", "해가
     assert.equal(got.vault.mallUrl, undefined, `${name}: 판매처 주소는 지어내지 않는다`); assert.deepEqual(got.notApplicable, [], name);
     const rows = prepareFields(reg, got.vault, got);
     assert.equal(rows.find((row) => row.vaultKey === "mallUrl")?.state, "missing"); assert.equal(rows.find((row) => row.vaultKey === "mallUrl")?.optional, true, "판매처 주소는 없어도 되는 칸");
-    assert.deepEqual(missingKeys(reg, got.vault), [], `${name}: 판매처 주소가 비어도 시작을 막지 않는다`);
+    assert.deepEqual(missingKeys(reg, got.vault), ["employees"], `${name}: 판매처 주소가 비어도 시작을 막지 않는다`);
   }
   const offline: Array<[string, Record<string, Record<string, unknown>>]> = [
     ["매장 방문", { __business_coach: coachOf("달빛 반찬", [{ key: "channel", value: "매장 방문" }]), __business_intake: intakeOf({ sector: "food_beverage" }) }],
@@ -160,7 +164,7 @@ assert.equal(koreaToday(new Date("2026-12-31T20:00:00Z")), "2027-01-01", "해가
   const merged = withTyped(auto, typed);
   assert.equal(merged.vault.bizName, "손님이 고친 이름"); assert.equal(merged.vault.taxType, "일반과세"); assert.equal(merged.vault.openDate, "2027-01-05"); assert.equal(merged.vault.address, "서울 마포구 시험로 12");
   for (const key of ["bizName", "taxType", "address", "mallName", "openDate"] as const) assert.equal(merged.basis[key], "typed", `${key}: 고친 값의 출처`);
-  assert.equal(merged.basis.employees, "guess", "고치지 않은 칸은 그대로"); assert.equal(merged.vault.brandName, "달빛 반찬");
+  assert.equal(merged.basis.premises, "guess", "고치지 않은 칸은 그대로"); assert.equal(merged.vault.brandName, "달빛 반찬");
   assert.deepEqual(merged.notApplicable, ["mallUrl"], "손님이 넣은 판매처 이름은 '해당 없음'에서 빠진다");
   assert.equal(prepareFields(reg, merged.vault, merged).find((row) => row.vaultKey === "address")?.state, "filled", "손님이 넣은 주소는 값으로 보인다");
   assert.deepEqual(withTyped(auto, {}), auto, "고친 값이 없으면 그대로");

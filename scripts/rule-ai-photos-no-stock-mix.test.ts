@@ -166,7 +166,7 @@ const SWITCHES: Array<[string, (draft: LandingDraft, page: string) => LandingDra
 const PLAIN_SHOP = "루나";
 const PLAIN_FILL = (type: string) => ({ businessType: type, description: "정성껏 준비해 드려요", industry: type });
 const SECTOR_SHOPS: Array<[key: string, type: string]> = [
-  ["bakery", "제과점업"], ["cafe", "커피 전문점"], ["food", "한식 일반 음식점업"], ["flower", "꽃 소매업"], ["pet", "애견 미용업"], ["medical", "치과 의원"],
+  ["bakery", "제과점업"], ["cafe", "커피 전문점"], ["food", "한식 일반 음식점업"], ["banchan", "조리 반찬류 소매업"], ["flower", "꽃 소매업"], ["pet", "애견 미용업"], ["medical", "치과 의원"],
   ["beauty", "두발 미용업"], ["fitness", "필라테스 시설 운영업"], ["education", "보습 학원"], ["interior", "인테리어 디자인업"], ["repair", "배관 설비 공사업"],
   ["cleaning", "건물 청소업"], ["cleaning", "세탁업"], ["cleaning", "포장 이사업"], ["cleaning", "정리수납 서비스업"],
   ["auto", "자동차 정비업"], ["photo", "사진 촬영업"], ["stay", "펜션 숙박업"], ["office", "세무 대리업"],

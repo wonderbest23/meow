@@ -303,6 +303,9 @@ const fake = () => { const map = new Map<string, string>(); return { getItem: (k
   assert.match(edit, /\{post\.photos\.length \? <>/, "사진이 없으면 고치는 칸들을 그리지 않는다 — 사진 고르기 하나만");
   assert.match(edit, /variant="primary"[^\n]*data-channel-pick=""/);
   // 새 글 · 글 목록이 인스타그램 연결 칸보다 먼저(로그인은 올릴 때 묻는다)
+  // 지금 연결할 수 없으면 목록 화면에 연결 칸이 없다 — [연결하기] · 권하는 말은 ready 일 때만, ready 는 앱 · 서비스 연결 화면과 같은 답(listConnections)에서
+  assert.match(send, /const offer = !ig\.account && ig\.ready;\s*if \(!ig\.account && !offer && !ig\.posts\.length && !said\) return null;/); assert.match(send, /: offer \? <div className=\{styles\.igHead\}>/); assert.match(send, /\{offer \? <p className=\{styles\.note\}>/);
+  assert.match(read("lib/instagram/browser-server.ts"), /if \(preview === "ready" \|\| preview === "connected"\) return[^;]*;\s*const listed = await listConnections\([\s\S]*?canConnect: listed\.body\.canConnect \}/);
   assert.ok(screen.indexOf("data-channel-new") < screen.indexOf("<InstagramBox") && screen.indexOf("data-channel-rows") < screen.indexOf("<InstagramBox"), "목록 화면: 글 · 새 글 만들기 → 인스타그램 칸");
   const fresh = ["channel.places.change", "channel.places.sheet", "channel.places.done", "channel.sum.ok", "channel.sum.look", "channel.hand.line", "channel.caption.show", "channel.ig.later.open", "channel.inbox.count", "channel.inbox.count.none", "channel.inbox.places.sum", "channel.photo.pick"] as const;
   for (const locale of Object.keys(CATALOGS) as Array<keyof typeof CATALOGS>) {

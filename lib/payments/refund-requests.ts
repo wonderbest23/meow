@@ -115,6 +115,15 @@ export async function getRefundRequest(id: string): Promise<RefundRequest | null
   return data ? mapRow(data as Record<string, unknown>) : null;
 }
 
+/** 이 주문에 거절되지 않은 환불 요청이 있는가 — 있으면 되돌릴 수 없는 돈(도메인 등록)을 새로 쓰지 않는다. 읽지 못하면(표가 안 보일 때도) 던진다 — 모르고 쓰지 않게 */
+export async function refundAsked(orderId: string): Promise<boolean> {
+  const supabase = getServerSupabase();
+  if (!supabase) return false;
+  const { data, error } = await supabase.from("refund_requests").select("id").eq("order_id", orderId).neq("status", "rejected").limit(1);
+  if (error) throw error;
+  return Boolean(data?.length);
+}
+
 /** 접수 상태(대기) 건수 — 대시보드용. 테이블 없으면 null. */
 export async function countPendingRefundRequests(): Promise<number | null> {
   const supabase = getServerSupabase();

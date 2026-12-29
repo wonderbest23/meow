@@ -98,8 +98,6 @@ export const EXPLORE_TASK_EMOJI: Readonly<Record<string, string>> = {
 
 /** 일감 그림 — public/icons/explore/<id>.png(나노바나나 3 선 그림). 일감을 더하면 그림도 더한다. 규칙 시험: scripts/rule-tabs-new-look.test.ts T7 */
 export function exploreArtUrl(id: string): string { return `/icons/explore/${id}.png`; }
-/** 목록 줄의 설명 — 첫 문장만. '…는 직접' 같은 뒷말은 누르면 열리는 시트에 다 있다(사장님 2026-12-16 "한 줄에 다 보이게") */
-export function exploreRowLine(task: Pick<ExploreTask, "line">): string { return task.line.split(/(?<=\.)\s/)[0]!; }
 
 const doc = ["doc"] as const, web = ["browser"] as const, attach = ["attachment"] as const;
 

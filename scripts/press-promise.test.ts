@@ -43,10 +43,11 @@ async function main() {
     for (const row of press) { assert.ok(aiPart.includes(mod!.PRESS_NAMES![row.kind].en), `${row.kind}: 승인 뒤 AI 가 누르는 묶음`); assert.ok(!founderPart.includes(`${mod!.PRESS_NAMES![row.kind].en} (`), `${row.kind}: 손님 묶음에 없음`); }
     assert.match(founderPart, /never press them, not even after approval/, "hand 는 승인해도 AI 가 누르지 않는다");
     for (const site of SITE_POLICIES.filter((item) => !item.policy.pressAfterApproval)) assert.ok(en.includes(site.suffix), `${site.suffix}: 모두 손님이 누르는 사이트`);
-    const [koFounder, koAi] = ko.split(/그 앞에서 멈추고,/);
-    assert.ok(koFounder && koAi && /직접 누르/.test(koFounder) && /여쭤본 뒤 제가 눌러요/.test(koAi), `손님에게 보이는 한 줄 (${ko})`);
-    for (const row of hand) assert.ok(koFounder.includes(mod!.PRESS_NAMES![row.kind].ko), `${row.kind}: 직접 누르는 쪽`);
-    for (const row of press) assert.ok(koAi.includes(mod!.PRESS_NAMES![row.kind].ko), `${row.kind}: 여쭤본 뒤 누르는 쪽`);
+    // 손님에게 보이는 한 줄은 어느 자율 단계에서도 참인 것만 — hand 줄은 늘 직접, press 줄은 단계마다 달라('자동 처리'는 보내기 · 예약을 묻지 않고 누른다) 여기서 '여쭤본다'고 하지 않는다
+    assert.match(ko, /은 직접 눌러 주세요\.$/, `손님에게 보이는 한 줄 (${ko})`);
+    for (const row of hand) assert.ok(ko.includes(mod!.PRESS_NAMES![row.kind].ko), `${row.kind}: 직접 누르는 쪽`);
+    for (const row of press) assert.ok(!ko.includes(mod!.PRESS_NAMES![row.kind].ko), `${row.kind}: 단계마다 다른 것은 약속하지 않는다`);
+    assert.doesNotMatch(ko, /여쭤|물어|승인/, "단계마다 다른 '먼저 묻기'를 약속하지 않는다");
   });
 
   await rule("2) 대화 지침 · start_work 설명 · 첫 대화 안내가 그 문장을 쓴다", () => {

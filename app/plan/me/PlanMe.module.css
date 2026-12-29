@@ -8,7 +8,7 @@
  * 글자 크기는 rem(글자 크기 설정을 따른다 — font-scale-s1 시험). 1rem = 16px 에서 실측 값 그대로. 색은 토큰만(어두운 화면은 토큰이 바꾼다).
  * 2차 시안(사장님 2026-12-16 — 우리가 정한 값 lib/look/sub-v2-account.json · 규칙 시험 scripts/rule-sub-v2-account.test.ts):
  *   흰 바탕(틀 tone=white) · 강조색 파랑 하나(--v2-accent: 흰 바탕 위 짙은 파랑, 어두운 화면은 --ui-blue) · 옅은 파란 기운 면 · 카드는 가는 선.
- *   프로필 구역(얼굴 원 + 이름 · 이메일 · 전화번호) → 이용 상태 띠 → 요약 카드 둘(.pair) → 동의 목록(제목 띠). 줄 안쪽 치수(위 실측)는 그대로.
+ *   프로필 구역(얼굴 원 + 이름 · 이메일 · 전화번호) → 이용 상태 띠 → 내 사업 · 결제 내역(.pair) → 동의 목록(제목 띠). 줄 안쪽 치수(위 실측)는 그대로.
  * 단추 · 입력칸 · 빈 화면 모양은 공용 부품(AppButton · TextArea · EmptyState)이 정한다 — 단추 자리 클래스는 자리만.
  */
 .page { display: grid; align-content: start; min-width: 0; color: var(--ui-ink); }
@@ -22,6 +22,8 @@
 .profileRow { display: grid; justify-items: center; min-width: 0; max-width: 100%; }
 .profileLine { display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; max-width: 100%; margin: 0; }
 .profileValue { min-width: 0; color: var(--ui-ink); font-size: 1.0625rem; font-weight: 700; line-height: 1.5rem; overflow-wrap: anywhere; }
+/* 이메일은 한 줄 — 길면 끝을 줄인다(낱말 가운데에서 두 줄로 갈라졌다, 2026-12-28) */
+.profileRow[data-profile-line=email] .profileValue { overflow: hidden; font-size: .9375rem; line-height: 1.375rem; text-overflow: ellipsis; white-space: nowrap; }
 .profileRow[data-profile-line=name] .profileValue { font-size: 1.1875rem; line-height: 1.625rem; }
 .profileRow[data-profile-line=name] ~ .profileRow[data-profile-line=email] .profileValue,
 .profileRow[data-profile-line=phone] .profileValue { color: var(--ui-sub); font-size: .9375rem; font-weight: 400; line-height: 1.375rem; }
@@ -31,11 +33,9 @@
 .usage[data-tone=danger] { background: var(--ui-soft); color: var(--ui-danger-text); }
 .usage[data-tone=danger] svg { color: var(--ui-danger-text); }
 
-/* 내 사업 · 결제 내역 — 줄 목록이 없으면 요약 카드 둘을 나란히(큰 글씨 · 좁은 폭에서는 한 줄에 하나), 목록이 있으면 폭을 다 쓴다 */
-.pair { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; min-width: 0; margin-top: 1.25rem; }
-.pair[data-split] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); align-items: stretch; }
+/* 내 사업 → 결제 내역 — 위아래로(결제가 없으면 한 줄) */
+.pair { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 24px; min-width: 0; margin-top: 1.5rem; }
 .pair > .group { margin-top: 0; }
-.pair:not([data-split]) > .group + .group { margin-top: .75rem; }
 
 /* 카드 · 줄 */
 .card { box-sizing: border-box; min-width: 0; overflow: hidden; border: 1px solid var(--ui-hair); border-radius: var(--ui-r); background: var(--ui-card); }
@@ -53,7 +53,7 @@ a.row:active { background: var(--ui-soft); }
 .chev { flex: none; width: 20px; height: 20px; margin-left: -4px; color: var(--ui-faint); }
 /* 줄 아래 짧은 안내(복사 결과 · 결제 다시 확인 결과 · 환불 거절 사유 · 로그아웃 실패) */
 .rowNotice { margin: -2px 0 0; padding: 0 1.25rem .75rem; color: var(--ui-sub); font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
-.plainWrap .rowNotice { color: var(--app-danger); }
+.plainWrap .rowNotice, .rowNotice[data-tone=danger] { color: var(--app-danger); }
 .rowHint { color: var(--ui-sub); font-size: .8125rem; line-height: 1.5; white-space: nowrap; }
 .notice { margin: 0; padding: 1rem 1.25rem; color: var(--app-danger); font-size: .875rem; line-height: 1.6; }
 

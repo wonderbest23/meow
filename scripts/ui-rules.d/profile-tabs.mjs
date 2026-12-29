@@ -46,9 +46,11 @@ function measure(M, kind) {
   const top = back ? box(back).top : 0, mid = (el) => { const r = box(el); return r.top + r.height / 2 - top; };
   if (kind === "done") {
     // 2차 시안(2026-12-16): 그림 하나 대신 맡길 수 있는 일 카드 셋 + 파란 단추. 값은 M.help(lib/look/sub-v2-help.json) — 참고 앱 실측(M.done)은 기억 칸 빈 화면의 CSS 를 소스 시험이 본다
-    const H = M.help, P = H.profile, px = (v) => parseFloat(v), side = back ? box(back).left : 0 /* 화면 좌우 여백 = ← 원의 왼쪽 */, on = q("[data-talk-profile-segment] [aria-selected=true]"), t = q("[data-profile-done-title]"), x = q("[data-profile-done-text]"), b = q("[data-profile-done-button]"), cards = all("[data-profile-done] [data-profile-ask]");
+    const H = M.help, P = H.profile, px = (v) => parseFloat(v), side = back ? box(back).left : 0 /* 화면 좌우 여백 = ← 원의 왼쪽 */, on = q("[data-talk-profile-segment] [aria-selected=true]"), t = q("[data-profile-done-title]"), b = q("[data-profile-done-button]"), cards = all("[data-profile-done] [data-profile-ask]");
     if (!on || on.getAttribute("data-talk-profile-tab") !== "done") out.push("들어왔을 때 고른 칸이 한 일이 아니에요(" + (on && on.getAttribute("data-talk-profile-tab")) + ")");
-    if (!t || !x || !b) { out.push("한 일 빈 화면(제목 · 설명 · 단추) 중 없는 것이 있어요"); return out; }
+    if (!t || !b) { out.push("한 일 빈 화면(제목 · 단추) 중 없는 것이 있어요"); return out; }
+    if (q("[data-profile-done-text]")) out.push("한 일 빈 화면에 안내 문장이 돌아왔어요(카드 이름과 단추가 이미 말한다)");
+    for (const card of cards) if (card.innerText.trim().split("\n").length !== 1) out.push("카드 " + card.getAttribute("data-profile-ask") + " 에 이름 말고 다른 줄이 있어요(" + card.innerText.trim().replace(/\n/g, " / ") + ")");
     if (q("[data-profile-done] [data-profile-done-art]")) out.push("한 일 빈 화면에 예전 그림이 남아 있어요");
     if (cards.map((card) => card.getAttribute("data-profile-ask")).join() !== P.asks.join()) out.push("맡길 수 있는 일 카드가 " + P.asks.join(" · ") + " 차례가 아니에요(" + cards.map((card) => card.getAttribute("data-profile-ask")).join() + ")");
     const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden;color:" + H.accentValue + ";background:" + H.tint; q("[data-profile-done]").appendChild(probe);
@@ -60,7 +62,7 @@ function measure(M, kind) {
       if (!ib || !near(ib.width, px(P.icon)) || !near(ib.height, px(P.icon)) || cs(icon).backgroundColor !== tint || cs(icon).color !== accent) out.push("카드 " + ask + " 아이콘 칸 " + (ib && ib.width) + " · " + (icon && cs(icon).backgroundColor) + " · " + (icon && cs(icon).color));
       if (card.scrollWidth > card.clientWidth + 1) out.push("카드 " + ask + " 글이 칸 밖으로 넘쳐요");
     }
-    if (cards.length && !(box(t).bottom <= box(x).top + 1 && box(x).bottom <= box(cards[0]).top && box(cards[cards.length - 1]).bottom <= box(b).top)) out.push("제목 → 설명 → 카드 → 단추 차례가 아니에요");
+    if (cards.length && !(box(t).bottom <= box(cards[0]).top && box(cards[cards.length - 1]).bottom <= box(b).top)) out.push("제목 → 카드 → 단추 차례가 아니에요");
     const r = box(b);
     if (!near(r.height, px(P.button)) || !near(r.left, side) || !near(W - r.right, side) || cs(b).backgroundColor !== P.fill || cs(b).color !== "rgb(255, 255, 255)" || cs(b).borderTopLeftRadius !== P.corner) out.push("단추 " + r.width + "×" + r.height + " · " + cs(b).backgroundColor + " · " + cs(b).color);
     if (b.getAttribute("href") !== "/plan/talk") out.push("단추가 대화로 가지 않아요(" + b.getAttribute("href") + ")");

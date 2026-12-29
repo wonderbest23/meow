@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
  *   b) 꾸미기             이름 12자 · 글자 몸 · 단색 몸 · 지금 모습은 못 지움 · 지난 모습 12개까지 · 색 조합 다시 뽑으면 다른 조합
  *   c) 놀이 점수          젤리는 돈이 아니다(결제 · 금액 칸 없음) · 하루 한 번 무료 · 출석 하루 한 번(한국 날짜) · 레벨 1~10 · 올리기 젤리 10 · 내리면 돌려받지 않음
  *   d) 다른 담당          3D 무대 자료는 웹에서 상태만(들어가기는 준비된 뒤) · 무대 음성 대화는 음성 대화 길로
+ *   화) 화면             닫았다 — 정한 값을 읽는 곳이 없었다(2026-12-29 화면 점검). 주소는 내 설정으로 가고 서버 길은 그대로
  *   e) 문 · 스위치 · 표    기본 꺼짐 · 운영자 문 · 동의표 · 운영 상태 · 탈퇴
  */
 const failures: string[] = [];
@@ -77,10 +78,16 @@ async function main() {
     const voice = await run("enter_voice_call_from_stage");
     assert.equal((voice.result as unknown as { data: { go: string } }).data.go, "/plan/talk?voice=1");
   });
+  await rule("화) 화면은 닫혔다 — 주소는 내 설정으로 · 제목이 잠깐도 보이지 않는다", () => {
+    const page = read("app/plan/my/character/page.tsx");
+    assert.match(page, /redirect\(settingsHome\(\(await talkPageGate\(\)\)\.ok, \(await headers\(\)\)\.get\("user-agent"\)\)\);/);
+    for (const path of ["page.tsx", "loading.tsx"]) assert.doesNotMatch(read(`app/plan/my/character/${path}`), /title=|Panel|SubScreen|AI 캐릭터/, `${path}: 닫은 화면을 그리지 않는다`);
+    assert.match(read("app/plan/my/character/loading.tsx"), /export \{ default \} from "\.\.\/loading";/, "옮겨 갈 내 설정의 머리");
+  });
   await rule("e) 문 · 스위치 · 표", () => {
     assert.equal(characterEnabled({}), false); assert.equal(characterEnabled({ CHARACTER_ENABLED: "1" }), true);
     assert.match(read("app/api/character/route.ts"), /systemActionsHandlers\(/);
-    assert.match(read("app/plan/my/character/page.tsx"), /!gate\.sees \|\| !characterEnabled\(\)/);
+    assert.match(read("app/api/character/route.ts"), /enabled: \(\) => characterEnabled\(\)/);
     assert.match(read("lib/consent/ai-routes.ts"), /path: "\/api\/character"/);
     assert.match(read("lib/schema-readiness.ts"), /character_docs.*onlyWhen: \{ env: "CHARACTER_ENABLED"/);
     assert.match(read("lib/account-delete.ts"), /optionalDelete\("character_docs", "owner_hash", ownerHash\)/);

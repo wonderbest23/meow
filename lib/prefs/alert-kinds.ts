@@ -2,15 +2,16 @@
  * 알림 종류 다섯 칸 — 내 설정 › 알림 맨 위 묶음(app/plan/my/AlertKinds.tsx). 2026-12-06 참고 앱 행동 표 [알림 설정]과 같은 다섯 칸, 문구는 우리 말.
  * 기기 알림이 아직 꺼져 있어도 줄과 저장이 있다. 저장은 이 기기(localStorage — 사람 탭 lib/people/store.ts 와 같은 길) · 운영 DB 표는 바꾸지 않는다.
  * 보내는 쪽은 alertKindOn 한 함수로 판단한다('알림 받기'가 꺼지면 모두 꺼짐). 규칙 시험: scripts/alert-kinds.test.ts · scripts/ui-rules.d/alert-kinds.mjs
+ * 줄은 이름만 — 이름을 되풀이하는 설명 줄은 두지 않는다(2026-12-29 화면 점검).
  * needs: 그 줄이 속한 기능의 스위치 이름(lib/people/friends-config.ts 와 같은 글자). 꺼진 기능의 줄은 그리지 않는다 — 거르는 곳은 shownAlertKinds 하나(2026-12-20 마지막 다듬기:
  *   친구 기능이 꺼진 화면에도 친구 줄이 보였다 · 규칙 시험 scripts/rule-final-ui-pass.test.ts U4). 스위치 값은 서버(알림 화면)가 읽어 넘긴다.
  */
 export const ALERT_KINDS = [
-  { id: "allow", group: "main", label: "알림 받기", line: "끄면 아래 알림을 모두 보내지 않아요" },
-  { id: "friendAsk", group: "friend", label: "친구 신청", line: "누가 친구를 신청하면 알려요", needs: "PEOPLE_FRIENDS_ENABLED" },
-  { id: "friendYes", group: "friend", label: "친구 신청 수락", line: "내 친구 신청을 받아 주면 알려요", needs: "PEOPLE_FRIENDS_ENABLED" },
-  { id: "aiTalk", group: "talk", label: "다른 AI 와의 대화", line: "다른 사람의 AI 와 이야기가 오가면 알려요", needs: "PEOPLE_AGENT_CHAT_ENABLED" },
-  { id: "morning", group: "talk", label: "아침 인사 · 하루 준비", line: "아침마다 안부와 오늘 챙길 일을 알려요" },
+  { id: "allow", group: "main", label: "알림 받기" },
+  { id: "friendAsk", group: "friend", label: "친구 신청", needs: "PEOPLE_FRIENDS_ENABLED" },
+  { id: "friendYes", group: "friend", label: "친구 신청 수락", needs: "PEOPLE_FRIENDS_ENABLED" },
+  { id: "aiTalk", group: "talk", label: "다른 AI 와의 대화", needs: "PEOPLE_AGENT_CHAT_ENABLED" },
+  { id: "morning", group: "talk", label: "아침 인사 · 하루 준비" },
 ] as const;
 /** 알림 화면의 묶음 차례(2차 시안 2026-12-16) — "main"(알림 받기)은 맨 위 대표 카드, 나머지는 이름 있는 묶음(이름은 lib/i18n 의 alerts.group.*) */
 export const ALERT_KIND_GROUPS = ["friend", "talk"] as const;

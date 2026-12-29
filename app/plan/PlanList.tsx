@@ -17,7 +17,6 @@ import { newChatHref, STUDIO_REDIRECT, studioEntryHref } from "../../lib/plan-bu
 const openHref = planOpenHref;
 import { openLogin } from "../../components/login-dialog";
 import { GUEST_NEXT_KEY } from "./studio/StudioContext";
-import { LISTED_SAMPLE_IDS } from "../../lib/plan-builder/sample-id";
 import BusinessAppChrome from "./BusinessAppChrome";
 import BusinessEmptyState, { EmptyState } from "./BusinessEmptyState";
 import PlanLoading from "./PlanLoading";
@@ -125,7 +124,7 @@ export default function PlanList() {
   useEffect(() => { if (signedIn !== false) return; try { sessionStorage.setItem(GUEST_NEXT_KEY, "/plan"); } catch { /* 못 적으면 새 대화로 */ } }, [signedIn]);
   const allPlans = state?.plans.filter(p => !isSamplePlan(p.id)).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt)) ?? [];
   const plans = allPlans;
-  const samples = state?.plans.filter(p => isSamplePlan(p.id) && LISTED_SAMPLE_IDS.has(p.id)) ?? [];
+  const samples = state?.plans.filter(p => isSamplePlan(p.id)) ?? [];
 
   /* 보기 — 첫 화면 / 사업 카드만(view=all), 목록 거르기 */
   const [view, setView] = useState<string | null>(null);

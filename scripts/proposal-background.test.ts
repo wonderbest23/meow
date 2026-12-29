@@ -68,7 +68,7 @@ async function main() {
   await assert.rejects(() => queueProposalUpdate(owner, planId, command, null, runtime), /준비 중/);
   assert.equal((await loadProposalEditor(owner, planId)).saved?.documentRefresh, undefined);
   outage = true;
-  await assert.rejects(() => queueProposalUpdate(owner, planId, command, binding, runtime), /실행 접수/);
+  await assert.rejects(() => queueProposalUpdate(owner, planId, command, binding, runtime), /아직 시작하지 못했어요/);
   assert.equal((await loadProposalEditor(owner, planId)).saved?.documentRefresh?.status, "running");
   assert.equal(calls, 0);
   outage = false; loseCreateResponse = true;

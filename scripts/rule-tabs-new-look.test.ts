@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { EXPLORE_TASKS, exploreArtUrl, exploreRowLine } from "../lib/explore/tasks";
+import { EXPLORE_TASKS, exploreArtUrl } from "../lib/explore/tasks";
 import { fileArtUrl } from "../lib/files/art";
 
 /*
@@ -82,12 +82,9 @@ rule("T4 찾아보기 — 밑줄 탭 · 지금 보는 것 하나 · 한 줄 목�
   assert.ok(!/className=\{styles\.chips?\b/.test(page), "첫 화면에 분류를 늘어놓지 않는다"); assert.equal(page.match(/<ExploreBar\b/g)?.length, 1);
   const row = decl(css, ".row"); assert.equal(row["grid-template-columns"], L.explore.columns); assert.equal(row["border-bottom"], L.hair); assert.ok(!row.background && !row["border-radius"], "일감은 카드가 아니라 줄");
   assert.equal(decl(css, ".title")["font-size"], L.explore.title); assert.equal(decl(css, ".title")["font-weight"], L.explore.titleWeight);
-  // 사장님 2026-12-16: "아래 설명이 너무 많으면 안 돼 — 제목만 보이게 하든지 한 줄에 다 보이게" — 설명은 한 줄(넘치면 …), 전부는 누르면 열리는 시트에
+  // 사장님 2026-12-16: "아래 설명이 너무 많으면 안 돼 — 제목만 보이게 하든지 한 줄에 다 보이게" — 2026-12-29 점검부터 제목만(둘째 줄이 제목을 되풀이했다). 설명은 누르면 열리는 시트에
   const line = decl(css, ".line"); assert.equal(line["white-space"], "nowrap"); assert.equal(line["text-overflow"], "ellipsis"); assert.equal(line["font-size"], L.explore.line);
-  // "한 줄에 다 보이게" — 목록에는 첫 문장만, 그 문장은 가장 좁은 휴대폰(320)에서도 잘리지 않는 길이로. '…는 직접' 같은 뒷말은 시트에. 실제 폭은 scripts/ui-rules.mjs 가 잰다
-  const wide = (text: string) => [...text].reduce((sum, letter) => sum + (/[가-힣]/.test(letter) ? 1 : 0.35), 0);
-  for (const task of EXPLORE_TASKS) { const row = exploreRowLine(task); assert.ok(task.line.startsWith(row) && wide(row) <= L.explore.lineMax, `${task.id}: 목록 설명 너비 ${wide(row).toFixed(1)}(한글 ${L.explore.lineMax}자까지) — ${row}`); }
-  assert.match(page, /data-explore-line="">\{exploreRowLine\(task\)\}/, "목록은 첫 문장만 그린다");
+  assert.ok(!/data-explore-line|(?:task|recent)\.line/.test(page), "목록 줄 · 최근 본 항목은 제목만 — 설명 줄을 다시 붙이지 않는다");
   assert.match(read("app/plan/explore/ExploreSheet.tsx"), /task\.line/, "설명은 누르면 열리는 시트에 그대로");
   assert.equal(decl(css, ".recent strong")["font-size"], L.explore.recent); assert.equal(page.match(/className=\{styles\.recent\}/g)?.length, 1, "크게 보이는 것은 하나");
 });
