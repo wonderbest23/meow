@@ -305,8 +305,9 @@
 :global(html[data-app-theme="dark"]) .stage .dictateLine { color: var(--app-muted); }
 :global(html[data-app-theme="dark"]) .stage .dictateCancel { background: var(--app-raised); color: var(--app-text); }
 :global(html[data-app-theme="dark"]) .stage .dictateDone { background: var(--app-inverse); color: var(--app-on-inverse); }
-:global(html[data-app-theme="dark"]) .stage :is(.sheet header strong, .close) { color: var(--app-text); }
-:global(html[data-app-theme="dark"]) .stage :is(.close, .sheetHandle) { background: var(--app-raised); }
+/* 결과물 시트(TalkResultSheet)는 모음함에서도 열린다 — .stage 를 붙이지 않는다 */
+:global(html[data-app-theme="dark"]) :is(.sheet header strong, .close) { color: var(--app-text); }
+:global(html[data-app-theme="dark"]) :is(.close, .sheetHandle) { background: var(--app-raised); }
 
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
 

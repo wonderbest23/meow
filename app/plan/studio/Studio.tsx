@@ -182,6 +182,7 @@ export default function Studio() {
     if (seenUrlTab.current === urlTab) return;
     seenUrlTab.current = urlTab;
     const next = studioTabParam(urlTab);
+    if (next === "chat" && openOutsideSheet(window.location.href)) return;
     if (next) { tabSource.current = "link"; setTab(next); }
   }, [urlTab]);
   /* PC 에서 주소 탭이 '대화'일 때 오른쪽에 보일 칸 — 마지막으로 연 오른쪽 탭(처음엔 사업계획서) */
@@ -944,10 +945,10 @@ export default function Studio() {
     </button>}
   </header> : missing ? null : <header className={styles.mHead}>
     {/* 결과물 시트 안에서는 시트의 ✕ 하나로 닫는다 — 여기 ‹ 는 시트 안에 옛 작업실 대화를 한 번 더 열었다(2026-12-29 화면 점검) */}
-    {inSheet ? <span className={styles.mHeadSpace} aria-hidden="true" /> : <button type="button" className={styles.round44} aria-label={`대화로 돌아가기${unread.includes("chat") ? " (새 소식)" : ""}`} title="대화로 돌아가기" onClick={() => selectTab("chat", { focus: "heading" })}>
+    {!inSheet && <button type="button" className={styles.round44} aria-label={`대화로 돌아가기${unread.includes("chat") ? " (새 소식)" : ""}`} title="대화로 돌아가기" onClick={() => selectTab("chat", { focus: "heading" })}>
       <ChevronLeft aria-hidden="true" />{unread.includes("chat") && <i className={styles.dot} aria-hidden="true" />}
     </button>}
-    <PopMenu align="center" buttonClassName={styles.namePill} buttonLabel={`${pageOptions.find(item => item.id === rightTab)?.label ?? ""} — 페이지 변경 · 도구${anyUnread ? " (새 소식)" : ""}`} buttonTitle="페이지 변경 · 도구" menuLabel="미리보기 메뉴"
+    <PopMenu align={inSheet ? "start" : "center"} buttonClassName={styles.namePill} buttonLabel={`${pageOptions.find(item => item.id === rightTab)?.label ?? ""} — 페이지 변경 · 도구${anyUnread ? " (새 소식)" : ""}`} buttonTitle="페이지 변경 · 도구" menuLabel="미리보기 메뉴"
       label={<><span className={styles.bizTitle}>{pageOptions.find(item => item.id === rightTab)?.label}</span><ChevronDown aria-hidden="true" />{RIGHT_TABS.some(id => unread.includes(id) && id !== rightTab) && <i className={styles.dot} aria-hidden="true" />}</>}
       groups={[
         { key: "pages", heading: "페이지", items: pageOptions.map(item => ({ key: item.id, label: item.label, current: item.id === rightTab, title: item.locked ?? undefined, ariaLabel: `${item.label}${item.done ? " (완료)" : ""}${item.locked ? ` (${item.locked})` : ""}${item.unread ? " (새 소식)" : ""}`, onSelect: () => pickPage(item.id) })) },

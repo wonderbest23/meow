@@ -52,9 +52,14 @@ test("3) 대화 · 모음함이 같은 시트 부품", () => {
   assert.match(talk, /\{sheet && <TalkResultSheet title=\{sheet\.title\} href=\{sheet\.href\}/);
   assert.ok(!/<iframe/.test(talk) && !/<iframe/.test(code("app/plan/files/Files.tsx")), "시트를 따로 그리지 않는다");
   assert.match(sheet, /<iframe src=\{href\} title=\{title\} \/>/);
-  assert.match(code("app/plan/studio/Studio.tsx"), /\{inSheet \? <span className=\{styles\.mHeadSpace\} aria-hidden="true" \/> : <button type="button" className=\{styles\.round44\} aria-label=\{`대화로 돌아가기/, "닫는 길은 시트의 ✕ 하나 — 시트 안에서 옛 작업실 대화로 가는 단추를 두지 않는다");
+  assert.match(code("app/plan/studio/Studio.tsx"), /\{!inSheet && <button type="button" className=\{styles\.round44\} aria-label=\{`대화로 돌아가기/, "닫는 길은 시트의 ✕ 하나 — 시트 안에서 옛 작업실 대화로 가는 단추를 두지 않는다");
   assert.match(sheet, /role="dialog"[^>]*tabIndex=\{-1\}/, "화면 낭독 · 키보드 — 열린 창이라고 말하고 초점을 받는다");
   assert.match(sheet, /addEventListener\("pagehide", leave\)/, "연 창이 떠나면 닫아 둔다");
+  // 시트는 대화 화면 밖에서도 열린다 — 어두운 색이 대화 칸(.stage) 안에서만 걸리면 모음함에서 진회색 바탕에 검은 제목이 된다
+  const own = [...new Set([...sheet.matchAll(/styles\.(\w+)/g)].map(([, name]) => name))].join("|");
+  const dark = code("app/plan/talk/talk.module.css").split("}").map((rule) => rule.split("{")[0].trim()).filter((one) => one.startsWith(':global(html[data-app-theme="dark"])') && new RegExp(`\\.(${own})\\b`).test(one));
+  assert.ok(dark.length >= 2, "제목 · ✕ · 손잡이의 어두운 색");
+  for (const one of dark) assert.match(one, new RegExp(`^:global\\(html\\[data-app-theme="dark"\\]\\) (:is\\(|\\.(${own})\\b)`), "시트의 어두운 색에 바깥 칸 조건을 붙이지 않는다");
 });
 
 test("4) 시트 안에는 결과만", () => {
@@ -64,7 +69,8 @@ test("4) 시트 안에는 결과만", () => {
   for (const item of results.filter((one) => opensInSheet(one.href))) assert.ok(!leavesResultSheet(new URL(item.href, "https://oneulstart.com").pathname), `${item.href} 는 시트에 남는다`);
   for (const tab of STUDIO_TABS) assert.equal(leavesResultSheet("/plan/studio", `?planId=p1&tab=${tab}`), tab === "chat", `작업실 ${tab} 칸 — 결과는 시트에 남고 대화는 시트를 연 창에서(계획서 · 홈페이지 주소는 서버가 작업실로 보낸다)`);
   const studio = code("app/plan/studio/Studio.tsx");
-  assert.equal((studio.match(/if \(next === "chat" && openOutsideSheet\(/g) ?? []).length, 2, "작업실이 칸을 고르는 두 길(selectTab · showTab)");
+  assert.equal((studio.match(/if \(next === "chat" && openOutsideSheet\(/g) ?? []).length, 3, "작업실이 칸을 바꾸는 세 자리(주소가 바뀜 · selectTab · showTab) 모두");
+  assert.ok(leavesResultSheet("/plan/studio", "?planId=p1"), "칸 이름이 없는 작업실 주소는 대화 칸이다");
   assert.equal((studio.match(/\bsetTab\(/g) ?? []).length, 3, "칸을 바꾸는 자리는 셋(주소가 바뀜 · selectTab · showTab) — 늘리면 시트 안 대화 칸도 막았는지 본다");
   assert.ok(code("app/plan/talk/TalkResultSheet.tsx").includes(RESULT_SHEET.slice(1, -1)), "시트 표식");
   assert.match(code("app/plan/layout.tsx"), /<ResultSheetGate><PlanShell>\{children\}<\/PlanShell><\/ResultSheetGate>/, "작업 화면 모두를 한 곳에서 지킨다");
