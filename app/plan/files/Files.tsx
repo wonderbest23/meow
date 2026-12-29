@@ -137,7 +137,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
                 if (item.viewer) return <a key={item.key} href={item.href} {...own} onClick={(event) => { notAfterPress(event); if (!event.defaultPrevented) { event.preventDefault(); setViewingFile(item.key); } }}>{body}</a>;
                 return item.kind === "miniapp" ? <Link key={item.key} href={item.href} {...own}>{body}</Link> : <a key={item.key} href={item.href} {...own}>{body}</a>;
               }
-              return <ResultLink key={item.key} title={item.title} href={item.href} onOpen={setResult} className={styles.item} data-files-item={item.kind}>
+              return <ResultLink key={item.key} title={item.name} href={item.href} onOpen={setResult} className={styles.item} data-files-item={item.kind}>
               <LineArt src={fileArtUrl(item.kind)} className={styles.art} /><span className={styles.itemText}><b>{item.title}</b><small>{KIND_LABEL[item.kind]}</small></span><ChevronRight className={styles.itemGo} aria-hidden="true" />
             </ResultLink>; })}
           </section>)}
@@ -146,7 +146,7 @@ export default function Files({ artifacts = false }: { /** 결과물 스위치�
           {loaded.captures.map((item, at) => <a key={item.key} href={item.src} className={styles.photo} aria-label={item.title} onClick={(event) => { notAfterPress(event); if (!event.defaultPrevented) { event.preventDefault(); setViewing(at); } }} data-files-capture="" {...press({ id: item.key, text: item.title, role: "assistant" })}>
             <img src={item.src} alt="" loading="lazy" />
           </a>)}
-          {loaded.media.map((item) => <ResultLink key={item.key} title={item.title} href={item.href} onOpen={setResult} className={styles.photo} aria-label={item.title}>
+          {loaded.media.map((item) => <ResultLink key={item.key} title={item.name} href={item.href} onOpen={setResult} className={styles.photo} aria-label={item.title}>
             <img src={item.src} alt="" loading="lazy" referrerPolicy="no-referrer" />
           </ResultLink>)}
         </div> : empty("아직 사진이 없어요", ImageIcon))}

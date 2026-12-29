@@ -15,7 +15,7 @@ import { stripBidiControls } from "../text/bidi";
 
 export type FilePlan = { id: string; title: string; updatedAt: string; sections: Record<string, { markdown?: string } | undefined> };
 export type FileKind = "plan" | "homepage" | "prep";
-export type FileItem = { key: string; kind: FileKind; title: string; href: string; at: number };
+export type FileItem = { key: string; kind: FileKind; title: string; /** 사업 이름만 — 연 시트의 제목(종류는 안쪽 화면이 말한다) */ name: string; href: string; at: number };
 export type HomepageState = "published" | "draft" | "none" | null | undefined;
 
 const KIND_TITLE: Record<FileKind, string> = { plan: "사업계획서", homepage: "홈페이지", prep: "시작 준비" };
@@ -29,7 +29,7 @@ export function fileItems(plans: FilePlan[], homepages: Record<string, HomepageS
     const hasHomepage = homepages[plan.id] === "published" || homepages[plan.id] === "draft";
     const kinds: FileKind[] = [...(hasPlan ? ["plan" as const] : []), ...(hasHomepage ? ["homepage" as const] : []), ...(hasPlan ? ["prep" as const] : [])];
     const name = stripBidiControls(plan.title).trim() || "내 사업";
-    for (const kind of kinds) items.push({ key: `${plan.id}:${kind}`, kind, title: `${name} ${KIND_TITLE[kind]}`, href: `${KIND_PATH[kind]}?planId=${encodeURIComponent(plan.id)}`, at: Date.parse(plan.updatedAt) || 0 });
+    for (const kind of kinds) items.push({ key: `${plan.id}:${kind}`, kind, title: `${name} ${KIND_TITLE[kind]}`, name, href: `${KIND_PATH[kind]}?planId=${encodeURIComponent(plan.id)}`, at: Date.parse(plan.updatedAt) || 0 });
   }
   return items;
 }
@@ -55,7 +55,7 @@ export function fileGroups<T extends { at: number }>(items: T[], now = Date.now(
 
 /** /api/plan/landing 이 돌려준 홈페이지(없으면 null) — 상태와 가장 최근 판의 사진만 본다 */
 export type FileSite = { status?: string; versions?: Array<{ config?: { heroImageUrl?: unknown; images?: unknown } | null }> } | null | undefined;
-export type MediaItem = { key: string; src: string; title: string; href: string };
+export type MediaItem = { key: string; src: string; title: string; name: string; href: string };
 
 export function siteState(site: FileSite): HomepageState {
   return site ? (site.status === "published" ? "published" : "draft") : "none";
@@ -68,5 +68,5 @@ export function siteMedia(planId: string, title: string, site: FileSite, placeho
   const images = config.images && typeof config.images === "object" ? Object.values(config.images as Record<string, unknown>) : [];
   const urls = [config.heroImageUrl, ...images].filter((url): url is string => typeof url === "string" && /^(https:\/\/|\/(?!\/))/.test(url) && !placeholder(url));
   const name = stripBidiControls(title).trim() || "내 사업";
-  return [...new Set(urls)].map((src, index) => ({ key: `${planId}:${index}`, src, title: `${name} 홈페이지 사진`, href: `/plan/homepage?planId=${encodeURIComponent(planId)}` }));
+  return [...new Set(urls)].map((src, index) => ({ key: `${planId}:${index}`, src, title: `${name} 홈페이지 사진`, name, href: `/plan/homepage?planId=${encodeURIComponent(planId)}` }));
 }

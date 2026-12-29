@@ -36,7 +36,7 @@ test("2) Files.tsx — 결과는 ResultLink 로만", () => {
   const part = src.match(/function ResultLink\([\s\S]*?\n\}/)?.[0] ?? "";
   assert.match(part, /opensInSheet\(href\) \? <button type="button"[^>]*onClick=\{\(\) => onOpen\(\{ title, href \}\)\}/, "대화의 일로 바뀌는 주소는 단추(링크가 아니라 틀이 가로채지 않는다)");
   assert.match(part, /: <Link href=\{href\}/, "그 밖은 링크");
-  assert.equal((src.match(/<ResultLink key=\{item\.key\} title=\{item\.title\} href=\{item\.href\} onOpen=\{setResult\}/g) ?? []).length, 2, "파일 줄 · 홈페이지 사진");
+  assert.equal((src.match(/<ResultLink key=\{item\.key\} title=\{item\.name\} href=\{item\.href\} onOpen=\{setResult\}/g) ?? []).length, 2, "파일 줄 · 홈페이지 사진");
   // 결과 주소를 바로 쓰는 링크는 결과물(artifact — 제 화면 · 파일) 줄뿐이다: 줄 모양(own)을 펼치는 것
   for (const line of src.split("\n").filter((text) => /<(Link|a)\b[^>]*href=\{item\.href\}/.test(text))) assert.match(line, /\{\.\.\.own\}/, `결과를 ResultLink 없이 그린다: ${line.trim().slice(0, 120)}`);
   assert.match(src, /\{result && <ScreenCover className=\{styles\.resultCover\}><TalkResultSheet title=\{result\.title\} href=\{result\.href\} onClose=\{\(\) => setResult\(null\)\} \/><\/ScreenCover>\}/, "대화와 같은 시트 · 머리줄과 아래 탭까지 덮는다");
@@ -51,6 +51,9 @@ test("3) 대화 · 모음함이 같은 시트 부품", () => {
   assert.match(talk, /\{sheet && <TalkResultSheet title=\{sheet\.title\} href=\{sheet\.href\}/);
   assert.ok(!/<iframe/.test(talk) && !/<iframe/.test(code("app/plan/files/Files.tsx")), "시트를 따로 그리지 않는다");
   assert.match(sheet, /<iframe src=\{href\} title=\{title\} \/>/);
+  assert.match(code("app/plan/studio/Studio.tsx"), /\{inSheet \? <span className=\{styles\.mHeadSpace\} aria-hidden="true" \/> : <button type="button" className=\{styles\.round44\} aria-label=\{`대화로 돌아가기/, "닫는 길은 시트의 ✕ 하나 — 시트 안에서 옛 작업실 대화로 가는 단추를 두지 않는다");
+  assert.match(sheet, /role="dialog" aria-modal="true"[^>]*tabIndex=\{-1\}/, "화면 낭독 · 키보드 — 열린 창이라고 말하고 초점을 받는다");
+  assert.match(sheet, /addEventListener\("pagehide", leave\)/, "연 창이 떠나면 닫아 둔다");
 });
 
 test("4) 시트 안에는 결과만", () => {

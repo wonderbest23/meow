@@ -275,6 +275,7 @@
  * 머리 = 사용법 시트 머리(10 §2-9 픽셀): 제목 19 굵게 가운데(위 48.4) · ✕ 원 44(위 30.9 · 오른쪽 24) · 내용 위 93. 밝은 시트의 원 = #F4F4F4(§2-4) · 아이콘 #4C4C4C(§2-1 원 단추) */
 .scrim { position: absolute; inset: 0; z-index: 3; width: 100%; padding: 0; border: 0; background: rgb(0 0 0 / .3); cursor: pointer; }
 .sheet { position: absolute; z-index: 4; top: var(--talk-top); left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; border-radius: 14px 14px 0 0; background: var(--app-surface); box-shadow: none; overflow: hidden; animation: talk-sheet .24s ease-out; }
+.sheet:focus { outline: none; }
 .sheetHandle { position: absolute; top: 7px; left: 50%; z-index: 1; width: 28px; height: 6px; border-radius: var(--ui-r); background: #e5e5e5; transform: translateX(-50%); }
 .sheet header { position: relative; flex: none; box-sizing: border-box; height: 93px; min-width: 0; padding: 0 76px; }
 .sheet header strong { display: block; min-width: 0; padding-top: 48.4px; color: #000000; font-size: 1.1875rem; font-weight: 700; line-height: 1.15; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }

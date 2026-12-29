@@ -44,6 +44,7 @@ import { JourneyGuideTurn } from "../chat/intake-ui/JourneyGuideTurn";
 import { GUIDE_PARAM, journeyGuide, journeyGuideContext, readJourneyGuide } from "../../../lib/plan-builder/journey-guides";
 import { PopMenu, type PopMenuItem } from "./PopMenu";
 import { BizMenu, PageSelect, ToolButton, type PageOption } from "./StudioBars";
+import { useInResultSheet } from "../../../components/result-sheet-gate";
 
 /*
  * 오른쪽 칸(계획서 · 홈페이지 · 사업 관리)은 그 칸을 처음 열 때 받는다 — 새 대화 첫 화면에는 필요 없는데 처음부터 함께 받아
@@ -187,6 +188,7 @@ export default function Studio() {
   useEffect(() => { if (tab !== "chat") setLastRight(tab); }, [tab]);
   const rightTab: RightTab = tab === "chat" ? lastRight : tab;
   const wide = useSyncExternalStore(subscribeWide, readWide, serverWide);
+  const inSheet = useInResultSheet();
 
   const headings = useRef<Partial<Record<StudioTab, HTMLHeadingElement | null>>>({});
   /* PC 대화 열 접기(머리 '패널 접기') — 미리보기 판이 넓어진다. 대화로 고치기를 부르면 다시 편다 */
@@ -937,9 +939,10 @@ export default function Studio() {
       {headTo}{anyUnread && <i className={styles.dot} aria-hidden="true" />}
     </button>}
   </header> : missing ? null : <header className={styles.mHead}>
-    <button type="button" className={styles.round44} aria-label={`대화로 돌아가기${unread.includes("chat") ? " (새 소식)" : ""}`} title="대화로 돌아가기" onClick={() => selectTab("chat", { focus: "heading" })}>
+    {/* 결과물 시트 안에서는 시트의 ✕ 하나로 닫는다 — 여기 ‹ 는 시트 안에 옛 작업실 대화를 한 번 더 열었다(2026-12-29 화면 점검) */}
+    {inSheet ? <span className={styles.mHeadSpace} aria-hidden="true" /> : <button type="button" className={styles.round44} aria-label={`대화로 돌아가기${unread.includes("chat") ? " (새 소식)" : ""}`} title="대화로 돌아가기" onClick={() => selectTab("chat", { focus: "heading" })}>
       <ChevronLeft aria-hidden="true" />{unread.includes("chat") && <i className={styles.dot} aria-hidden="true" />}
-    </button>
+    </button>}
     <PopMenu align="center" buttonClassName={styles.namePill} buttonLabel={`${pageOptions.find(item => item.id === rightTab)?.label ?? ""} — 페이지 변경 · 도구${anyUnread ? " (새 소식)" : ""}`} buttonTitle="페이지 변경 · 도구" menuLabel="미리보기 메뉴"
       label={<><span className={styles.bizTitle}>{pageOptions.find(item => item.id === rightTab)?.label}</span><ChevronDown aria-hidden="true" />{RIGHT_TABS.some(id => unread.includes(id) && id !== rightTab) && <i className={styles.dot} aria-hidden="true" />}</>}
       groups={[
