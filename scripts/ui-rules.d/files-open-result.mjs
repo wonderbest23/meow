@@ -4,10 +4,12 @@
  *   장면: 합성 계정에 사업 하나 + 홈페이지 초안(가짜 AI). 계획서 · 홈페이지 줄마다
  *     ① 누르면 모음함 위에 시트가 뜨고 그 사업의 그 결과가 정말 보인다(주소 · 안쪽 글) · 안에 옛 대화로 가는 단추 없음  ② 주소는 모음함 그대로 · 대화로 보낸 말 0
  *     ③ ✕ · Esc(초점이 시트에 있을 때 — 안쪽 화면의 창은 제 Esc 를 쓴다)로 닫히고 목록이 그대로다  ④ 줄 모양은 링크 줄과 같다(폭 가득 · 바탕 없음)
+ *     ⑦ 시트 안에서 대화로 가는 단추(계획서 [이어서 작성])도 시트가 아니라 화면 전체가 간다
  *     ⑤ 시트가 머리줄 · 아래 탭까지 덮는다  ⑥ 시트 안에서 결제로 가면 시트가 아니라 화면 전체가 결제로 간다
  * 휴대폰 폭에서만(1440 은 휴대폰 틀).
  */
 import { makePlanInPage } from "../ui-rules-make-plan.mjs";
+import { SEEN_TEXT } from "../ui-rules-seen-text.mjs";
 
 const UID = "syn-files-open";
 const BODY = "수제 도시락을 아파트 단지 앞에서 팔아요.";
@@ -49,8 +51,8 @@ export default async function filesOpenResult({ page, BASE, width, check, violat
       if (src !== `${tab}?planId=${encodeURIComponent(made.planId)}`) bad(`${kind} 줄이 다른 것을 열어요(${src})`);
       if (close === "button") {
         const inner = await page.$("[data-talk-sheet] iframe").then((el) => el.contentFrame()).catch(() => null);
-        const shown = await inner?.waitForFunction((text) => document.body.innerText.includes(text), { timeout: 15000 }, SHOWS[kind]).catch(() => null);
-        if (!shown) bad(`${kind} 시트 안에 결과가 없어요(${String(await inner?.evaluate(() => document.body.innerText).catch(() => "")).replace(/\s+/g, " ").slice(0, 60)})`);
+        const shown = await inner?.waitForFunction(`(${SEEN_TEXT})(document.body).includes(${JSON.stringify(SHOWS[kind])})`, { timeout: 15000 }).catch(() => null);
+        if (!shown) bad(`${kind} 시트 안에 결과가 없어요(${String(await inner?.evaluate(`(${SEEN_TEXT})(document.body)`).catch(() => "")).replace(/\s+/g, " ").slice(0, 60)})`);
         // 닫는 길은 시트의 ✕ 하나 — 안쪽 ‹ 는 시트 안에 옛 작업실 대화를 연다
         if (await inner?.$('button[aria-label^="대화로 돌아가기"]').catch(() => null)) bad(`${kind} 시트 안에 옛 대화로 가는 단추가 있어요`);
       }
@@ -81,6 +83,19 @@ export default async function filesOpenResult({ page, BASE, width, check, violat
     for (let spent = 0; spent < 12000 && !tops.includes("/plan/pay"); spent += 300) await sleep(300);
     if (!tops.includes("/plan/pay")) bad("시트 안에서 결제로 가면 결제 화면이 시트 안에 갇혀요");
     page.off("request", nav);
+  }
+  // ⑦ [이어서 작성] — 시트 안에 옛 작업실 대화가 들어앉지 않는다(결제 화면을 떠나 다시 모음함에서)
+  await page.goto(`${BASE}/plan/files`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => null);
+  if (await page.waitForSelector('[data-files-item="plan"]', { timeout: 15000 }).catch(() => null)) {
+    await page.click('[data-files-item="plan"]');
+    const frame = await page.waitForSelector("[data-talk-sheet] iframe", { timeout: 8000 }).then((el) => el.contentFrame()).catch(() => null);
+    const next = await frame?.waitForSelector('[data-sticky-continue] a', { timeout: 15000 }).catch(() => null);
+    if (!next) bad("검사 못 함: 계획서 시트에 [이어서 작성]이 없어요");
+    else {
+      await next.evaluate((el) => el.click());
+      const moved = await page.waitForFunction(() => window.location.pathname === "/plan/studio" && new URLSearchParams(window.location.search).get("tab") === "chat", { timeout: 12000 }).catch(() => null);
+      if (!moved) bad(`시트 안 [이어서 작성]이 화면 전체로 가지 않아요(${page.url().replace(BASE, "").slice(0, 80)})`);
+    }
   }
   page.off("request", watch);
   if (sent.length) bad(`결과를 눌렀는데 대화로 말을 보냈어요(${sent.join(" · ")})`);

@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { isTypingField } from "../../../components/use-dialog-focus";
 import styles from "./talk.module.css";
 
 /*
@@ -23,12 +24,13 @@ export function TalkResultSheet({ title, href, onClose }: { title: string; href:
     return () => {
       window.removeEventListener("pagehide", leave);
       const active = document.activeElement;
-      if (opener?.isConnected && (!active || active === document.body || node?.contains(active))) opener.focus({ preventScroll: true });
+      // 글 칸으로는 돌려주지 않는다 — 휴대폰 자판이 다시 올라온다
+      if (opener?.isConnected && !isTypingField(opener) && (!active || active === document.body || node?.contains(active))) opener.focus({ preventScroll: true });
     };
   }, []);
   return <>
     <button type="button" className={styles.scrim} aria-label="닫기" onClick={onClose} />
-    <section ref={box} className={styles.sheet} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} data-talk-sheet>
+    <section ref={box} className={styles.sheet} role="dialog" aria-label={title} tabIndex={-1} data-talk-sheet>
       <span className={styles.sheetHandle} aria-hidden="true" data-talk-sheet-handle />
       <header><strong>{title}</strong><button type="button" className={styles.close} aria-label="닫기" onClick={onClose}><X aria-hidden="true" /></button></header>
       <iframe src={href} title={title} />

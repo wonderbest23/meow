@@ -45,6 +45,7 @@ import { GUIDE_PARAM, journeyGuide, journeyGuideContext, readJourneyGuide } from
 import { PopMenu, type PopMenuItem } from "./PopMenu";
 import { BizMenu, PageSelect, ToolButton, type PageOption } from "./StudioBars";
 import { useInResultSheet } from "../../../components/result-sheet-gate";
+import { openOutsideSheet } from "../../../lib/talk/result-sheet";
 
 /*
  * 오른쪽 칸(계획서 · 홈페이지 · 사업 관리)은 그 칸을 처음 열 때 받는다 — 새 대화 첫 화면에는 필요 없는데 처음부터 함께 받아
@@ -209,6 +210,8 @@ export default function Studio() {
      * 링크로 온 것이면 그 링크의 값과 해시만 싣는다 — 탭을 그냥 누르면 모두 지운다(studioSwitchUrl).
      */
     const nextUrl = studioSwitchUrl(window.location.href, next, options.link);
+    // 결과물 시트 안에는 결과만 — 대화 칸은 시트를 연 창에서 연다(lib/talk/result-sheet.ts)
+    if (next === "chat" && openOutsideSheet(nextUrl)) return;
     if (nextUrl !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
       seenUrlTab.current = next;
       window.history.replaceState(null, "", nextUrl);
@@ -494,6 +497,7 @@ export default function Studio() {
     const url = new URL(window.location.href);
     if (url.searchParams.get("tab") !== next) {
       url.searchParams.set("tab", next);
+      if (next === "chat" && openOutsideSheet(url.href)) return;
       seenUrlTab.current = next;
       window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     }
