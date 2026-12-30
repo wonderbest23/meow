@@ -61,6 +61,8 @@ async function stretch(page, height, turns, most) {
 async function shoot(page, screen, planId) {
   const { name, path, press = [], cap = 7 } = screen;
   await page.setViewport(PHONE);
+  // 첫 로딩은 진짜 화면이 오면 사라진다 — 스크립트를 끄면 서버가 먼저 보낸 로딩이 그대로 남고, '움직임 줄이기'로 도는 그림을 같은 자리에 세운다(늘 새 탭이라 되돌리지 않는다)
+  if (screen.loading) { await page.setJavaScriptEnabled(false); await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]); }
   // 미리보기는 결제가 꺼져 있다 — 결제 화면만 '살 수 있음'으로 읽혀 그린다
   const mock = screen.payable ? await page.evaluateOnNewDocument(() => { const real = window.fetch; window.fetch = async (...args) => String(args[0]?.url ?? args[0]).includes("/api/plan/access") ? Response.json({ payable: true, authenticated: true }) : real(...args); }) : null;
   await page.goto("about:blank"); // 같은 주소에서 #만 바뀌면 새로 열리지 않아 앞 화면의 창이 남는다
@@ -75,11 +77,12 @@ async function shoot(page, screen, planId) {
   const at = await page.evaluate(() => location.pathname), status = answer?.status?.() ?? 0;
   if (answer?.error || status >= 400) return { name, path, error: answer?.error ?? `열리지 않음(${status})` };
   if (at !== path.split(/[?#]/)[0]) return { name, path, error: `다른 화면으로 넘어감(${at})` };
+  if (screen.loading && !(await page.evaluate(() => Boolean(document.querySelector("[data-first-loading]")?.checkVisibility())))) return { name, path, error: "로딩이 보이지 않음 — 서버가 첫 HTML 에 로딩을 보내지 않는다" };
   // 구른 자리로 모양을 정하는 화면 — 사진 · 글꼴이 다 온 뒤의 자리로 한 번 더 재게 한다(먼저 온 사진에 따라 값이 달랐다)
   await page.evaluate(async () => { await document.fonts.ready; for (const name of ["scroll", "resize"]) window.dispatchEvent(new Event(name)); });
   await sleep(150);
   const got = await page.evaluate(pageLook, clock.from), scene = await page.evaluate(talkScene), pictures = [];
-  if ((samples[name] && samples[name] !== shotOf(got)) || ((scene || (path === "/" && screen.guest)) && samples[TALK_SCENE] !== short(scene))) return { name, path, error: "우리 화면을 찍어 소개 화면 · 찾아보기에 거는 그림이 옛것이다 — node --import tsx scripts/preview/shoot-sample-media.mts <미리보기 주소>" };
+  if (!screen.loading && ((samples[name] && samples[name] !== shotOf(got)) || ((scene || (path === "/" && screen.guest)) && samples[TALK_SCENE] !== short(scene)))) return { name, path, error: "우리 화면을 찍어 소개 화면 · 찾아보기에 거는 그림이 옛것이다 — node --import tsx scripts/preview/shoot-sample-media.mts <미리보기 주소>" };
   // 그림 파일이 같은 이름으로 바뀌어도 안다
   got.sum += `\n${got.pictures.map((path) => `${path} ${looks[`public${path}`] ?? ""}`).sort().join("\n")}`;
   if (got.words.includes("페이지를 찾을 수 없어요")) return { name, path, error: "열리지 않음(없는 화면)" };

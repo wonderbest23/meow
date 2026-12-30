@@ -1,105 +1,53 @@
 /*
  * 앱 첫 로딩(components/first-loading.tsx). 숫자 · 색은 우리 것 표(lib/look/ours.json 의 firstLoading)에서 var(--fl-…)로만 받는다(시험 first-loading).
- * 층: 바탕색 → CSS 별빛(첫 그림과 함께 바로) → 우주 그림(받아지면 서서히, 다가옴) → 가운데서 다가오는 별(우주 속으로 들어가는 느낌)
- *     → 바깥 궤도(옅은 원 + 천천히 거꾸로 도는 점) → 둥근 게이지(로고 둘레를 도는 빛, 꼬리가 옅어진다) → 로고(세로 50%).
+ * 층은 셋뿐, 아래부터: 빛(그림 하나가 로고 둘레를 돈다) → 별 몇 점 → 로고(세로 50%). 고리 · 점 · 줄을 그림 위에 덧그리지 않는다.
  * 모든 층이 화면에 고정(position: fixed / absolute)이라 그림이 늦게 와도 아무것도 밀리지 않는다.
- * 도는 층은 모두 --loading-t(사라지는 사본이 넘겨받는 '지금까지 흐른 시간', 없으면 0)만큼 앞당겨 시작한다 — 사본이 처음 각도로 튀지 않는다.
+ * 움직임은 --loading-t(사라지는 사본이 넘겨받는 '지금까지 흐른 시간', 없으면 0)만큼 앞당겨 시작한다 — 사본이 처음 각도로 튀지 않는다.
  */
 .root { position: fixed; inset: 0; z-index: 1000; overflow: hidden; background: var(--fl-bg); pointer-events: none; contain: strict; }
-.root[data-first-loading-ghost] { transition: opacity var(--fl-out) ease-out; }
-.root[data-leaving] { opacity: 0; }
 
-/* 그림이 오기 전에도 비어 보이지 않게 — 작은 별 몇 겹(그라데이션만, 내려받기 없음) */
+/*
+ * 그림이 오기 전에도 비어 보이지 않게 — 내려받기 없는 작은 별. 빛 위에 둔다: 빛 그림은 비치지 않는 네모라 별을 덮으면 네모째 돌며 별을 껐다 켰다 한다.
+ * 빛이 옅은 위아래(세로 22% 위 · 79% 아래)에만 둔다
+ */
 .stars {
   position: absolute; inset: 0;
   background-image:
-    radial-gradient(1px 1px at 12% 18%, var(--fl-star), transparent),
-    radial-gradient(1px 1px at 72% 12%, var(--fl-star-dim), transparent),
-    radial-gradient(1.5px 1.5px at 38% 34%, var(--fl-star), transparent),
-    radial-gradient(1px 1px at 86% 41%, var(--fl-star-dim), transparent),
-    radial-gradient(1px 1px at 22% 63%, var(--fl-star-dim), transparent),
-    radial-gradient(1.5px 1.5px at 64% 72%, var(--fl-star), transparent),
-    radial-gradient(1px 1px at 8% 88%, var(--fl-star), transparent),
-    radial-gradient(1px 1px at 52% 92%, var(--fl-star-dim), transparent);
-  background-size: 100% 100%;
+    radial-gradient(1.5px 1.5px at 12% 18%, var(--fl-star) 30%, transparent),
+    radial-gradient(1.5px 1.5px at 72% 9%, var(--fl-star-dim) 30%, transparent),
+    radial-gradient(2px 2px at 38% 13%, var(--fl-star-dim) 30%, transparent),
+    radial-gradient(1.5px 1.5px at 91% 22%, var(--fl-star) 30%, transparent),
+    radial-gradient(1.5px 1.5px at 55% 4%, var(--fl-star) 30%, transparent),
+    radial-gradient(1.5px 1.5px at 16% 79%, var(--fl-star-dim) 30%, transparent),
+    radial-gradient(2px 2px at 69% 84%, var(--fl-star) 30%, transparent),
+    radial-gradient(1.5px 1.5px at 8% 91%, var(--fl-star) 30%, transparent),
+    radial-gradient(1.5px 1.5px at 47% 95%, var(--fl-star-dim) 30%, transparent),
+    radial-gradient(1.5px 1.5px at 88% 93%, var(--fl-star-dim) 30%, transparent);
 }
 
-.space {
-  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%;
-  transform-origin: 50% 50%;
-  /* 스크립트 없이 — 처음 잠깐 별빛만 보이다 그림이 서서히 겹친다(그림이 늦으면 그 자리에 바로 뜬다) */
-  animation: appear var(--fl-in) ease-out both, drift var(--fl-drift-period) ease-in-out var(--fl-in) infinite alternate;
+/* 빛 — 로고 한가운데가 중심. 스크립트 없이 서서히 뜨고(느린 회선에서는 스크립트보다 그림이 먼저 온다), 그림째 돈다 */
+.light {
+  position: absolute; top: 50%; left: 50%; width: var(--fl-light); height: var(--fl-light);
+  margin: calc(var(--fl-light) / -2) 0 0 calc(var(--fl-light) / -2);
+  animation: appear var(--fl-in) ease-out var(--loading-t, 0s) both;
 }
+.light img { display: block; width: 100%; height: 100%; animation: gaugeTurn var(--fl-turn) linear var(--loading-t, 0s) infinite; will-change: transform; }
 
-/* 다가오는 별 — 가운데 가까이에서 작게 태어나 바깥으로 커지며 지나간다. 세 겹이 1/3 주기씩 어긋나 끊기지 않는다 */
-.warp {
-  position: absolute; inset: 0; transform-origin: 50% 50%; opacity: 0;
-  background-image:
-    radial-gradient(1px 1px at 41% 43%, var(--fl-warp-star), transparent),
-    radial-gradient(1px 1px at 58% 40%, var(--fl-warp-star-dim), transparent),
-    radial-gradient(1.5px 1.5px at 63% 55%, var(--fl-warp-star), transparent),
-    radial-gradient(1px 1px at 37% 58%, var(--fl-warp-star), transparent),
-    radial-gradient(1px 1px at 52% 64%, var(--fl-warp-star-dim), transparent),
-    radial-gradient(1px 1px at 46% 35%, var(--fl-warp-star-dim), transparent),
-    radial-gradient(1.5px 1.5px at 69% 47%, var(--fl-warp-star-dim), transparent),
-    radial-gradient(1px 1px at 31% 49%, var(--fl-warp-star), transparent);
-  animation: warp var(--fl-warp-period) cubic-bezier(.45, 0, .9, .55) var(--loading-t, 0s) infinite;
-  will-change: transform, opacity;
-}
-.warp + .warp { rotate: 117deg; animation-delay: calc(var(--loading-t, 0s) - var(--fl-warp-period) / 3); }
-.warp + .warp + .warp { rotate: 236deg; animation-delay: calc(var(--loading-t, 0s) - var(--fl-warp-period) * 2 / 3); }
-
-/* 바깥 궤도 — 옅은 원 위를 작은 점 하나가 천천히 거꾸로 돈다(깊이) */
-.orbit {
-  position: absolute; top: 50%; left: 50%; width: var(--fl-orbit); height: var(--fl-orbit);
-  margin: calc(var(--fl-orbit) / -2) 0 0 calc(var(--fl-orbit) / -2);
-  border-radius: 50%; box-shadow: inset 0 0 0 1px var(--fl-orbit-line);
-  animation: gaugeTurn var(--fl-orbit-period) linear var(--loading-t, 0s) infinite reverse;
-}
-.orbit::after {
-  content: ""; position: absolute; top: calc(var(--fl-orbit-dot) / -2); left: 50%; width: var(--fl-orbit-dot); height: var(--fl-orbit-dot);
-  margin-left: calc(var(--fl-orbit-dot) / -2); border-radius: 50%; background: var(--fl-ring-fill); box-shadow: 0 0 var(--fl-ring-blur) var(--fl-ring-glow);
-}
-
-/* 둥근 게이지 — 옅은 바탕 원(ring) 위를 빛나는 호(arc)가 로고 둘레로 돈다. 호는 머리가 밝고 꼬리가 옅어진다 */
-.ring {
-  position: absolute; top: 50%; left: 50%; width: var(--fl-ring); height: var(--fl-ring);
-  margin: calc(var(--fl-ring) / -2) 0 0 calc(var(--fl-ring) / -2);
-  border-radius: 50%; box-shadow: inset 0 0 0 var(--fl-ring-w) var(--fl-ring-track);
-}
-.arc { position: absolute; inset: 0; border-radius: 50%; animation: gaugeTurn var(--fl-ring-period) linear var(--loading-t, 0s) infinite; will-change: transform; }
-.arc::before {
-  content: ""; position: absolute; inset: 0; border-radius: 50%;
-  background: conic-gradient(from 0turn, transparent 0turn, transparent var(--fl-ring-gap), var(--fl-ring-fill) 1turn);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--fl-ring-w) - .5px), black calc(100% - var(--fl-ring-w)));
-  mask: radial-gradient(farthest-side, transparent calc(100% - var(--fl-ring-w) - .5px), black calc(100% - var(--fl-ring-w)));
-}
-/* 호의 머리 — 빛 번짐이 있는 작은 점(위쪽 가운데, 호와 같이 돈다) */
-.arc::after {
-  content: ""; position: absolute; top: calc((var(--fl-ring-w) - var(--fl-ring-head)) / 2); left: 50%; width: var(--fl-ring-head); height: var(--fl-ring-head);
-  margin-left: calc(var(--fl-ring-head) / -2); border-radius: 50%; background: var(--fl-ring-fill); box-shadow: 0 0 var(--fl-ring-blur) var(--fl-ring-glow);
-}
-
-/* 로고 — 블랙홀 그림자 한가운데. 앱 시작 화면과 같은 크기 · 같은 자리 */
+/* 로고 — 그림자 한가운데. 앱 시작 화면과 같은 크기 · 같은 자리 */
 .mark { position: absolute; top: 50%; left: 50%; width: var(--fl-mark); height: var(--fl-mark); transform: translate(-50%, -50%); }
+
+/* 진짜 화면이 오면 — 빛 속으로 들어가듯 커지며 사라진다 */
+.root[data-first-loading-ghost], .root[data-first-loading-ghost] .light { transition: opacity var(--fl-out) ease-out, transform var(--fl-out) ease-in; }
+.root[data-leaving] { opacity: 0; }
+.root[data-leaving] .light { transform: scale(var(--fl-into)); }
 
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 @keyframes appear { from { opacity: 0; } to { opacity: 1; } }
-@keyframes drift { from { transform: scale(1); } to { transform: scale(var(--fl-drift)); } }
-/* 게이지 · 궤도가 도는 키프레임 — 글 옆 작은 대기 표시(PlanLoading 의 loadingSpin)와 다른, 첫 로딩 그림의 한 부분. 시험 empty-state 가 이 하나만 이름 붙여 예외로 둔다 */
+/* 빛이 도는 키프레임 — 글 옆 작은 대기 표시(PlanLoading 의 loadingSpin)와 다른, 첫 로딩 그림의 한 부분. 시험 empty-state 가 이 하나만 이름 붙여 예외로 둔다 */
 @keyframes gaugeTurn { to { transform: rotate(360deg); } }
-@keyframes warp {
-  0% { transform: scale(var(--fl-warp-from)); opacity: 0; }
-  18% { opacity: 1; }
-  78% { opacity: 1; }
-  100% { transform: scale(var(--fl-warp-to)); opacity: 0; }
-}
 
-/* 움직임 줄이기 — 그림 · 게이지 · 궤도는 그 자리에 멈추고(바로 보임), 다가오는 별은 보이지 않는다 */
+/* 움직임 줄이기 — 빛은 그 자리에 멈춘 채 바로 보인다 */
 @media (prefers-reduced-motion: reduce) {
-  .space { animation: none; transition: none; }
-  .warp { animation: none; }
-  .orbit { animation: none; }
-  .arc { animation: none; }
+  .light, .light img { animation: none; }
 }

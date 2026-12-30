@@ -45,6 +45,7 @@ rule("나 손님 화면은 하나도 빠지지 않는다", () => {
   assert.equal(never.length, 0, `한 번도 점검을 지나지 않은 화면 — ${never.join(" · ")}`);
   // 처음 온 손님이 보는 화면은 로그인하면 볼 수 없다 — 로그인한 채로만 찍어 첫 화면 · 로그인 화면을 한 번도 점검하지 못했다(2026-12-29)
   for (const path of ["/", "/account", "/plan/talk", "/plan/my"]) assert.equal((T.screens as Array<{ path: string; guest?: boolean }>).some(one => one.path === path && one.guest), true, `${path}: 로그인하지 않은 손님의 화면도 찍는다`);
+  assert.ok((T.screens as Array<{ path: string; guest?: boolean; loading?: boolean }>).some(one => one.loading && one.guest && one.path === "/"), "첫 로딩도 점검한다 — 스쳐 가는 화면이라 한 번도 안 찍혀 사장님이 먼저 보셨다(2026-12-30)");
 });
 
 rule("다 기준은 시험이나 눈 어느 쪽이 보는지 적혀 있다", () => {
