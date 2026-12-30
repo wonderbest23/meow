@@ -1,0 +1,13 @@
+{
+  "_": "동의할 것이 하나뿐인 화면의 값(2026-12-30 사장님: \"디자인도 한줄 깔끔하게딱 나오게해 … GPT그대로카피해버려\"). ChatGPT 휴대폰 화면을 375×812 · 밝은 화면에서 잰 값 그대로다. 앱의 다른 단추(작은 모서리 네모 · 높이 44)와 일부러 다르다 — 이 표를 쓰는 부품은 components/ai-consent/AiConsentAsk.tsx 하나. 시험: scripts/rule-consent-one-tap.test.ts",
+  "source": {
+    "page": "chatgpt.com/auth/login — 머리 로고 왼쪽 위 · 제목 · 넓은 단추 줄 · 아래 작은 밑줄 링크 둘",
+    "sheet": "chatgpt.com 쿠키 동의 창 — 한 덩어리 글 · 거절(가는 테) 위 · 동의(검정) 아래",
+    "measured": "2026-12-30"
+  },
+  "side": "24px",
+  "title": { "size": "30px", "line": "36px", "weight": "400", "gap": "64px" },
+  "line": { "size": "14px", "line": "21px", "most": 32 },
+  "button": { "height": "52px", "radius": "999px", "size": "16px", "weight": "500", "gap": "12px" },
+  "link": { "_": "잰 값은 12 — 우리 앱의 가장 작은 글자가 13 이라 13 으로 둔다", "size": "13px", "gap": "40px" }
+}

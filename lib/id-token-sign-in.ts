@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { accountConsentStore } from "./consent/ai-consent-server";
+import { readAccountConsent, recordLoginConsent } from "./consent/ai-consent-service";
 import { claimGuestProjects, createServerAuthClient, currentGuestHash, setAccountSession } from "./account-auth";
 import { getServerSupabase } from "./persistence";
 import { PLATFORM_POLICY_VERSION } from "./platform-legal/domain";
@@ -19,7 +21,7 @@ import { idTokenHasNonce } from "./id-token-nonce";
 const LABEL = { google: "구글", apple: "애플" } as const;
 const CODE = { google: "GOOGLE_LOGIN_FAILED", apple: "APPLE_LOGIN_FAILED" } as const;
 
-export async function signInWithProviderIdToken(provider: "google" | "apple", token: string, remember: boolean | undefined, nonce?: string) {
+export async function signInWithProviderIdToken(provider: "google" | "apple", token: string, remember: boolean | undefined, nonce?: string, lineShown = false) {
   const label = LABEL[provider], code = CODE[provider], tag = `[auth-${provider}]`;
   try {
     const previousGuestHash = await currentGuestHash();
@@ -69,6 +71,9 @@ export async function signInWithProviderIdToken(provider: "google" | "apple", to
           if (error) console.error(`${tag} 동의 기록 실패:`, error.message);
         });
     }
+
+    // AI 국외 이전 동의 — 로그인 화면의 한 줄을 보고 누른 로그인이면 계정에 남긴다. 못 남겨도 로그인은 그대로(대화에 들어갈 때 묻는다)
+    if (lineShown) await recordLoginConsent(accountConsentStore(), { id: user.id, saved: readAccountConsent(user.app_metadata) }, new Date()).catch(() => false);
 
     await claimGuestProjects(user.id, previousGuestHash);
     if ((await setAccountSession(result.data.session, remember ?? true)) === "second_factor") return NextResponse.json({ authenticated: false, secondFactor: true, next: SECOND_FACTOR_PATH });

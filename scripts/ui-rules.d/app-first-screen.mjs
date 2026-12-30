@@ -127,7 +127,7 @@ export default async function appFirstScreen({ page: shared, BASE, width, mobile
       // 동의 기록이 없는 계정은 대화 화면 앞에서 AI 동의 단계를 한 번 거친다(scripts/ui-rules.d/ai-consent-step.mjs 가 그 화면을 본다) — 여기서는 동의하고, 가려던 곳에 닿는지까지 본다
       if (path === CONSENT_STEP) {
         await signed.page.waitForSelector("[data-ai-consent-step=ask]", { timeout: 20000 }).catch(() => {});
-        await signed.page.evaluate(() => { document.querySelector("[data-ai-consent-step] input[type=checkbox]")?.click(); document.querySelector("[data-ai-consent-step-agree]")?.click(); }).catch(() => {});
+        await signed.page.evaluate(() => { document.querySelector("[data-ai-consent-step-agree]")?.click(); }).catch(() => {});
         path = "";
         for (let i = 0; i < 30 && path !== want; i++) { await sleep(500); path = await signed.page.evaluate("location.pathname").catch(() => ""); }
         if (path === CONSENT_STEP) at(label, "동의했는데 동의 단계에 그대로 있어요");

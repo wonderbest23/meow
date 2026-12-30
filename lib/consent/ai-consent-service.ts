@@ -11,6 +11,8 @@ import { AI_CONSENT_VERSION } from "./ai-routes";
  */
 /** runs: 이 계정이 동의 뒤 시작한 대행 작업 번호(최근 몇 개) — 철회하면 이 작업들을 멈춘다(작업 서버는 계정마다 한 번에 하나만 돌린다) */
 export type AccountConsent = { version: string; agreedAt: string; runs?: string[] } | null;
+/** 손님이 동의를 끈 기록 — 지우지 않고 남긴다. 간편 로그인(recordLoginConsent)이 끈 동의를 다시 켜지 않게(2026-12-30). 문구 버전이 아니라 어디서도 동의로 읽히지 않는다 */
+export const AI_CONSENT_WITHDRAWN = "withdrawn";
 export const CONSENT_RUNS_KEPT = 8;
 export type AccountConsentStore = { read(userId: string): Promise<AccountConsent>; write(userId: string, value: AccountConsent): Promise<boolean> };
 export type ConsentWho = { subject: string | null; userId: string | null };
@@ -55,25 +57,34 @@ export async function recordSignupConsent(store: AccountConsentStore, userId: st
   return store.write(userId, { version: AI_CONSENT_VERSION, agreedAt: now.toISOString() }).catch(() => false);
 }
 
+/**
+ * 간편 로그인(구글 · 카카오)에서 받은 동의 — 로그인 화면의 한 줄을 보고 누른 로그인만 여기로 온다(lib/consent/login-line.ts loginLineShown).
+ * 이미 지금 문구로 동의했으면 처음 때를 지키고, 손님이 끈 동의는 건드리지 않는다(다시 켜는 일은 손님이 직접).
+ */
+export async function recordLoginConsent(store: AccountConsentStore, account: { id: string; saved: AccountConsent }, now: Date): Promise<boolean> {
+  if (!account.id || account.saved?.version === AI_CONSENT_VERSION || account.saved?.version === AI_CONSENT_WITHDRAWN) return false;
+  return store.write(account.id, { version: AI_CONSENT_VERSION, agreedAt: now.toISOString() }).catch(() => false);
+}
+
 /** 대행 작업을 시작했을 때 — 계정 기록에 작업 번호를 남긴다(철회할 때 멈출 목록). 기록이 없으면(동의 전) 남기지 않는다 */
 export async function rememberConsentRun(store: AccountConsentStore, userId: string, runId: string): Promise<void> {
   const saved = await store.read(userId).catch(() => null);
-  if (!saved) return;
+  if (!saved || saved.version === AI_CONSENT_WITHDRAWN) return;
   const runs = [...(saved.runs ?? []).filter((id) => id !== runId), runId].slice(-CONSENT_RUNS_KEPT);
   await store.write(userId, { ...saved, runs }).catch(() => false);
 }
 
 /**
- * 철회 — 이 계정이 돌리는 대행 작업을 기존 멈추기 길(stopAgentRun)로 멈추고, 계정 기록을 지운다. 쿠키는 라우트가 지운다.
+ * 철회 — 이 계정이 돌리는 대행 작업을 기존 멈추기 길(stopAgentRun)로 멈추고, 계정 기록을 끈 기록(AI_CONSENT_WITHDRAWN · 끈 때)으로 바꾼다. 쿠키는 라우트가 지운다.
  * 그 뒤 AI 길(대화 · 새 대행 시작 · 승인 답하기)은 서버 문에서 다시 막힌다. 이미 끝난 작업은 멈추기가 실패해도 괜찮다.
  */
-export async function withdrawConsent(who: ConsentWho, store: AccountConsentStore, stopRun?: (runId: string) => Promise<unknown>): Promise<{ status: ConsentStatus; accountCleared: boolean; stopped: string[] }> {
+export async function withdrawConsent(who: ConsentWho, store: AccountConsentStore, stopRun?: (runId: string) => Promise<unknown>, now: Date = new Date()): Promise<{ status: ConsentStatus; accountCleared: boolean; stopped: string[] }> {
   const stopped: string[] = [];
   if (who.userId) {
     const saved = await store.read(who.userId).catch(() => null);
     for (const runId of saved?.runs ?? []) { await stopRun?.(runId).catch(() => null); stopped.push(runId); }
   }
-  const accountCleared = who.userId ? await store.write(who.userId, null).catch(() => false) : true;
+  const accountCleared = who.userId ? await store.write(who.userId, { version: AI_CONSENT_WITHDRAWN, agreedAt: now.toISOString() }).catch(() => false) : true;
   return { status: { agreed: false, version: AI_CONSENT_VERSION, agreedAt: null, account: Boolean(who.userId) }, accountCleared, stopped };
 }
 

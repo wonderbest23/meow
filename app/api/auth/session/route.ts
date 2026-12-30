@@ -6,6 +6,9 @@ import { isSameOriginRequest } from "../../../../lib/http/same-origin";
 import { authErrorMessage } from "../../../../lib/auth-error-message";
 import { guestIntakeOpen } from "../../../../lib/plan-builder/intake-login";
 import { SECOND_FACTOR_PATH } from "../../../../lib/account-protection";
+import { accountConsentStore } from "../../../../lib/consent/ai-consent-server";
+import { readAccountConsent, recordLoginConsent } from "../../../../lib/consent/ai-consent-service";
+import { AI_LOGIN_LINE_COOKIE, AI_LOGIN_LINE_PATH, loginLineMark, loginLineShown } from "../../../../lib/consent/login-line";
 
 function privateJson(body: unknown, init?: ResponseInit) {
   const response = NextResponse.json(body, init);
@@ -32,9 +35,19 @@ export async function POST(request: Request) {
     if (result.data.user.email && !result.data.user.email_confirmed_at) {
       return privateJson({ error: { code: "EMAIL_NOT_CONFIRMED", message: "확인 메일의 링크로 이메일을 인증해 주세요." } }, { status: 403 });
     }
-    await claimGuestProjects(result.data.user.id, previousGuestHash);
-    if ((await setAccountSession(result.data.session)) === "second_factor") return privateJson({ authenticated: false, secondFactor: true, next: SECOND_FACTOR_PATH });
-    return privateJson({ authenticated: true, email: result.data.user.email ?? null });
+    // 카카오 — 로그인 화면의 한 줄(AI 국외 이전 동의)을 보고 떠났다는 표시(단추가 남긴 쿠키 — loginLineCookie)가 있으면 계정에 남기고, 표시는 쓰고 지운다. 이메일 링크로 온 로그인은 아니다
+    const user = result.data.user, line = loginLineMark(request.headers.get("cookie"));
+    if (user.app_metadata?.provider === "kakao" && loginLineShown(request.headers.get("user-agent"), line)) {
+      await recordLoginConsent(accountConsentStore(), { id: user.id, saved: readAccountConsent(user.app_metadata) }, new Date()).catch(() => false);
+    }
+    await claimGuestProjects(user.id, previousGuestHash);
+    const done = (body: unknown) => {
+      const response = privateJson(body);
+      if (line) response.cookies.set(AI_LOGIN_LINE_COOKIE, "", { path: AI_LOGIN_LINE_PATH, maxAge: 0 });
+      return response;
+    };
+    if ((await setAccountSession(result.data.session)) === "second_factor") return done({ authenticated: false, secondFactor: true, next: SECOND_FACTOR_PATH });
+    return done({ authenticated: true, email: user.email ?? null });
   } catch (error) {
     const linking = accountLinkError(error);
     if (linking) return privateJson({ error: { code: linking.code, message: linking.message } }, { status: linking.status });

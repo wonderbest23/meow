@@ -97,29 +97,19 @@ async function main() {
     assert.equal(low(more.color), low(S.link)); assert.equal(more["text-decoration"]?.split(" ")[0], "underline");
   });
 
-  await rule("X-09 동의 시트 단추 — 승인 카드 단추 줄(반반 · 사이 8 · 44 네모 · 17): 왼 [동의하지 않음] #F4F4F4/#DB1A1D 보통 · 오른 [동의하고 시작] #000/#FFF 굵게 · 위 26", () => {
-    const css = read("components/ai-consent/ai-consent.module.css"), host = read("components/ai-consent/AiConsentHost.tsx"), S = V.consentSheet;
-    const actions = decl(css, ".actions"), button = decl(css, ".actions button"), no = decl(css, ".actions .no"), yes = decl(css, ".actions .yes");
-    assert.equal(actions["grid-template-columns"], "1fr 1fr"); assert.equal(actions.gap, px(S.buttonGap)); assert.equal(actions["margin-top"], px(S.buttonsTop));
-    assert.equal(button.height, px(S.button)); assert.equal(button["border-radius"], E.button.radius);
-    assert.ok(host.includes("className={`${theme.tokens} ${styles.sheet}`}"), "시트가 토큰을 입는다 — 화면 틀 밖(body)이라 안 입으면 모서리 토큰이 빈다");
-    // [확인]은 아래에 붙은 단추 줄(.foot)에 있다 — 내용만 스크롤(scripts/ui-rules.d/sheet-open-top.mjs ③)
-    const strong = decl(css, ".sheet.sheet .actions :is(.no, .yes), .sheet.sheet .foot .single");
-    assert.equal(strong["border-radius"], `${E.button.radius} !important`, "작은 모서리 — 사이트 전역 단추 규칙(모서리 12 · !important)보다 센 선택자로");
-    assert.equal(decl(css, ".sheet.sheet .actions .no")["font-weight"], `${S.no.weight} !important`, "거절 굵기 — 전역 단추 규칙(700 · !important)보다 세게");
-    assert.equal(decl(css, ".sheet.sheet .actions .yes")["font-weight"], `${S.yes.weight} !important`); assert.equal(button["font-size"], px(S.buttonText));
-    assert.equal(low(no.background), low(S.no.background)); assert.equal(low(no.color), low(S.no.color)); assert.equal(no["font-weight"], String(S.no.weight));
-    assert.equal(low(yes.background), low(S.yes.background)); assert.equal(low(yes.color), low(S.yes.color)); assert.equal(yes["font-weight"], String(S.yes.weight));
-    const ask = host.slice(host.indexOf("styles.actions"), host.indexOf("</div>", host.indexOf("styles.actions")));
-    assert.ok(ask.indexOf("data-ai-consent-decline") > 0 && ask.indexOf("data-ai-consent-decline") < ask.indexOf("data-ai-consent-agree"), "왼쪽 거절(동의하지 않음) · 오른쪽 실행(동의하고 시작) 순서가 아니에요");
+  await rule("X-09 동의 시트 단추 — 동의 단계 화면과 같은 부품(모양은 lib/look/consent-ask.json — scripts/rule-consent-one-tap.test.ts). 아래에 붙은 줄에 있고 시트가 토큰을 입는다", () => {
+    const host = read("components/ai-consent/AiConsentHost.tsx"), ask = read("components/ai-consent/AiConsentAsk.tsx");
+    assert.ok(host.includes("className={`${theme.tokens} ${styles.sheet}`}"), "시트가 토큰을 입는다 — 화면 틀 밖(body)이라 안 입으면 색 토큰이 빈다");
+    // 단추는 아래에 붙은 단추 줄(.foot)에 있다 — 내용만 스크롤(scripts/ui-rules.d/sheet-open-top.mjs ③)
+    assert.match(host, /<div className=\{styles\.foot\}>\s*<AiConsentButtons place="sheet"/); assert.match(host, /<div className=\{styles\.foot\}>\s*<AiConsentDone place="sheet"/);
+    assert.ok(ask.indexOf("data-ai-consent-decline") > 0 && ask.indexOf("data-ai-consent-decline") < ask.indexOf('"data-ai-consent-agree"'), "거절이 위 · 동의가 아래(잰 화면의 순서)");
   });
 
-  await rule("X-09 '아니요' 뒤 안내 — 번호 단계(번호 원 20 #F2F2F2 · 사이 8) · [확인] 검정 네모 48", () => {
+  await rule("X-09 '아니요' 뒤 안내 — 번호 단계(번호 원 20 #F2F2F2 · 사이 8) ", () => {
     const css = read("components/ai-consent/ai-consent.module.css"), host = read("components/ai-consent/AiConsentHost.tsx"), S = V.consentSheet;
     assert.match(host, /<ol className=\{styles\.steps\}/, "목록이 번호 단계가 아니에요");
-    const steps = decl(css, ".steps"), no = decl(css, ".stepNo"), single = decl(css, ".single");
+    const steps = decl(css, ".steps"), no = decl(css, ".stepNo");
     assert.equal(steps.gap, px(S.stepGap)); assert.equal(no.width, px(S.step)); assert.equal(low(no.background), low(S.stepBackground)); assert.equal(no["border-radius"], "50%");
-    assert.equal(single.height, px(S.single)); assert.equal(low(single.background), low(S.yes.background)); assert.equal(single["border-radius"], E.button.radius);
   });
 
   if (failures.length) { console.log(`\n${failures.length} failed`); process.exit(1); }

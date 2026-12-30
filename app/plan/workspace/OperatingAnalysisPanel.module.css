@@ -25,7 +25,6 @@
 @media (max-width: 600px) {
   .evidence > div { grid-template-columns: 1fr; gap: 4px; }
   .preview { padding: 20px; }
-  .preview .check { font-size: .875rem; }
 }
 
 /* 체크 줄은 누르는 자리 — PC 36px · 휴대폰 44px. 설명은 legend 바로 아래 8px(PC 점검 2026-10-24) */

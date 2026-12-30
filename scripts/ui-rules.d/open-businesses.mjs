@@ -74,7 +74,7 @@ export default async function openBusinesses({ page, BASE, width, mobile, violat
     await tap("[data-open-take]");
     // 처음 쓰는 계정은 AI 동의를 먼저 지난다 — 지나도 가져온 글이 남아 있어야 한다
     const first = await until("대화 화면이나 AI 동의", () => page.evaluate(() => (document.querySelector("[data-ai-consent-step=ask]") ? "ask" : document.querySelector("[data-talk-composer] textarea") ? "talk" : null)));
-    if (first === "ask") { await tap("[data-ai-consent-step] input[type=checkbox]"); await sleep(200); await tap("[data-ai-consent-step-agree]"); }
+    if (first === "ask") { await tap("[data-ai-consent-step-agree]"); }
     const draft = await until("대화 입력창의 초안", () => page.evaluate(() => document.querySelector("[data-talk-composer] textarea")?.value || null));
     if (!draft.includes(NAME)) fail(`초안에 사업 이름이 없어요: ${draft.slice(0, 40)}`);
     if (await page.evaluate(() => /open=|%/.test(location.search))) fail("주소에 초안 표시가 남았어요");

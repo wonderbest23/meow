@@ -62,10 +62,9 @@ async function main() {
     const held: HTTPRequest[] = [];
     const onRequest = (request: HTTPRequest) => { if (hold && request.method() === "POST" && new URL(request.url()).pathname === "/api/talk") held.push(request); else void request.continue(); };
     page.on("request", onRequest);
-    // 동의 기록이 없는 계정이면 대화 화면 대신 동의 단계(/account/ai-consent)가 먼저 뜬다(2026-12-06) — 체크하고 동의하면 대화 화면으로 돌아온다
+    // 동의 기록이 없는 계정이면 대화 화면 대신 동의 단계(/account/ai-consent)가 먼저 뜬다(2026-12-06) — 동의하면 대화 화면으로 돌아온다
     if (await page.waitForSelector("[data-ai-consent-step=ask]", { timeout: 6000 }).catch(() => null)) {
       await shot("참고-AI동의단계");
-      await page.evaluate(() => document.querySelector<HTMLInputElement>("[data-ai-consent-step] input[type=checkbox]")?.click());
       await page.evaluate(() => document.querySelector<HTMLButtonElement>("[data-ai-consent-step-agree]")?.click());
       await until("대화 화면으로 돌아옴", () => page.evaluate(() => location.pathname.startsWith("/plan/talk") && !!document.querySelector("[data-talk-composer] textarea")));
     }

@@ -7,6 +7,7 @@ import { AI_CONSENT_COOKIE, AI_CONSENT_VERSION, aiConsentEntryScreen } from "./a
  *   로그인한 계정이 대화 화면(lib/consent/ai-routes.ts 의 AI_CONSENT_ENTRY_SCREENS)에 들어오는데 이 기기에 동의 쿠키가 없으면,
  *   화면에 들어가기 전에 서버가 보낸다: 동의 확인 길(/api/consent/ai/step) → 계정 기록이 있으면 쿠키를 다시 만들고 가려던 곳으로(가입 양식에서 동의한 계정),
  *   없으면 한 화면짜리 동의 단계(/account/ai-consent — 가입 양식의 동의 목록과 같은 생김새)로.
+ *   2026-12-30 부터 구글 · 카카오 로그인은 로그인 화면의 한 줄로 이미 기록이 있어(lib/consent/login-line.ts) 이 화면을 보지 않는다. 남는 사람: 아이폰 앱 · 가입 양식에서 고르지 않은 이메일 계정 · 동의를 끈 계정 · 기록 없이 이미 로그인해 있던 계정.
  *   동의하면 가려던 곳으로, 동의하지 않으면 'AI 없이 할 수 있는 것' 안내 뒤 가려던 곳으로. 대화 화면 위에 시트로 묻지 않는다.
  * 판단은 서버 문(middleware.ts)에서 — 앱(OneulstartApp) · 웹 · 간편 가입 · 이메일 가입 · 기존 계정 모두 같은 길로 지난다.
  * 이 판단은 '보내기'만 한다. AI 길을 여는 일은 없다(AI 길의 문은 lib/consent/ai-consent-gate.ts 의 서명 쿠키 하나 그대로 — 건너뛰기 표시로는 열리지 않는다).
@@ -102,14 +103,11 @@ export function aiConsentSheetReason(state: { viaSetting: boolean; account: bool
  * 동의 단계의 [동의하고 시작]을 눌렀을 때 — 아무 일도 안 하는 칸은 없다(scripts/rule-no-silent-press.test.ts).
  *   loading     안내를 아직 못 받았다 — 단추를 그리지 않는다(누를 수 없다)
  *   saving      저장 중 — 단추 글이 '저장하고 있어요'로 바뀌어 있다
- *   need_check  칸이 비었다 — 칸 바로 아래 안내 한 줄 + 동그라미를 빨갛게 · 누를 때마다 다시 보인다
- *               (동의는 손님이 칸을 직접 눌러야 한다 — scripts/ui-rules.d/ai-consent-step.mjs '체크 없이 누르면 안내 한 줄(통과 없음)')
  *   save        동의 기록 → 가려던 곳으로
- * 2026-12-07 운영 iOS: 칸을 체크하지 않고 눌렀는데 반응이 없어 보였다(안내가 요약 아래 · 단추 위에 작게만 떴고, 다시 눌러도 그대로였다).
+ * 체크 칸은 없다(2026-12-30 사장님) — 동의할 것이 하나뿐이고 단추 이름이 그 동의다. 예전에는 칸을 비우고 누르면 멈춰, 두 번 누르게 했다.
  */
-export type AiConsentAgreePress = "loading" | "saving" | "need_check" | "save";
-export function aiConsentAgreePress(state: { ready: boolean; busy: boolean; checked: boolean }): AiConsentAgreePress {
+export type AiConsentAgreePress = "loading" | "saving" | "save";
+export function aiConsentAgreePress(state: { ready: boolean; busy: boolean }): AiConsentAgreePress {
   if (!state.ready) return "loading";
-  if (state.busy) return "saving";
-  return state.checked ? "save" : "need_check";
+  return state.busy ? "saving" : "save";
 }

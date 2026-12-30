@@ -167,10 +167,11 @@ assert.match(form, /fetch\("\/api\/consent\/ai"/, "양식의 글이 카드와 �
 assert.ok(!/Anthropic|OpenAI|미국|서울/.test(form + read("lib/consent/ai-consent-text.ts")), "가입 양식이 받는 곳 · 나라를 직접 적었어요");
 // 이름 · 안내 한 줄 · 값은 동의 단계 · 시트와 같은 요약 부품 하나(AiConsentSummary) — 가입 양식이 따로 짓지 않는다
 const summary = read("components/ai-consent/AiConsentSummary.tsx");
-assert.match(form, /note: <span data-signup-ai-consent="">\{AI_CONSENT_LEAD\}<\/span>,/, "가입 양식의 안내 한 줄이 시트와 다른 글이에요");
+assert.match(form, /note: <span data-signup-ai-consent="">\{AI_CONSENT_LEAD\}<\/span>,/, "가입 양식의 안내 한 줄이 정한 글(AI_CONSENT_LEAD)이 아니에요");
 assert.match(form, /detail: <AiConsentSummary notice=\{transfer\.notice\} look="list" \/>/, "가입 양식이 동의 단계 · 시트와 같은 요약을 쓰지 않아요");
 for (const key of Object.keys(AI_CONSENT_ROW_NAMES)) assert.ok(summary.includes(`{AI_CONSENT_ROW_NAMES.${key}}`), `요약에 이름(${key})이 없어요`);
-assert.ok(host.includes("{AI_CONSENT_LEAD}"), "시트에 없는 안내 문장을 가입 양식이 써요");
+// 시트 · 단계 화면은 2026-12-30 부터 같은 자료로 만든 한 줄(aiConsentTo)을 쓴다 — 안내 문장은 체크 줄이 있는 가입 양식에만 남는다
+assert.ok(read("components/ai-consent/AiConsentAsk.tsx").includes('tr("aiStep.line", aiConsentTo(notice))'), "묻는 화면의 한 줄이 처리방침 자료에서 오지 않아요");
 assert.ok(read("components/ai-consent/AiConsentRow.tsx").includes(`<b>${AI_CONSENT_SIGNUP_LABEL}</b>`), "설정 줄과 다른 이름이에요");
 // 값은 처리방침과 같은 자료 — 요약이 보여 주는 값이 빠지지 않는다(받는 곳마다 업체 · 나라 · 언제, 항목 · 목적 · 보관, 작업 서버 줄, 처리방침 전체)
 for (const field of ["row.to", "row.country", "row.when", "notice.rows[0]?.items", "notice.rows[0]?.purpose", "notice.rows[0]?.retention", "notice.workServer.to", "notice.workServer.country", "notice.workServer.line"]) assert.ok(summary.includes(`{${field}}`), `요약에 ${field} 가 없어요`);
@@ -178,8 +179,8 @@ assert.ok(summary.includes("href={notice.policyHref}"), "요약에 처리방침 
 // 요약은 보내는 것 · 쓰는 곳 · 보관을 첫 받는 곳 것만 보여 준다 — 받는 곳마다 다르면 빠지는 글이 생기니 자료가 같아야 한다
 const notice = aiTransferNotice(defaultPlatformLegalSettings);
 for (const row of notice.rows) assert.deepEqual([row.items, row.purpose, row.retention], [notice.rows[0].items, notice.rows[0].purpose, notice.rows[0].retention], `${row.to}: 받는 곳마다 보내는 것 · 쓰는 곳 · 보관이 달라요 — 요약을 받는 곳마다 나눠야 해요`);
-// 간편 가입(구글 · 카카오 · 애플)은 양식이 없다 — 가입 직후 가는 첫 화면(/plan)이 대화 화면이라 서버 문이 그 앞에서 동의 단계로 보낸다(scripts/ai-consent-step.test.ts S1)
+// 간편 가입은 양식이 없다 — 구글 · 카카오는 단추 아래 한 줄로 받고(scripts/rule-login-line-consent.test.ts), 아이폰 앱처럼 기록이 없으면 첫 화면(/plan)이 대화 화면이라 서버 문이 그 앞에서 동의 단계로 보낸다(scripts/ai-consent-step.test.ts S1)
 assert.ok(aiConsentEntryScreen("/plan") && /window\.location\.assign\(next \?\? "\/plan"\)/.test(form), "간편 가입 직후 가는 화면이 들어올 때 받는 화면이 아니에요");
-console.log("R3) 가입 양식: 따로 받는 체크(선택) · 동의 단계 · 시트와 같은 요약 · 같은 자료 · 문구 버전 같이 보냄 · 간편 가입은 들어갈 때 동의 단계에서");
+console.log("R3) 가입 양식: 따로 받는 체크(선택) · 동의 단계 · 시트와 같은 요약 · 같은 자료 · 문구 버전 같이 보냄 · 간편 가입은 로그인 줄에서 · 기록이 없으면 들어갈 때 동의 단계에서");
 }
 main().catch((error) => { console.error(error); process.exit(1); });

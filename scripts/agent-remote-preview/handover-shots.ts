@@ -91,9 +91,8 @@ async function main() {
 
     // 인증번호 화면 넘김을 받는다 — 연결 중 장면을 찍으려고 화면 그림은 처음부터 막아 둔다(전체 화면을 연 뒤 푼다)
     await page.evaluate(() => { (window as unknown as { __holdFrames: boolean }).__holdFrames = true; });
-    // 동의 기록이 없는 계정이면 대화 화면 대신 동의 단계(/account/ai-consent)가 먼저 뜬다 — 체크하고 동의한다(scripts/talk-preview/frame-shots.ts 와 같은 길)
+    // 동의 기록이 없는 계정이면 대화 화면 대신 동의 단계(/account/ai-consent)가 먼저 뜬다 — 동의한다(scripts/talk-preview/frame-shots.ts 와 같은 길)
     if (await page.waitForSelector("[data-ai-consent-step=ask]", { timeout: 6000 }).catch(() => null)) {
-      await page.evaluate(() => document.querySelector<HTMLInputElement>("[data-ai-consent-step] input[type=checkbox]")?.click());
       await page.evaluate(() => document.querySelector<HTMLButtonElement>("[data-ai-consent-step-agree]")?.click());
       await until("대화 화면으로 돌아옴", () => page.evaluate(() => location.pathname.startsWith("/plan/talk") && !!document.querySelector("[data-talk-composer] textarea")));
     }
