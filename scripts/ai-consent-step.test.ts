@@ -7,7 +7,8 @@ import { ACCESS_COOKIE_NAME, GUEST_COOKIE_NAME, aiConsentBlocks, signConsent } f
 import { createConsentFetch } from "../lib/consent/ai-consent-client";
 import { AI_CONSENT_SHEET_PATHS, AI_CONSENT_SKIP_COOKIE, AI_CONSENT_STEP_API, AI_CONSENT_STEP_PATH, aiConsentResumeTarget, aiConsentSheetReason, aiConsentSkipValue, skipMarkedNow } from "../lib/consent/ai-consent-step";
 import { AI_CONSENT_COOKIE, AI_CONSENT_DECLINED_CODE, AI_CONSENT_ENTRY_SCREENS, AI_CONSENT_ROUTES, AI_CONSENT_VERSION } from "../lib/consent/ai-routes";
-import { AI_CONSENT_LEAD, AI_CONSENT_ROW_NAMES, AI_CONSENT_SIGNUP_LABEL } from "../lib/consent/ai-consent-text";
+import { ko } from "../lib/i18n/messages/ko";
+import { AI_CONSENT_ROW_NAMES, AI_CONSENT_SIGNUP_LABEL } from "../lib/consent/ai-consent-text";
 
 /*
  * AI 국외 이전 동의는 가입 · 로그인 단계에서 — 대화 화면 위 시트로 묻지 않는다(2026-12-06 사장님:
@@ -17,7 +18,7 @@ import { AI_CONSENT_LEAD, AI_CONSENT_ROW_NAMES, AI_CONSENT_SIGNUP_LABEL } from "
  *  S2  동의 확인 길 — 계정 기록이 있으면 쿠키를 다시 만들어 가려던 곳으로, 없으면 동의 단계 화면으로. 돌고 도는 길이 없다
  *  S3  '동의하지 않음' 표시는 대화 화면에 들어가는 것만 막지 않는다 — AI 길은 그대로 닫혀 있다(동의 없이 통과하는 길 없음)
  *  S4  시트로 남는 길은 표(AI_CONSENT_SHEET_PATHS) 하나 — 가입 · 로그인 단계를 거칠 수 없는 길만. 시트를 여는 곳은 그 표를 거친다
- *  S5  동의 단계 화면: 가입 양식의 동의 목록 모양(체크 줄 + 접힌 '자세히') · 한 화면 · 글은 서버 자료(aiTransferNotice) 그대로 · 앱 · 웹 같은 길
+ *  S5  동의 단계 화면: 체크 칸 없이 단추 한 번(한 줄 + 접힌 '자세히') · 한 화면 · 글은 서버 자료(aiTransferNotice) 그대로 · 앱 · 웹 같은 길
  * 진짜 크롬 장면: scripts/ui-rules.d/ai-consent-step.mjs(375 · 667 에서 단계 화면) · scripts/ui-rules.d/sheet-open-top.mjs(시트 열린 모양).
  */
 const root = path.resolve(new URL("..", import.meta.url).pathname);
@@ -152,24 +153,27 @@ console.log(`S4) 시트로 남는 길 ${ids.length}개(${ids.join(" · ")}) — 
 /* ---------- S5 — 동의 단계 화면 ---------- */
 const stepPage = "app/account/ai-consent/page.tsx", stepView = "components/ai-consent/AiConsentStep.tsx", summary = "components/ai-consent/AiConsentSummary.tsx";
 for (const file of [stepPage, stepView, summary]) assert.ok(existsSync(path.join(root, file)), `${file} 가 없어요`);
+// 2026-12-30 사장님: 체크 칸 없이 단추 한 번 · 한 줄 — 묻는 부분은 시트와 같은 부품(AiConsentAsk). 모양 · 칸 없음은 scripts/rule-consent-one-tap.test.ts 가 잠근다
+const ask = read("components/ai-consent/AiConsentAsk.tsx");
 const view = read(stepView), sum = read(summary);
-assert.match(view, /<ConsentList /, "가입 양식의 동의 목록(체크 줄) 모양이 아니에요");
-assert.match(view, /label: AI_CONSENT_SIGNUP_LABEL/, "가입 양식과 같은 이름이 아니에요");
-assert.match(view, /<AiConsentSummary /, "받는 곳 · 보내는 것 · 쓰는 곳 · 보관 요약이 없어요");
+assert.match(view, /tr\(declined \? "aiStep\.title\.declined" : "aiStep\.title"\)/);
+assert.equal(ko["aiStep.title"], AI_CONSENT_SIGNUP_LABEL, "가입 양식과 같은 이름이 아니에요");
+assert.match(view, /<AiConsentLine notice=\{notice\} \/>/, "받는 곳 · 나라 한 줄이 없어요");
+assert.match(view, /<AiConsentMore notice=\{notice\} place="step" \/>/, "보내는 것 · 쓰는 곳 · 보관을 펴 보는 '자세히'가 없어요");
 assert.match(view, /fetch\("\/api\/consent\/ai", \{ cache: "no-store"/, "글이 서버 자료(GET /api/consent/ai)에서 오지 않아요");
 assert.match(view, /method: "POST", headers: \{ "content-type": "application\/json" \}, body: JSON\.stringify\(\{ version/, "동의를 같은 길(POST /api/consent/ai · 보여 준 문구 버전)로 남기지 않아요");
 assert.match(view, /AI_CONSENT_STEP_API, \{ method: "POST"/, "'동의하지 않음'을 표시하지 않아요(다시 들어오면 또 단계)");
 assert.match(view, /notice\.freeActions/, "'동의하지 않음' 뒤 'AI 없이 할 수 있는 것' 안내가 없어요");
 assert.match(view, /safeNextPath\(/, "돌아갈 곳을 내부 경로로 거르지 않아요");
-assert.ok(!/Anthropic|OpenAI|미국|서울/.test(view + sum + read(stepPage)), "단계 화면이 받는 곳 · 나라를 직접 적었어요 — 서버 자료에서만");
+assert.ok(!/Anthropic|OpenAI|미국|서울/.test(view + ask + sum + read(stepPage)), "단계 화면이 받는 곳 · 나라를 직접 적었어요 — 서버 자료에서만");
 for (const name of Object.values(AI_CONSENT_ROW_NAMES)) assert.ok(sum.includes(`AI_CONSENT_ROW_NAMES.${Object.entries(AI_CONSENT_ROW_NAMES).find(([, value]) => value === name)![0]}`), `요약에 ${name} 줄이 없어요`);
 for (const need of ["data-ai-consent-to", "data-ai-consent-country", "data-ai-consent-items", "row.to", "row.country", "row.when", "rows[0]?.items", "rows[0]?.purpose", "rows[0]?.retention", "notice.workServer", "notice.policyHref", "aria-expanded"]) assert.ok(sum.includes(need), `요약에 ${need} 가 없어요 — 항목 · 값은 그대로, 보이는 모양만 바꾼다`);
-assert.match(view, /\{AI_CONSENT_LEAD\}/, "안내 한 줄이 가입 양식 · 카드와 같은 글(AI_CONSENT_LEAD)이 아니에요");
 // 가입 양식 · 시트 · 단계 화면이 같은 요약 하나를 쓴다(따로 지은 글 없음)
-for (const file of ["components/account-auth-form.tsx", "components/ai-consent/AiConsentHost.tsx", stepView]) assert.match(read(file), /<AiConsentSummary /, `${file} 가 같은 요약 부품을 쓰지 않아요`);
+for (const file of ["components/account-auth-form.tsx", "components/ai-consent/AiConsentAsk.tsx"]) assert.match(read(file), /<AiConsentSummary /, `${file} 가 같은 요약 부품을 쓰지 않아요`);
+for (const file of ["components/ai-consent/AiConsentHost.tsx", stepView]) assert.match(read(file), /<AiConsentMore /, `${file} 가 같은 '자세히'를 쓰지 않아요`);
 assert.match(read(stepPage), /AiConsentStep/);
 assert.ok(read("components/ai-consent/AiConsentRow.tsx").includes(`<b>${AI_CONSENT_SIGNUP_LABEL}</b>`));
-console.log("S5) 단계 화면 — 체크 줄 + 접힌 자세히 · 같은 이름 · 같은 자료 · 같은 동의 길 · 거부 뒤 AI 없이 할 수 있는 것");
+console.log("S5) 단계 화면 — 단추 한 번 + 접힌 자세히 · 같은 이름 · 같은 자료 · 같은 동의 길 · 거부 뒤 AI 없이 할 수 있는 것");
 await tick();
 
 // S6) 화면 규칙이 세는 'AI 길 요청' = 서버 문이 막는 표 그대로(손으로 줄인 글자 맞추기 금지 — 2026-12-06 저장 길 /api/talk/history 를 AI 길로 잘못 셌다)

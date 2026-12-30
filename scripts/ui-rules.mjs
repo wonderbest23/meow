@@ -338,7 +338,6 @@ async function consentStep(page, width, screen, { decline = false } = {}) {
     else await check(page, `${screen}(AI 동의 안 함)`, width);
     await page.evaluate(`document.querySelector("[data-ai-consent-step-continue]")?.click()`);
   } else {
-    await page.evaluate(`document.querySelector("[data-ai-consent-step] input[type=checkbox]")?.click()`); await sleep(200);
     await page.evaluate(`document.querySelector("[data-ai-consent-step-agree]")?.click()`);
   }
   const returned = await backHome();
@@ -1284,7 +1283,7 @@ try {
         for (let i = 0; i < 48 && herePath() !== "/plan/talk" && herePath() !== "/account/ai-consent"; i++) await sleep(250);
         if (herePath() === "/account/ai-consent") {
           await page.waitForSelector("[data-ai-consent-step=ask]", { timeout: 20000 }).catch(() => {});
-          await page.evaluate(() => { document.querySelector("[data-ai-consent-step] input[type=checkbox]")?.click(); document.querySelector("[data-ai-consent-step-agree]")?.click(); }).catch(() => {});
+          await page.evaluate(() => { document.querySelector("[data-ai-consent-step-agree]")?.click(); }).catch(() => {});
         }
         if (!(await waitPath("/plan/talk", 15000))) { violations.push(`${width}px · 대화 입구(${who}) · /plan 을 처음 열었는데 대화로 가지 않았어요(${here()})`); continue; }
         await page.waitForSelector("[data-talk-composer] textarea", { timeout: 20000 }).catch(() => {});

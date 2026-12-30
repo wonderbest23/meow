@@ -6,7 +6,7 @@ import { NextRequest } from "next/server";
 import { middleware } from "../middleware";
 import { ACCESS_COOKIE_NAME, GUEST_COOKIE_NAME, SYNTHETIC_COOKIE_NAME, aiConsentBlocks, consentSubject, readConsent, signConsent } from "../lib/consent/ai-consent-gate";
 import { createConsentFetch, DECLINE_QUIET_MS } from "../lib/consent/ai-consent-client";
-import { agreeConsent, consentStatus, memoryConsentStore, readAccountConsent, rememberConsentRun, withdrawConsent } from "../lib/consent/ai-consent-service";
+import { AI_CONSENT_WITHDRAWN, agreeConsent, consentStatus, memoryConsentStore, readAccountConsent, rememberConsentRun, withdrawConsent } from "../lib/consent/ai-consent-service";
 import { talkFailure } from "../lib/talk/fail-table";
 import { AI_CONSENT_COOKIE, AI_CONSENT_DECLINED_CODE, AI_CONSENT_EXEMPT, AI_CONSENT_MESSAGES, AI_CONSENT_REQUIRED_CODE, AI_CONSENT_ROUTES, AI_CONSENT_VERSION, aiConsentRoute, routePattern } from "../lib/consent/ai-routes";
 import { aiTransferNotice, createLegalDocument, defaultPlatformLegalSettings, type PlatformLegalSettings } from "../lib/platform-legal/domain";
@@ -157,9 +157,9 @@ console.log("b) c) 동의 전 서버 길 전부 AI 호출 0 · 직접 불러도 
   // 계정 기록이 예전 버전이면 다시 묻는다
   await store.write("b", { version: "2026-01-01", agreedAt: now.toISOString() });
   assert.equal((await consentStatus({ subject: "u:b", userId: "b" }, undefined, store, ENV)).status.agreed, false, "예전 버전의 계정 기록으로 동의된 것으로 봤어요");
-  // 철회 — 계정 기록을 지운다. 그 뒤 다른 기기에서도 다시 묻는다
-  const withdrawn = await withdrawConsent({ subject: "u:a", userId: "a" }, store);
-  assert.equal(withdrawn.accountCleared, true); assert.equal(await store.read("a"), null);
+  // 철회 — 동의 기록 대신 끈 기록만 남는다(간편 로그인이 다시 켜지 않게 — rule-login-line-consent ④). 그 뒤 다른 기기에서도 다시 묻는다
+  const withdrawn = await withdrawConsent({ subject: "u:a", userId: "a" }, store, undefined, now);
+  assert.equal(withdrawn.accountCleared, true); assert.deepEqual(await store.read("a"), { version: AI_CONSENT_WITHDRAWN, agreedAt: now.toISOString() });
   assert.equal((await consentStatus({ subject: "u:a", userId: "a" }, undefined, store, ENV)).status.agreed, false);
   // 철회하면 그 계정이 돌리는 대행 작업을 멈춘다(기존 멈추기 길) — 동의 뒤 시작한 작업 번호를 계정 기록에 남겨 둔다
   const runStore = memoryConsentStore();
@@ -170,7 +170,7 @@ console.log("b) c) 동의 전 서버 길 전부 AI 호출 0 · 직접 불러도 
   const stopCalls: string[] = [];
   const off = await withdrawConsent({ subject: "u:c", userId: "c" }, runStore, async (runId) => { stopCalls.push(runId); });
   assert.deepEqual(stopCalls, ["run-1", "run-2"], "철회했는데 돌던 대행 작업을 멈추지 않았어요");
-  assert.deepEqual(off.stopped, ["run-1", "run-2"]); assert.equal(await runStore.read("c"), null);
+  assert.deepEqual(off.stopped, ["run-1", "run-2"]); assert.equal((await runStore.read("c"))?.version, AI_CONSENT_WITHDRAWN); assert.equal((await runStore.read("c"))?.runs, undefined, "끈 뒤에도 작업 번호가 남았어요");
   // 손님(계정 없음)은 쿠키만 — 계정 기록을 만들지 않는다
   const guest = await agreeConsent({ subject: "g:t", userId: null }, AI_CONSENT_VERSION, store, now, ENV);
   assert.ok(guest.ok && !guest.status.account);
@@ -205,7 +205,7 @@ for (const settings of variants) {
   assert.ok(text.includes(notice.workServer.country), "작업 서버 나라가 처리방침에 없어요");
   assert.ok(text.includes(settings.overseasRefusalImpact), "거부 방법과 불이익이 처리방침에 없어요");
   const privacy = createLegalDocument("privacy", settings).sections.map((section) => (section.items ?? []).join("\n")).join("\n");
-  for (const row of notice.rows) assert.ok(privacy.includes(row.to) && privacy.includes(`국가 `) && privacy.includes(row.country), `개인정보처리방침 국외 이전 절에 ${row.to}(${row.country}) 가 없어요 — 같은 자료를 읽어야 해요`);
+  for (const row of notice.rows) for (const part of [row.to, row.contact, `/ 국가: ${row.country} /`, `/ 항목: ${row.items} /`, `/ 목적: ${row.purpose} /`, `/ 보유: ${row.retention}`]) assert.ok(privacy.includes(part), `개인정보처리방침 국외 이전 절에 ${row.to} 의 '${part.slice(0, 30)}' 가 없어요 — 같은 자료를 읽어야 해요`);
 }
 // 나라는 업체 표의 확인된 값만 — 운영 설정의 나라 칸이 비어도 · 바뀌어도 기본값으로 채우거나 섞지 않는다
 assert.deepEqual(aiTransferNotice(variants[1]).rows.map((row) => row.country), aiTransferNotice({ ...defaultPlatformLegalSettings, overseasCountries: "" }).rows.map((row) => row.country));
@@ -220,10 +220,11 @@ assert.match(read("lib/llm/complete.ts"), /function envAlternate/, "대체 호�
 assert.equal(aiTransferNotice(defaultPlatformLegalSettings).policyHref, "/ai-notice#ai-transfer");
 assert.match(read("components/platform-legal-page.tsx"), /id=\{section\.id\}/, "'자세히 보기'가 해당 절로 가지 않아요");
 // 카드 글은 요약 부품(받는 곳 · 보내는 것 · 쓰는 곳 · 보관 — 가입 양식 · 동의 단계와 같은 것)과 카드 단추로 나뉜다
-const host = read("components/ai-consent/AiConsentHost.tsx"), card = host + read("components/ai-consent/AiConsentSummary.tsx");
-assert.match(host, /<AiConsentSummary notice=\{notice\} look="sheet" \/>/, "동의 카드가 요약 부품을 쓰지 않아요");
+const host = read("components/ai-consent/AiConsentHost.tsx"), ask = read("components/ai-consent/AiConsentAsk.tsx"), card = host + ask + read("components/ai-consent/AiConsentSummary.tsx");
+assert.match(host, /<AiConsentMore notice=\{notice\} place="sheet" \/>/, "동의 카드가 '자세히'를 쓰지 않아요");
+assert.match(ask, /<AiConsentSummary notice=\{notice\} look=\{place === "sheet" \? "sheet" : "list"\} whole \/>/, "'자세히'가 요약 부품을 쓰지 않아요");
 assert.ok(!/Anthropic|OpenAI|미국|서울/.test(card), "동의 카드가 받는 곳 · 나라를 직접 적었어요 — 처리방침 자료(aiTransferNotice)에서만 가져와요");
-for (const need of ["data-ai-consent-to", "data-ai-consent-country", "data-ai-consent-items", "rows[0]?.purpose", "rows[0]?.retention", "notice.policyHref", "동의하고 시작", "동의하지 않음", "notice.freeActions"]) assert.ok(card.includes(need), `동의 카드에 ${need} 가 없어요`);
+for (const need of ["data-ai-consent-to", "data-ai-consent-country", "data-ai-consent-items", "rows[0]?.purpose", "rows[0]?.retention", "notice.policyHref", "aiStep.agree", "aiStep.decline", "notice.freeActions"]) assert.ok(card.includes(need), `동의 카드에 ${need} 가 없어요`);
 assert.ok(defaultPlatformLegalSettings.overseasRefusalImpact.length > 10 && aiTransferNotice(defaultPlatformLegalSettings).freeActions.length >= 2, "거부해도 할 수 있는 것 안내가 없어요");
 console.log("d) 카드의 받는 곳 · 나라 · 항목 · 목적 · 보관 = 처리방침(한 자료) · 문구 지문");
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { loginLineShown } from "../../../../lib/consent/login-line";
 import { signInWithProviderIdToken } from "../../../../lib/id-token-sign-in";
 import { enforceRateLimit } from "../../../../lib/rate-limit";
 
@@ -21,6 +22,8 @@ const schema = z.object({
   remember: z.boolean().optional(),
   /** 앱의 구글 로그인이 토큰에 넣은 확인값의 원본(있을 때만) */
   nonce: z.string().min(8).max(128).regex(/^[A-Za-z0-9_-]+$/).optional(),
+  /** 로그인 단추 아래 한 줄이 보여 준 AI 국외 이전 문구 버전(lib/consent/login-line.ts) — 아이폰 앱은 보내지 않는다 */
+  aiConsentVersion: z.string().max(40).optional(),
 });
 
 export async function POST(request: Request) {
@@ -37,5 +40,5 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: { code: "GOOGLE_LOGIN_FAILED", message: "구글 로그인에 실패했어요. 잠시 후 다시 시도해 주세요." } }, { status: 401 });
   }
-  return signInWithProviderIdToken("google", input.credential, input.remember, input.nonce);
+  return signInWithProviderIdToken("google", input.credential, input.remember, input.nonce, loginLineShown(request.headers.get("user-agent"), input.aiConsentVersion));
 }

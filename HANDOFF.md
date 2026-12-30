@@ -643,7 +643,7 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
   bash scripts/app-e2e/run.sh ios
   ```
   안드로이드 앱 프로젝트(mobile/android)가 생긴 뒤에는 `bash scripts/app-e2e/run.sh android` 도. 결과는 `~/Developer/meow-app-e2e-shots/<날짜>/report.md`(기기마다 단계 표 · 캡처 · 실패한 단계의 까닭과 그 순간 화면).
-- **흐름(18단계, 아이폰 · 안드로이드 같은 단계)**: 앱 열기 → 합성 로그인(대화 화면 앞 AI 동의 단계 · 체크 → 동의) → 대화 탭 → 사업 한 문장 입력 → 보내기(동의 창 없이 바로) → AI 답 말풍선(가짜 AI 꼬리표) → 아래 탭 5칸(대화 · 둘러보기 · 사람 · 보관함 · 내 설정) → 내 설정 '어디까지 알아서 할까요' → 돌아오기 → 넘겨받기 시험(가짜 가게 주문 내역 → 서버 브라우저 카드 → [열기] 전체 화면 → ← 대화로) → 말풍선 길게 누르기 메뉴(답장 · 복사 · 되돌리기) → 닫기.
+- **흐름(18단계, 아이폰 · 안드로이드 같은 단계)**: 앱 열기 → 합성 로그인(대화 화면 앞 AI 동의 단계 → 동의) → 대화 탭 → 사업 한 문장 입력 → 보내기(동의 창 없이 바로) → AI 답 말풍선(가짜 AI 꼬리표) → 아래 탭 5칸(대화 · 둘러보기 · 사람 · 보관함 · 내 설정) → 내 설정 '어디까지 알아서 할까요' → 돌아오기 → 넘겨받기 시험(가짜 가게 주문 내역 → 서버 브라우저 카드 → [열기] 전체 화면 → ← 대화로) → 말풍선 길게 누르기 메뉴(답장 · 복사 · 되돌리기) → 닫기.
 - **무엇이 도나**
   - 시험 서버 `scripts/app-e2e/server.ts` — 합성 미리보기(`scripts/preview/env.sh`: 가짜 AI · 메모리 DB · 합성 로그인 · 운영자 계정 syn-1)를 next dev 로 + 작업 서버 검증 전용(대본 두뇌 · 가짜 가게). 운영 빌드(start.sh)는 이 Mac 의 작업 서버 주소를 받지 않아(`lib/agent/remote/config.ts`) 넘겨받기 단계 때문에 dev 로 돈다. 복제본(`~/Developer/meow-app-e2e-shots/.work/server` — .env.local 없음, node_modules 는 APFS 복제)에서 돈다. 복제본에서만 Next 개발 표시 단추를 끈다(아래 탭 '대화' 칸을 덮는다).
   - 앱 시험 빌드 — `mobile/` 을 `.work/mobile-src` 로 복사하고 **복사본의** capacitor 설정만 시작 주소를 `http://127.0.0.1:60481/api/dev/synthetic-login?uid=syn-1&next=/plan/talk?new=1` 로 바꾼다. 저장소의 `mobile/capacitor.config.json` · 앱 Xcode 프로젝트는 건드리지 않는다. 아이폰 시험 빌드의 번들 이름은 `com.oneulstart.app.e2e`(진짜 앱과 따로 깔린다).
@@ -705,8 +705,8 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 
 ## 20. AI 국외 이전 동의 — 대화 화면 앞 한 화면 (2026-12-06)
 
-- **어디서 받나**: 가입 양식(이메일)의 'AI 국외 이전 동의(선택)' 체크 줄. 간편 가입(구글 · 카카오 · 애플)과 동의 기록이 없는 계정은 대화 화면(`AI_CONSENT_ENTRY_SCREENS`: /plan · /plan/talk · /plan/studio · /plan/chat)에 들어가기 전에 서버 문(`middleware.ts` → `lib/consent/ai-consent-step.ts`)이 `/api/consent/ai/step?next=` 로 보낸다. 계정 기록이 있으면 그 기기의 동의 쿠키만 다시 만들어 가려던 곳으로, 없으면 동의 단계 화면 `/account/ai-consent`(앱 · 웹 같음).
-- **동의 단계 화면**: 가입 양식과 같은 체크 줄 + 요약(받는 곳 · 보내는 것 · 쓰는 곳 · 보관 한 줄씩, 긴 글은 '자세히' · 처리방침). 동의 → 가려던 곳. '동의하지 않고 계속' → AI 없이 할 수 있는 것 → 가려던 곳(이 브라우저 세션만 다시 보내지 않는 표시 `oneul_ai_consent_skip` — AI 길은 닫힌 그대로).
+- **어디서 받나**: 구글 · 카카오 로그인은 단추 아래 한 줄('SNS로 계속하면 이용약관, 개인정보처리방침, AI 국외 이전(Anthropic·OpenAI, 미국)에 동의해요') — 누르면 계정에 기록하고 바로 대화로 간다(2026-12-30 사장님 "합치기", `lib/consent/login-line.ts` · 규칙 `scripts/rule-login-line-consent.test.ts`). 근거: 개인정보 보호법 제28조의8 제1항 제3호 가목(계약 이행에 필요한 처리위탁 · 처리방침 공개, 2026-09-11 시행본 확인). 아이폰 앱은 심사 5.1.2 때문에 그 줄 없이 동의 화면에서 한 번 묻는다. 손님이 끈 동의(`AI_CONSENT_WITHDRAWN`)는 로그인으로 다시 켜지지 않는다. 이메일은 가입 양식의 'AI 국외 이전 동의(선택)' 체크 줄. 아이폰 앱과 동의 기록이 없는 계정은 대화 화면(`AI_CONSENT_ENTRY_SCREENS`: /plan · /plan/talk · /plan/studio · /plan/chat)에 들어가기 전에 서버 문(`middleware.ts` → `lib/consent/ai-consent-step.ts`)이 `/api/consent/ai/step?next=` 로 보낸다. 계정 기록이 있으면 그 기기의 동의 쿠키만 다시 만들어 가려던 곳으로, 없으면 동의 단계 화면 `/account/ai-consent`(앱 · 웹 같음).
+- **동의 단계 화면**: 체크 칸 없이 단추 한 번(2026-12-30 사장님 "동의하고시작누르면 체크박스 자동으로눌리는거맞니?" · "디자인도 한줄 깔끔하게딱 … GPT그대로카피해버려"). 제목 한 줄 · 받는 회사와 나라를 넣은 설명 한 줄 · 같은 크기의 단추 둘(거절 위 · 동의 아래) · 작은 링크 둘(자세히 = 항목 · 목적 · 보유 기간 전부, 처리방침). 묻는 부분은 시트와 한 부품(`components/ai-consent/AiConsentAsk.tsx`), 값은 ChatGPT 화면을 잰 `lib/look/consent-ask.json`, 규칙은 `scripts/rule-consent-one-tap.test.ts`(동의할 것이 하나면 '동의하고 …' 단추 옆에 체크 칸을 두지 않는다). 동의 → 가려던 곳. '동의하지 않고 계속' → AI 없이 할 수 있는 것 → 가려던 곳(이 브라우저 세션만 다시 보내지 않는 표시 `oneul_ai_consent_skip` — AI 길은 닫힌 그대로).
 - **시트로 남는 길(표 `AI_CONSENT_SHEET_PATHS`)**: 로그인 전 손님(처음 AI 를 쓰려 할 때) · 내 설정 스위치 · 대화 화면 밖의 AI 기능. 대화 화면의 계정에는 시트가 뜨지 않는다.
 - **모든 아래 시트의 열린 모양**: `scripts/ui-rules.d/sheet-open-top.mjs`(375×812 · 375×667 — ① 제목 보임 ② 안쪽 스크롤 0 · 첫 초점이 맨 위 ③ 단추 줄 보임). 새 시트 CSS 가 생기면 `scripts/sheet-open-top.test.ts` 가 장면 표에 넣으라고 빨강.
 - 시험: `scripts/ai-consent-step.test.ts` · `scripts/ai-consent-at-signup.test.ts` · `scripts/ai-transfer-consent.test.ts` · 화면 `scripts/ui-rules.d/ai-consent-step.mjs`.
@@ -931,7 +931,7 @@ PR 없이 GitHub에만 올려 둔 가지(2026-11-26에 올림):
 - **상태를 글로 또 적지 않는다**(2026-12-28 사장님 "아직비공개 공개하면생겨요 이것도 굳이 섹션나뉘어서 보일일이냐고"): 공개 전에는 맨 위 줄이 없고 [공개하기]가 말한다. 공개한 뒤에만 손님 주소와 열기 · 복사 · 공개 멈추기가 한 줄로 나온다. 쓰지 않는 말은 `lib/look/tidy.json` 의 `state.never` 에 있고 소스와 그린 화면이 함께 막는다.
 - **휴대폰 머리의 주 단추**: 홈페이지 칸이 지금 상태로 정한다(`useStudioPrimary`). 칸이 공개를 직접 맡으면 비우고, 도메인 신청을 받는 동안은 채우지 않고 남긴다. 공개를 멈췄으면 '다시 공개', 공개한 뒤 고쳤으면 '새 버전 공개'. 공개할 수 있는데 단추가 하나도 없는 화면이 생기면 `ui-rules.d/tidy-screens` 가 막는다. 결제와 주소 정하기의 단추는 꺼 두지 않고, 누르면 빠진 것을 말한다.
 - **화면 규칙(가지런함)**: `lib/look/tidy.json` 한 곳에 간격 · 글자 크기 · 줄 시작 자리 · 상자 · 단추 높이 · 글 줄 수 · 같은 일을 하는 단추 수를 적었다. 소스는 `scripts/rule-tidy-screens.test.ts`, 실제로 그린 화면은 `scripts/ui-rules.d/tidy-screens.mjs`(홈페이지 · 결제 화면의 단계와 펼친 칸을 하나씩)가 PR마다 잰다. 다른 화면의 어긋난 값은 `scripts/tidy-baseline.json` 에 파일별로 세어 두었고 늘릴 수 없다.
-- **동의 받는 줄**(2026-12-28 사장님 "동의디자인은 이걸 참고해" — 요즘IT 1174): 회원가입 · 결제 · 도메인 신청 · 손님 홈페이지 문의 양식 · 문의 알림 · AI 동의 단계가 `components/consent-list` 하나를 쓴다. 왼쪽에서 오른쪽으로 [필수/선택](다른 색) → 이름 › → 체크(오른쪽 끝). '전체동의'는 셋부터, 처음부터 체크하지 않는다. 동의 없이 결제를 누르면 문장 대신 '동의 필요' 표시 하나와 빨간 칸. 대화의 신청서 시트도 같은 순서다. 규칙은 `lib/look/tidy.json` 의 `consent`, 아직 손으로 그린 동의 칸은 같은 표의 `handmade`(늘리지 않는다).
+- **동의 받는 줄**(2026-12-28 사장님 "동의디자인은 이걸 참고해" — 요즘IT 1174): 회원가입 · 결제 · 도메인 신청 · 손님 홈페이지 문의 양식 · 문의 알림이 `components/consent-list` 하나를 쓴다. 왼쪽에서 오른쪽으로 [필수/선택](다른 색) → 이름 › → 체크(오른쪽 끝). '전체동의'는 셋부터, 처음부터 체크하지 않는다. 동의 없이 결제를 누르면 문장 대신 '동의 필요' 표시 하나와 빨간 칸. 대화의 신청서 시트도 같은 순서다. 규칙은 `lib/look/tidy.json` 의 `consent`, 아직 손으로 그린 동의 칸은 같은 표의 `handmade`(늘리지 않는다).
 - **규칙 시험**: `rule-homepage-make` · `rule-tidy-screens` · `rule-consent-list`.
 
 ## 28. 화면에 쓰는 말 — 한국 앱이 실제로 쓰는 말만 (2026-12-28)

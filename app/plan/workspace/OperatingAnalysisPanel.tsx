@@ -43,7 +43,6 @@ type Props = {
 export default function OperatingAnalysisPanel({ planId, period, baseline, records, target, onState, onArchive, onDirtyChange }: Props) {
   const [selection, setSelection] = useState<AnalysisSelection>({ feedback: false, notes: false });
   const [preview, setPreview] = useState<AnalysisPreview | null>(null);
-  const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState("");
@@ -84,12 +83,12 @@ export default function OperatingAnalysisPanel({ planId, period, baseline, recor
       const response = await fetch("/api/plan/operations/analysis", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "preview", planId, reference: referenceFor(period, baseline), selection }), signal: AbortSignal.timeout(20000) });
       const data = await response.json();
       if (!response.ok) throw new Error(apiMessage(data, ""));
-      if (alive.current) { setConsent(false); setPreview(data.preview); requestId.current = crypto.randomUUID(); }
+      if (alive.current) { setPreview(data.preview); requestId.current = crypto.randomUUID(); }
     } catch (e) { if (alive.current) setError(userErrorMessage(e, "분석할 내용을 불러오지 못했어요")); }
     finally { pending.current = false; if (alive.current) setBusy(false); }
   }
   async function generate() {
-    if (!preview || !consent || pending.current) return;
+    if (!preview || pending.current) return;
     pending.current = true; setBusy(true); setError("");
     setPreview(null);
     try {
@@ -130,7 +129,7 @@ export default function OperatingAnalysisPanel({ planId, period, baseline, recor
       {chosen && <div className={styles.chosen}><FieldLabel>선택한 개선 행동<TextArea rows={3} value={chosen.action} maxLength={1500} disabled={busy} onChange={e => setChosen({ ...chosen, action: e.target.value })} /></FieldLabel><FieldLabel>선택한 확인 기준<TextArea rows={3} value={chosen.successCriterion} maxLength={1000} disabled={busy} onChange={e => setChosen({ ...chosen, successCriterion: e.target.value })} /></FieldLabel><p className={shared.note}>AI 제안과 위에서 확인한 행동을 함께 보관해요. 기존 기간 기록은 변경하지 않아요</p><div className={shared.actions}><AppButton variant="primary" className={shared.primary} disabled={busy || stale || saved || !chosen.action.trim() || !chosen.successCriterion.trim()} onClick={() => void archive()}><Archive size={18} />선택한 행동으로 리포트 보관</AppButton><AppButton variant="secondary" disabled={busy} onClick={() => setChosen(null)}>선택 취소</AppButton></div></div>}
     </>}
     <dialog ref={dialog} aria-labelledby="operating-analysis-preview-title" className={`${shared.dialog} ${styles.preview}`} onCancel={() => setPreview(null)}>
-      {preview && <><h3 id="operating-analysis-preview-title" ref={previewTitle} tabIndex={-1}>분석할 내용을 확인해 주세요</h3><p>{analysisTargetLabel(preview.target)}</p><dl className={shared.notes}><div><dt>사업명</dt><dd>{preview.payload.businessTitle}</dd></div><div><dt>이번 기간</dt><dd>{preview.payload.currentPeriod}</dd></div><div><dt>이전 기간</dt><dd>{preview.payload.previousPeriod ?? "없음"}</dd></div></dl><Evidence input={preview.payload} /><ul>{preview.payload.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul><label className={styles.check}><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />{preview.target.provider === "mock" ? "위 자료로 로컬 모의 분석을 실행하는 데 동의해요. 외부로 전송하지 않아요" : `위 자료를 ${preview.target.provider === "openai" ? "OpenAI" : "Anthropic"}에 전송해 개선안을 분석하는 데 동의해요`}</label><div className={shared.actions}><AppButton variant="secondary" onClick={() => setPreview(null)}>취소</AppButton><AppButton variant="primary" className={shared.primary} disabled={!consent || busy} onClick={() => void generate()}>동의하고 분석 시작</AppButton></div></>}
+      {preview && <><h3 id="operating-analysis-preview-title" ref={previewTitle} tabIndex={-1}>분석할 내용을 확인해 주세요</h3><p>{analysisTargetLabel(preview.target)}</p><dl className={shared.notes}><div><dt>사업명</dt><dd>{preview.payload.businessTitle}</dd></div><div><dt>이번 기간</dt><dd>{preview.payload.currentPeriod}</dd></div><div><dt>이전 기간</dt><dd>{preview.payload.previousPeriod ?? "없음"}</dd></div></dl><Evidence input={preview.payload} /><ul>{preview.payload.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul><p className={shared.note}>{preview.target.provider === "mock" ? "위 자료로 로컬 모의 분석을 실행해요. 외부로 전송하지 않아요" : `위 자료를 ${preview.target.provider === "openai" ? "OpenAI" : "Anthropic"}에 전송해 개선안을 분석해요`}</p><div className={shared.actions}><AppButton variant="secondary" onClick={() => setPreview(null)}>취소</AppButton><AppButton variant="primary" className={shared.primary} disabled={busy} onClick={() => void generate()}>동의하고 분석 시작</AppButton></div></>}
     </dialog>
   </section>;
 }

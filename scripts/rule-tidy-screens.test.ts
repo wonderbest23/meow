@@ -36,6 +36,9 @@ const wideText = new Set<number>([...text, 17, 26, 44]);
 const offSpace = (d: Decl) => SPACE.test(d.prop) && sizes(d.value).some(size => !space.has(size));
 const offText = (d: Decl, allowed: Set<number>) => d.prop === "font-size" && sizes(d.value).some(size => !allowed.has(size));
 const offCorner = (d: Decl) => d.prop === "border-radius" && sizes(d.value).some(size => !corner.has(size));
+/** 둥근 끝을 쓰는 이름 붙은 자리(표의 corner.pill) — 그 파일 · 그 선택자 · 999px 하나만 */
+const pill = Object.entries(T.corner.pill as Record<string, string>).filter(([path]) => path !== "_");
+const named = (path: string, d: Decl) => d.prop === "border-radius" && /^999px(?: !important)?$/.test(d.value) && pill.some(([file, selector]) => file === path && selector === d.selector);
 const show = (list: Array<Decl & { path: string }>) => list.map(d => `${d.path} ${d.selector} { ${d.prop}: ${d.value} }`).join("\n     ");
 const strict = (T.files.list as string[]).flatMap(path => decls(read(path)).map(d => ({ ...d, path })));
 
@@ -63,9 +66,11 @@ rule("다 가운데 맞춤은 안내 · 결과 화면에만", () => {
 rule("라 다른 화면은 나빠지지 않는다 — 표 밖 값의 수가 늘지 않는다", () => {
   const base = JSON.parse(read("scripts/tidy-baseline.json")) as { files: Record<string, number> };
   const files = [...walk("app", ".css"), ...walk("components", ".css")].filter(path => !(T.files.list as string[]).includes(path));
-  const count = (path: string) => decls(read(path)).filter(d => offSpace(d) || offText(d, wideText) || offCorner(d)).length;
+  const count = (path: string) => decls(read(path)).filter(d => offSpace(d) || offText(d, wideText) || (offCorner(d) && !named(path, d))).length;
   const worse = files.flatMap(path => { const now = count(path), was = base.files[path] ?? 0; return now > was ? [`${path}: ${was} → ${now}`] : []; });
   assert.deepEqual(worse, [], "표 밖 간격 · 글자 · 모서리가 늘었다(lib/look/tidy.json 의 값을 쓴다)");
+  for (const [path, selector] of pill) assert.equal(decls(read(path)).filter(d => named(path, d)).length, 1, `${path} ${selector}: 표에 적은 둥근 끝을 이제 쓰지 않는다 — 표에서 뺀다`);
+  assert.ok(!named("components/app-button.module.css", { selector: pill[0]![1], prop: "border-radius", value: "999px" }) && !named(pill[0]![0], { selector: ".other", prop: "border-radius", value: "999px" }), "이름 붙은 자리 밖의 둥근 끝도 봐준다");
   for (const path of T.files.list as string[]) assert.equal(path in base.files, false, `${path}: 다 지키는 화면은 봐주는 수가 없다`);
 });
 

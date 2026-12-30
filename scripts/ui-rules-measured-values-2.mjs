@@ -4,9 +4,9 @@
  *   X-17  내 설정 'AI 국외 이전 동의' 줄 = 다른 줄과 같은 줄(높이 같음 · 단추 없음) + 오른쪽 회색 값 15 #7D7D7D + › → /plan/my/ai-consent
  *         하위 화면 = 2차 시안 대표 카드 스위치 줄(사장님 2026-12-17 남은 화면 맞추기 — 표 switchRow 의 설명 13 #7F7F7F · 안쪽 좌우 16 · 위 18 은 대입 값 · 제목은 대표 카드 값 lib/look/sub-v2-my.json seen.alerts(18 굵게) · 스위치 52)
  *   Y-42  꺼진 스위치 #DCDCDC · 켜진 스위치 #5693F0
- *   X-09  동의 시트 — 위 r32 · 아래 붙음 · 그림자 없음 · 막 30% · 손잡이 28×6(위 7) · 좌우 16 · 제목 21 굵게 · 설명 14 #7F7F7F · 이름 15 #7F7F7F / 값 16 #000
- *         단추 줄 반반 · 사이 8 · 44 — 왼 [동의하지 않음] #F4F4F4 / #DB1A1D · 오른 [동의하고 시작] #000 / #FFF 굵게
- *         '아니요' 뒤: 번호 원 20 #F2F2F2 · [확인] 검정 알약 48. 시트 · 문서 가로 넘침 없음
+ *   X-09  동의 시트 — 위 r32 · 아래 붙음 · 그림자 없음 · 막 30% · 손잡이 28×6(위 7) · 좌우 16 · 제목 21 굵게 · 설명 14 #7F7F7F(한 줄) · '자세히'를 편 이름 15 #7F7F7F / 값 16 #000
+ *         단추 둘 · [확인] = 동의 단계 화면과 같은 값(lib/look/consent-ask.json — 거절 위 · 동의 아래, 같은 크기. 2026-12-30 사장님)
+ *         '아니요' 뒤: 번호 원 20 #F2F2F2. 시트 · 문서 가로 넘침 없음
  * 혼자 돌리기: node scripts/ui-rules-measured-values-2.mjs http://127.0.0.1:60207
  */
 import { CORNER_PX, EDITORIAL, SHEET_CORNER } from "../lib/look/editorial.mjs";
@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const V = JSON.parse(readFileSync(new URL("../lib/talk/measured-values-2.json", import.meta.url), "utf8"));
+const ASK = JSON.parse(readFileSync(new URL("../lib/look/consent-ask.json", import.meta.url), "utf8"));
 const HERO = JSON.parse(readFileSync(new URL("../lib/look/sub-v2-my.json", import.meta.url), "utf8")).seen.alerts;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** 새 모양의 색 — 줄 오른쪽 값 · 설명 글은 한 단계 진하게(대비 4.5 이상), 켠 스위치는 짙은 초록. 크기 · 자리만 실측 표 */
@@ -77,6 +78,11 @@ async function consentSheet(page, at, where, violations, startedOn) {
   await page.waitForSelector("dialog[data-ai-consent=ask]", { timeout: 10000 }).catch(() => {});
   await sleep(400);
   const S = V.consentSheet;
+  // 접힌 채로 — 한 줄이 정말 한 줄인지(375 기준), 그다음 '자세히'를 펴서 이름–값을 잰다
+  const line = await page.evaluate(() => { const el = document.querySelector("dialog[data-ai-consent=ask] [data-ai-consent-line]"); return el ? Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)) : 0; });
+  if (at >= 375 && line !== 1) violations.push(`${where} · 동의 시트의 설명이 한 줄이 아니에요(${line}줄)`);
+  await page.evaluate(() => document.querySelector("dialog[data-ai-consent=ask] [data-ai-consent-more]")?.click());
+  await sleep(200);
   const ask = await page.evaluate(() => {
     const node = document.querySelector("dialog[data-ai-consent=ask]");
     if (!node) return null;
@@ -92,7 +98,8 @@ async function consentSheet(page, at, where, violations, startedOn) {
       title: title ? { size: cs(title).fontSize, weight: cs(title).fontWeight } : null,
       lead: lead ? { size: cs(lead).fontSize, color: cs(lead).color } : null,
       dt: dt ? { size: cs(dt).fontSize, color: cs(dt).color } : null, dd: dd ? { size: cs(dd).fontSize, color: cs(dd).color } : null,
-      no: btn(no), yes: btn(yes), gap: no && yes ? box(yes).left - box(no).right : null,
+      tone: Object.fromEntries(["--ui-fill", "--ui-on-fill", "--app-text"].map((name) => { const probe = node.appendChild(document.createElement("i")); probe.style.color = `var(${name})`; const color = cs(probe).color; probe.remove(); return [name, color]; })),
+      no: btn(no), yes: btn(yes), gap: no && yes ? box(yes).top - box(no).bottom : null,
       overflow: node.scrollWidth - node.clientWidth,
     };
   });
@@ -104,8 +111,11 @@ async function consentSheet(page, at, where, violations, startedOn) {
   if (!ask.title || ask.title.size !== `${S.title}px` || ask.title.weight !== "700") violations.push(`${where} · X-09 제목 ${JSON.stringify(ask.title)} ≠ ${S.title} · 700`);
   if (!ask.lead || ask.lead.size !== `${S.lead}px` || flat(ask.lead.color) !== rgb(S.leadColor)) violations.push(`${where} · X-09 설명 ${JSON.stringify(ask.lead)} ≠ ${S.lead} · ${S.leadColor}`);
   if (!ask.dt || ask.dt.size !== `${S.pairName}px` || flat(ask.dt.color) !== rgb(S.pairNameColor) || !ask.dd || ask.dd.size !== `${S.pairValue}px` || flat(ask.dd.color) !== rgb(S.pairValueColor)) violations.push(`${where} · X-09 이름–값 ${JSON.stringify({ dt: ask.dt, dd: ask.dd })} ≠ ${S.pairName} ${S.pairNameColor} / ${S.pairValue} ${S.pairValueColor}`);
-  const pill = (b, c) => b && near(b.h, S.button) && near(b.radius, CORNER_PX) && b.size === `${S.buttonText}px` && flat(b.bg) === rgb(c.background) && flat(b.color) === rgb(c.color) && b.weight === String(c.weight);
-  if (!pill(ask.no, S.no) || !pill(ask.yes, S.yes) || !(ask.no.left < ask.yes.left) || !near(ask.no.w, ask.yes.w, 1) || !near(ask.gap ?? -1, S.buttonGap)) violations.push(`${where} · X-09 단추 줄 ${JSON.stringify({ no: ask.no, yes: ask.yes, gap: ask.gap })} ≠ 왼 ${S.no.background}/${S.no.color} 보통 · 오른 ${S.yes.background}/${S.yes.color} 굵게 · ${S.button} 알약 · 반반 · 사이 ${S.buttonGap}`);
+  // 단추 둘 = 동의 단계 화면과 같은 값(lib/look/consent-ask.json): 폭 가득 · 거절 위 · 동의 아래 · 크기 · 글이 같다
+  const B = ASK.button, pill = (b) => b && near(b.h, parseFloat(B.height), 1) && b.radius >= b.h / 2 && b.size === B.size && b.weight === B.weight;
+  if (!pill(ask.no) || !pill(ask.yes) || !near(ask.no.left, ask.yes.left) || !near(ask.no.w, ask.yes.w, 1) || !near(ask.gap ?? -1, parseFloat(B.gap))) violations.push(`${where} · X-09 단추 둘 ${JSON.stringify({ no: ask.no, yes: ask.yes, gap: ask.gap })} ≠ ${B.height} 알약 · 글 ${B.size}/${B.weight} · 같은 폭 · 사이 ${B.gap}`);
+  // 색 — 동의는 채운 단추, 거절은 가는 테만(표 값이 아니라 그 화면의 토큰과 견준다)
+  if (!ask.no || !ask.yes || ask.tone["--ui-fill"] === ask.tone["--ui-on-fill"] || ask.yes.bg !== ask.tone["--ui-fill"] || ask.yes.color !== ask.tone["--ui-on-fill"] || flat(ask.no.bg) !== "rgba(0,0,0,0)" || ask.no.color !== ask.tone["--app-text"]) violations.push(`${where} · X-09 단추 색 ${JSON.stringify({ no: ask.no, yes: ask.yes, tone: ask.tone })}`);
   if (ask.overflow > 0) violations.push(`${where} · X-09 시트 안 가로 넘침 ${ask.overflow}px`);
   const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
   if (scroll > at) violations.push(`${where} · 동의 시트 열린 채 가로 넘침(문서 폭 ${scroll}px)`);
@@ -127,7 +137,7 @@ async function consentSheet(page, at, where, violations, startedOn) {
   if (!declined) violations.push(`${where} · X-09 [동의하지 않음] 뒤 안내가 뜨지 않았어요`);
   else {
     if (declined.steps < 2 || !declined.no || !near(declined.no.w, S.step) || !near(declined.no.h, S.step) || flat(declined.no.bg) !== rgb(S.stepBackground)) violations.push(`${where} · X-09 번호 단계 ${JSON.stringify(declined)} ≠ 번호 원 ${S.step} ${S.stepBackground}`);
-    if (!declined.single || !near(declined.single.h, S.single) || flat(declined.single.bg) !== "rgb(0,0,0)" || !near(declined.single.radius, CORNER_PX)) violations.push(`${where} · X-09 [확인] ${JSON.stringify(declined.single)} ≠ 검정 알약 48`);
+    if (!declined.single || !near(declined.single.h, parseFloat(ASK.button.height), 1) || declined.single.radius < declined.single.h / 2 || declined.single.bg !== ask.tone["--ui-fill"]) violations.push(`${where} · X-09 [확인] ${JSON.stringify(declined.single)} ≠ ${ASK.button.height} 알약`);
   }
   await page.evaluate(() => document.querySelector("[data-ai-consent-close]")?.click());
   await sleep(500);

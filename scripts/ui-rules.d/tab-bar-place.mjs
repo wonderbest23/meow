@@ -63,7 +63,7 @@ export default async function tabBarPlace({ page, BASE, width, violations, sleep
   }
   quiet();
   if (await page.evaluate("location.pathname") === "/account/ai-consent") {
-    await page.evaluate(() => { document.querySelector("[data-ai-consent-step] input[type=checkbox]")?.click(); document.querySelector("[data-ai-consent-step-agree]")?.click(); });
+    await page.evaluate(() => { document.querySelector("[data-ai-consent-step-agree]")?.click(); });
   }
   await page.waitForSelector("[data-talk-tabs]", { timeout: 60000 });
   const agreed = await page.evaluate(`fetch("/api/consent/ai").then(r => r.json()).then(s => fetch("/api/consent/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: s.version }) })).then(r => r.status)`).catch(() => 0);

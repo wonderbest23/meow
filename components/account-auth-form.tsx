@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { ConsentList } from "./consent-list";
 import { AI_CONSENT_LEAD, AI_CONSENT_SIGNUP_LABEL } from "../lib/consent/ai-consent-text";
+import { AI_CONSENT_VERSION } from "../lib/consent/ai-routes";
+import { AI_LOGIN_LINE_TO, loginLineCookie } from "../lib/consent/login-line";
 import { AiConsentSummary } from "./ai-consent/AiConsentSummary";
 import type { AiTransferNotice } from "../lib/platform-legal/domain";
 import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -160,6 +162,8 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
   /* 앱(아이폰·안드로이드) 안이면 휴대폰 로그인 창을 쓴다 — 구글은 앱 안 웹 화면 로그인을 막는다 */
   const [native, setNative] = useState<"ios" | "android" | null>(null);
   useEffect(() => { setNative(nativePlatform()); }, []);
+  /* 단추 아래 한 줄로 AI 국외 이전 동의까지 받는다 — 아이폰 앱만 로그인한 뒤 한 번 묻는다(lib/consent/login-line.ts) */
+  const loginLine = native !== "ios";
 
   useEffect(() => { setMode(initialMode); }, [initialMode]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -183,7 +187,7 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
     void prepareAccountSignIn().then(() => fetch(`/api/auth/${provider}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ credential, remember, ...(nonce ? { nonce } : {}) }),
+      body: JSON.stringify({ credential, remember, ...(nonce ? { nonce } : {}), ...(nativePlatform() === "ios" ? {} : { aiConsentVersion: AI_CONSENT_VERSION }) }),
     }))
       .then((r) => payload<{ authenticated: boolean; email: string | null }>(r))
       .then((data) => {
@@ -345,7 +349,10 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
 
   const entry = mode === "login" || mode === "register";
   /* 카카오 로그인 화면은 iframe 안에서 열리지 않는다 — 휴대폰 틀 안이면 맨 위 창에서 이동한다(돌아온 화면은 다시 틀이 감싼다) */
-  const kakao = () => leavePhoneFrame(`/api/auth/kakao${next ? `?next=${encodeURIComponent(next)}` : ""}`);
+  const kakao = () => {
+    if (nativePlatform() !== "ios") document.cookie = loginLineCookie(window.location.protocol);
+    leavePhoneFrame(`/api/auth/kakao${next ? `?next=${encodeURIComponent(next)}` : ""}`);
+  };
   /* 보내는 동안 칸·로그인 단추는 disabled 대신 readOnly·aria-disabled로 둔다 — disabled면 누른 자리의 초점이 body로 떨어졌다(접근성 점검 2026-10-22). 다시 보내기는 submit의 busy가 막는다 */
   const mismatch = Boolean(passwordConfirm) && password !== passwordConfirm;
   const mismatchId = useId();
@@ -396,7 +403,7 @@ export default function AccountAuthForm({ next, initialMode = "login", initialMe
           {!native && googleUnavailable && <p className={styles.note}>구글 연결이 지연돼요. 이메일이나 카카오로 로그인해 주세요.</p>}
           {/* 로그인 탭에서도 보인다 — 처음 쓰는 SNS 계정은 로그인 버튼으로 바로 가입된다 */}
           {/* 문서 링크 — 웹은 새 창, 앱 안은 화면 위에 띄운다(앱에서 새 창은 앱 밖으로 나갔다) */}
-          <p className={styles.note}>SNS로 계속하면 <DocLink href="/terms" title="이용약관">이용약관</DocLink>·<DocLink href="/privacy" title="개인정보처리방침">개인정보처리방침</DocLink>에 동의하고 <DocLink href="/ai-notice" title="인공지능·국외 처리 안내">인공지능·국외 처리 안내</DocLink>를 확인한 것으로 봐요.</p>
+          <p className={styles.note}>SNS로 계속하면 <DocLink href="/terms" title="이용약관">이용약관</DocLink>, <DocLink href="/privacy" title="개인정보처리방침">개인정보처리방침</DocLink>{loginLine ? <>, <DocLink className={styles.whole} href="/ai-notice#ai-transfer" title="인공지능·국외 처리 안내">AI 국외 이전</DocLink>{AI_LOGIN_LINE_TO}에 동의해요.</> : <>에 동의하고 <DocLink href="/ai-notice" title="인공지능·국외 처리 안내">인공지능·국외 처리 안내</DocLink>를 확인한 것으로 봐요.</>}</p>
         </section>}
         {entry && <p className={styles.or}><span>또는 이메일로</span></p>}
         <div className={styles.group} data-invalid={invalid || undefined}>

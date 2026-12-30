@@ -43,7 +43,7 @@
  * SNS 간편 로그인 — 참고 앱 로그인 화면(앱 코드, lib/measured/registry.json login/*):
  *   폭 가득(최대 317) 알약 단추 높이 60 · 단추 사이 7 · 아이콘 칸 28 + 사이 6 + 글 18 medium
  *   카카오 노랑 · 글 검정 85% / 구글 검정(밝은 화면 — --ui-ink) · 흰 글 / 애플 같은 검정
- *   아래 동의 문장 13 · 행간 18.2 · 옅은 회색(--ui-legal) · 가운데 · 링크 밑줄 · 단추 → 문장 28
+ *   아래 동의 문장 13 · 행간 18.2 · 참고 앱의 옅은 회색(--ui-legal) 대신 읽히는 회색(--app-muted) — 누르면 동의가 되는 줄이라 흐리게 두지 않는다(2026-12-30) · 가운데 · 링크 밑줄 · 단추 → 문장 28
  */
 .root .form .sns { display: grid; justify-items: center; gap: 0; margin: 0; }
 /* SNS 와 이메일 사이 — 가는 선 가운데 한 마디 */
@@ -74,9 +74,10 @@
 .root .form div.google { overflow: hidden; }
 /* 보이는 글은 이 자리표시(공식 버튼은 그 아래에서 누름만 받는다) — 흐름 안에 두어 큰 글씨에서 글이 길어지면 알약이 함께 늘어난다(A-61) */
 .root .form .googlePlaceholder { position: relative; z-index: 1; flex: 1; align-self: stretch; padding: 8px 20px; display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--ui-r); background: var(--ui-ink, #000); color: var(--ui-on-ink, #fff); pointer-events: none; }
-.root .form .note { width: 100%; max-width: 317px; margin: 28px 0 0; color: var(--ui-legal, rgb(0 0 0 / .302)); font-size: .8125rem; line-height: 1.1375rem; text-align: center; word-break: keep-all; }
+.root .form .note { width: 100%; max-width: 317px; margin: 28px 0 0; color: var(--app-muted); font-size: .8125rem; line-height: 1.1375rem; text-align: center; word-break: keep-all; }
+.root .form .note .whole { white-space: nowrap; } /* 링크 하나가 두 줄로 쪼개져 둘처럼 보이지 않게 */
 .root .form .snsRow + .note { margin-top: 12px; }
-.root .form .note a { color: inherit; text-decoration: underline; padding: 14px 2px; } /* 누르는 자리만 위아래로 넓힌다(줄 간격은 그대로) — 12px 로는 44px 에 못 미쳤다(감사 2026-10-23) */
+.root .form .note a { color: inherit; text-decoration: underline; padding: 14px 0; } /* 누르는 자리만 위아래로 넓힌다(줄 간격은 그대로) — 12px 로는 44px 에 못 미쳤다(감사 2026-10-23) */
 .root .form .note:last-child { margin-top: 28px; }
 
 .root .form .footer { display: flex; justify-content: center; gap: 4px; margin: 32px 0 0; padding: 8px 0 0; border-top: 1px solid var(--app-line); }
