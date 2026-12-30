@@ -141,7 +141,7 @@ const walk = (dir: string): string[] => readdirSync(new URL(`../${dir}`, import.
 });
 const modules = [...walk("app"), ...walk("components")].filter(path => path.endsWith(".module.css") && !SKIP.test(path));
 /*
- * 이름 붙인 예외 하나 — 앱 첫 로딩의 둥근 게이지(components/first-loading.module.css 의 gaugeTurn).
+ * 이름 붙인 예외 하나 — 앱 첫 로딩의 도는 빛(components/first-loading.module.css 의 gaugeTurn).
  * 까닭: 글 · 아이콘 옆 작은 대기 표시가 아니라 첫 로딩 그림의 한 부분이다(2026-12-08 사장님 '우주 속으로 게이지가 돌아가는 느낌으로').
  * 속도는 우리 것 표(lib/look/ours.json firstLoading)에서 받고 움직임 줄이기면 멈춘다 — 그 규칙은 시험 first-loading 3-가 · 3-나 가 본다.
  * 나머지 모든 파일은 그대로 이 검사를 받는다(360deg 뿐 아니라 1turn 으로 적은 것도 잡는다).
