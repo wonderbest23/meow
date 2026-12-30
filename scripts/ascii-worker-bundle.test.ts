@@ -26,7 +26,7 @@ assert.deepEqual(escapeNonAscii("plain ascii"), { text: "plain ascii", count: 0 
 const scripts = JSON.parse(readFileSync("package.json", "utf8")).scripts as Record<string, string>;
 assert.equal(scripts["bundle:server"], "opennextjs-cloudflare build && node scripts/share-bundle-parts.mjs && node scripts/ascii-worker-bundle.mjs", "묶는 차례");
 for (const name of ["deploy", "upload"]) {
-  assert.match(scripts[name], /&& npm run bundle:server && opennextjs-cloudflare /, `${name}: 같은 묶기 한 줄을 쓴다`);
+  assert.match(scripts[name], /&& npm run bundle:server && node scripts\/keep-page-files\.mjs && opennextjs-cloudflare /, `${name}: 같은 묶기 한 줄을 쓰고, 지난 배포의 화면 파일을 더해 올린다`);
   assert.ok(scripts[name].endsWith(`${OUT_DIR}/cloudflare-worker.js --no-bundle`), `${name}: 바꾼 파일을 그대로 올린다`);
 }
 const checks = readFileSync(".github/workflows/pr-checks.yml", "utf8"), required = checks.slice(checks.indexOf("\n  checks:"), checks.indexOf("\n  screen-rules:"));

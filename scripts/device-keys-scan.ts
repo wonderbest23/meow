@@ -16,6 +16,8 @@ export type StorageSite = { file: string; line: number; call: "getItem" | "setIt
 
 const SOURCE_DIRS = ["app", "lib", "components"];
 const CALLS = new Set(["getItem", "setItem", "removeItem"]);
+/** 우리 화면에 글로 끼워 넣는 스크립트(바로 도는 함수)가 저장소를 만지는가 — 상자 안에서 따로 도는 미니앱 문서(<!doctype …)는 우리 저장소를 못 본다 */
+const INLINE = /^`\(function[\s\S]*(?:local|session)Storage\.(?:getItem|setItem|removeItem)\(/;
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -146,6 +148,25 @@ export function scanStorageSites(root: string): StorageSite[] {
     return last && ts.isReturnStatement(last) && last.expression ? keysOf(last.expression, file, depth + 1) : null;
   };
 
+  /**
+   * 화면에 글로 끼워 넣는 짧은 스크립트(`(function(){ … sessionStorage.getItem(KEY) … })()`) 안의 자리 — 글이라 문법 나무에는 안 보인다(2026-12-30).
+   * 열쇠는 그 자리에 끼운 값(${JSON.stringify(열쇠)}) · 따옴표 글 · 같은 글 안의 변수(KEY=${JSON.stringify(열쇠)})에서 푼다. 못 풀면 null(시험이 빨강)
+   */
+  const inlineSites = (node: ts.TemplateExpression | ts.NoSubstitutionTemplateLiteral, file: ts.SourceFile, path: string): StorageSite[] => {
+    const spans = ts.isTemplateExpression(node) ? node.templateSpans : [], hole = (at: number) => `\u0001${at}\u0001`;
+    const text = (ts.isTemplateExpression(node) ? node.head.text : node.text) + spans.map((span, at) => hole(at) + span.literal.text).join("");
+    const solve = (word: string): FoundKey[] | null => {
+      const at = /^\u0001(\d+)\u0001$/.exec(word), quoted = /^(["'])(.*)\1$/.exec(word);
+      if (quoted) return [{ match: "exact", key: quoted[2] }];
+      if (at) { const put = strip(spans[Number(at[1])].expression); return ts.isCallExpression(put) && put.expression.getText(file) === "JSON.stringify" && put.arguments.length ? keysOf(put.arguments[0], file) : null; }
+      const set = new RegExp(`(?:^|[\\s,;])${word.replace(/\$/g, "\\$")}\\s*=\\s*(\u0001\\d+\u0001|"[^"]*"|'[^']*')`).exec(text);
+      return set ? solve(set[1]) : null;
+    };
+    return [...text.matchAll(/(local|session)Storage\.(getItem|setItem|removeItem)\(\s*(\u0001\d+\u0001|"[^"]*"|'[^']*'|[\w$]+)/g)].map((found) => ({
+      file: path, line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1, call: found[2] as StorageSite["call"], store: found[1] as StoreKind, expr: found[3].replace(/\u0001/g, "~"), keys: solve(found[3]),
+    }));
+  };
+
   const sites: StorageSite[] = [];
   for (const dir of SOURCE_DIRS) for (const path of walk(join(root, dir)).sort()) {
     const file = tree(path);
@@ -158,6 +179,7 @@ export function scanStorageSites(root: string): StorageSite[] {
         if (CALLS.has(name) && node.arguments.length) sites.push({ file: relative(root, path), line: at, call: name as StorageSite["call"], store, expr: node.arguments[0].getText(file), keys: keysOf(node.arguments[0], file) });
         else if (name === "clear" && store !== "any" && !node.arguments.length) sites.push({ file: relative(root, path), line: at, call: "clear", store, expr: "", keys: null });
       }
+      if ((ts.isTemplateExpression(node) || ts.isNoSubstitutionTemplateLiteral(node)) && INLINE.test(node.getText(file))) sites.push(...inlineSites(node, file, relative(root, path)));
       ts.forEachChild(node, visit);
     };
     visit(file);
