@@ -133,9 +133,14 @@
 
 ## 4. 배포와 운영
 
-- **배포 순서**(`.github/workflows/deploy.yml`): `main` push → `npm ci` → 신뢰성 시험(실패하면 배포 안 함) → `npm run deploy`. 새 push가 오면 돌던 배포는 취소된다. 보통 3분 30초~5분.
-- `npm run deploy` = `predeploy-guard` → `opennextjs-cloudflare build` → **`node scripts/ascii-worker-bundle.mjs`** → `opennextjs-cloudflare deploy .open-next/ascii/cloudflare-worker.js --no-bundle`
+- **배포 순서**(`.github/workflows/deploy.yml`): `main` push → `npm ci` → 신뢰성 시험(실패하면 배포 안 함) → 지난 배포의 화면 파일 꺼내기 → `npm run deploy`. 새 push가 오면 돌던 배포는 취소된다. 보통 3분 30초~5분.
+- `npm run deploy` = `predeploy-guard` → `opennextjs-cloudflare build` → **`node scripts/ascii-worker-bundle.mjs`** → **`node scripts/keep-page-files.mjs`** → `opennextjs-cloudflare deploy .open-next/ascii/cloudflare-worker.js --no-bundle`
   - ASCII 단계(#438)가 왜 있나: 서버 파일이 약 5천만 자인데 정규식 속 한글이 남아 있으면 V8이 파일 전체를 2배 메모리로 올린다. 그래서 워커가 시작하자마자 119MB(한도 128MB)를 써서 사업 방향 정리 같은 긴 작업이 "Worker exceeded memory limit"로 죽었다. 남은 글자를 `\uXXXX`로 바꾸면 68MB로 시작한다. 이 단계를 빼면 같은 장애가 돌아온다. 시험 `ascii-worker-bundle`이 지킨다.
+- **배포 직후 깨진 화면**(2026-12-30): 새 배포가 퍼지는 동안에는 화면(HTML)과 그 화면의 CSS · 스크립트를 서로 다른 판이 답할 수 있고, 그 판에 없는 파일은 404다. 배포 26~44초 뒤에 연 로그인 화면이 한 번은 꾸밈 없이, 한 번은 로딩 점에서 멈춘 채 나왔다. 두 가지로 막는다(시험 `rule-page-files` · 화면 규칙 `page-files-missing`).
+  - 옛 화면 → 새 판: `scripts/keep-page-files.mjs`가 지난 14일 배포의 화면 파일을 새 배포에 함께 싣는다. 모아 둔 폴더(`.open-next-kept`)는 GitHub Actions 저장소로 다음 배포에 넘어간다. 비어 있으면 새 파일만 올라간다.
+  - 새 화면 → 아직 옛 판인 곳: 서버에서 막을 수 없어 `lib/client/page-files.ts`가 깨진 화면을 가리고 1 · 2 · 4 · 8초 뒤 스스로 다시 연다. 그래도 안 되면 안내와 [다시 시도]. 다 열린 뒤에는 절대 스스로 다시 열지 않는다.
+  - 가리는 순간 뒤의 화면을 멈추고(`window.stop`) 처음 연 주소로 다시 연다 — 뒤에서 돌면 메일 인증 링크의 한 번짜리 값을 지워 버린다(2026-12-31 독립 대조에서 막힘).
+  - 사파리는 빠진 파일의 답(404)을 적어 두지 않고, 저장된 멀쩡한 파일도 크기를 0으로 적고, 다른 곳으로 이동만 해도 받던 파일마다 error를 보낸다. 그래서 '서버가 없다고 답한 파일'만 센다 — 이 스크립트를 고치면 크롬만 보지 말고 아이폰 시뮬레이터에서도 파일을 막아 본다.
 - **Cloudflare Workflows**(긴 AI 작업이 여기서 돈다): `today-startup-plan-sections`(사업 방향 정리, 계획서 장 생성 등, `lib/plan-builder/section-workflow.ts`), `today-startup-draft-package`, `today-startup-direct-plan`. 워커가 자기 자신을 서비스 바인딩(`WORKER_SELF_REFERENCE`)으로 부른다.
 - **메모리 장애 찾기**: `wrangler tail`에서 결과가 `exceededMemory`인 요청을 본다. 7일치 통계는 Cloudflare GraphQL의 `workersInvocationsAdaptive`(필터 `scriptName: "today-startup"`, 차원 `status`)로 볼 수 있다. 로컬 측정은 `wrangler dev --inspector-port <포트>`로 띄우고 개발자 도구 프로토콜의 `Runtime.getHeapUsage`로 잰다.
 - **운영 설정 값**: 일반 설정은 `wrangler.jsonc`의 `vars`(배포할 때마다 이 값으로 덮어쓴다). 비밀값은 워커 secret이다. 이름 목록만 보기: `npx wrangler secret list --name today-startup`. 값 넣기는 사장님이 `npx wrangler secret put <이름> --name today-startup`에 직접 붙여 넣는다.

@@ -77,7 +77,8 @@
     { "store": "session", "match": "exact", "key": "oneul:talk-send", "class": "device", "why": "메뉴에서 대화로 넘기는 일 이름과 시각뿐 — 60초 지나면 버린다" },
     { "store": "session", "match": "exact", "key": "oneulstart:talk-return:v1", "class": "device", "why": "대화 카드에서 연 화면의 경로와 시각뿐" },
     { "store": "session", "match": "exact", "key": "oneulstart:app-lock:open", "class": "device", "why": "앱 잠금을 이 탭에서 풀었다는 표시" },
-    { "store": "session", "match": "exact", "key": "oneul_showcase_list_v1", "class": "device", "why": "사업 구경 목록의 보던 자리" }
+    { "store": "session", "match": "exact", "key": "oneul_showcase_list_v1", "class": "device", "why": "사업 구경 목록의 보던 자리" },
+    { "store": "session", "match": "exact", "key": "oneul-page-files", "class": "device", "why": "화면 파일이 안 와 스스로 다시 연 횟수와 때 — 내용이 없다 · 잘 열리면 지운다" }
   ],
   "computed": [
     { "file": "lib/plan-builder/plan-store.ts", "expr": "stateCacheKey()", "keys": ["oneul-plan-demo-v1", "oneul-plan-demo-v1:"], "why": "계정 연결이 켜져 있으면 뒤에 주인 구분값이 붙는다" },

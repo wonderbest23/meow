@@ -12,6 +12,7 @@ import { SupportChatLauncher } from "../components/support-chat-launcher";
 /* 앱(안드로이드) 뒤로 단추 — 열린 창부터 닫고, 없으면 앞 화면(lib/client/back-stack.ts) */
 import { NativeBackButton } from "../components/native-back-button";
 import { PressReset } from "../components/press-reset";
+import { PAGE_FILES_BOOT_SCRIPT } from "../lib/client/page-files";
 import { PHONE_FRAME_BOOT_SCRIPT } from "../lib/client/phone-frame";
 import { sharedOpenGraph } from "./site-metadata";
 
@@ -38,8 +39,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       {/*
         * 휴대폰 틀(lib/client/phone-frame.ts) — PC 로 열면 맨 위 문서는 틀만 그리고 같은 주소를 폭 430px iframe 으로 띄운다. 휴대폰 · 앱은 그대로.
         * 본문보다 먼저 돌아야 한다(틀을 그릴 때 맨 위 문서의 앱을 띄우지 않는다) — 그래서 <head> 에 둔다.
+        * 그다음 줄(lib/client/page-files.ts) — 화면을 그리는 파일이 안 오면 깨진 화면을 가리고 조금 뒤 다시 연다. 틀만 그리는 문서에서는 돌지 않게 틀 다음에 둔다.
         */}
-      <head><script dangerouslySetInnerHTML={{ __html: PHONE_FRAME_BOOT_SCRIPT }} /></head>
+      <head><script dangerouslySetInnerHTML={{ __html: PHONE_FRAME_BOOT_SCRIPT }} /><script dangerouslySetInnerHTML={{ __html: PAGE_FILES_BOOT_SCRIPT }} /></head>
       <body>{children}<SupportChatLauncher /><LoginDialogHost /><AuthLinkRescue /><AiConsentHost /><NativeBackButton /><PressReset /></body>
     </html>
   );

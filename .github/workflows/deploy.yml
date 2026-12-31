@@ -32,11 +32,29 @@ jobs:
       - name: Verify critical workflows without external services
         run: node --import tsx scripts/reliability-tests.mts
 
+      # 지난 배포들의 화면 파일(CSS · 스크립트) — 배포 전에 연 화면이 찾는 파일이 사라지지 않게 새 배포에 함께 싣는다(scripts/keep-page-files.mjs).
+      # 비어 있으면(처음 · 7일 넘게 배포가 없어 지워짐) 새 파일만 올라간다. 시험: scripts/rule-page-files.test.ts 5)
+      - name: Fetch page files of earlier deploys
+        uses: actions/cache/restore@v4
+        with:
+          path: .open-next-kept
+          key: page-files-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: page-files-
+
       - name: Build and deploy to Cloudflare
         run: npm run deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # 올린 직후 다음 배포에 밀려 취소돼도(cancel-in-progress) 모아 둔다 — 안 올라간 배포의 파일이 섞여도 해가 없다
+      - name: Keep page files for the next deploy
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .open-next-kept
+          key: page-files-${{ github.run_id }}-${{ github.run_attempt }}
+        continue-on-error: true
 
       # 배포 직후 첫 손님이 7~11초 기다리던 문제 — 새 서버를 미리 몇 번 불러 데운다.
       # 실패해도 배포는 성공으로 둔다(|| true) · 한 번에 30초까지(-m 30). 시험: scripts/talk-switches-on.test.ts
