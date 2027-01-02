@@ -19,3 +19,9 @@
 .rows dt { color: var(--ui-sub); font-size: .9375rem; word-break: keep-all; }
 .rows dd { flex: none; margin: 0; color: var(--ui-ink); font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .until { margin: 0; color: var(--ui-ink); font-size: .9375rem; font-weight: 600; line-height: 1.5; }
+/* 다른 화면에서 이 상품으로 가는 한 줄 — 이름 · 값 · › */
+.door { display: grid; grid-template-columns: minmax(0, 1fr) auto 18px; align-items: center; gap: 12px; min-height: 56px; color: var(--ui-ink); text-decoration: none; }
+.door b { font-size: 1rem; font-weight: 600; line-height: 1.5; word-break: keep-all; }
+.door small { margin-left: 4px; color: var(--ui-sub); font-size: .875rem; font-weight: 400; }
+.door strong { font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.door svg { color: var(--ui-faint); }

@@ -46,6 +46,10 @@
 .hk-fold summary { display: flex; align-items: center; gap: 12px; min-height: 56px; list-style: none; cursor: pointer; }
 .hk-fold summary::-webkit-details-marker { display: none; }
 .hk-fold summary strong { flex: 1; min-width: 0; color: var(--ui-ink); font-size: 1rem; font-weight: 600; line-height: 1.5; }
+.hk-fold summary strong small { margin-left: 4px; color: var(--ui-sub); font-size: .875rem; font-weight: 400; }
+/* 펼치면 안에 값이 크게 있다 — 두 번 보이지 않게 */
+.hk-fold[open] .hk-fold-price { display: none; }
+.hk-fold-price { flex: none; color: var(--ui-ink); font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .hk-fold-chev { flex: none; color: var(--ui-faint); transition: transform .15s; }
 .hk-fold[open] .hk-fold-chev { transform: rotate(180deg); }
 .hk-fold-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 0 0 24px; }

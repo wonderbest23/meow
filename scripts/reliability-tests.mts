@@ -478,6 +478,7 @@ suites.push("rule-files-open-result"); // 모음함에서 누른 결과는 그 �
 suites.push("rule-amount-shape", "rule-list-item-head-kept", "rule-price-kind-values", "rule-outbound-tap-never-freezes"); // 만들 때 목록에 안 넣어 안 돌던 넷(12-07 · 12-20)
 suites.push("rule-login-line-consent"); // 간편 로그인은 로그인 화면 한 줄로 동의가 끝난다 — 로그인 뒤 묻는 화면 없음 · 아이폰 앱만 한 번 · 끈 동의는 로그인으로 안 켜짐(2026-12-30 사장님 "합치기")
 suites.push("rule-consent-one-tap"); // 동의할 것이 하나면 단추 한 번 — '동의하고 …' 단추 옆에 체크 칸을 또 두지 않는다 · 설명은 한 줄(2026-12-30 사장님 "디자인도 한줄 깔끔하게딱 … GPT그대로카피해버려")
+suites.push("rule-paid-offer-moments"); // 돈을 내는 상품은 필요한 순간에(계획서 끝 · 공개한 홈페이지 · 첫 문의) 값과 함께 한 줄로 · 파는 상품은 모두 첫 화면 요금에 · 파는 이름을 무료라고 부르지 않는다(2027-01-02 사장님 "시작해")
 suites.push("rule-page-files"); // 화면을 그리는 파일이 안 오면 깨진 화면을 가리고 스스로 다시 연다(횟수 안에서 · 다 열린 뒤에는 절대) · 새 배포에 지난 배포의 파일을 함께 싣는다(2026-12-30 배포 직후 로그인 화면이 꾸밈 없이 · 로딩에서 멈춤)
 suites.push("rule-common-base"); // 공통 기준(2026-12-27 사장님 "애초에 맨 위에 공통 기준을 사업이라는 메커니즘으로") — 맡긴 일은 무엇이든 하려는 것 · 우리 가게 · 어느 가게나 지킬 것 · 찾은 곳을 나란히 놓고 한다. 새 일감은 표에 넣어야 통과
 for (const suite of suites) {

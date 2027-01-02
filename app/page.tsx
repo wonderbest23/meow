@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from "../lib/account-auth";
 import { isEditorPreviewAccount } from "../lib/landing/editor-preview";
 import { deviceOf, isAppRequest, playStoreUrl, webAppOnlyEnabled } from "../lib/landing/app-download";
 import { INTRO_SITE_PREVIEW_COOKIE, introSiteChoice, introSiteEnabled, type IntroSiteChoice } from "../lib/landing/intro-site";
+import { homepageWorkOpen } from "../lib/payments/homepage-work-orders";
 import { getPlatformLegalSettings } from "../lib/platform-legal/repository";
 import { homeFooterBusiness, type HomeFooterBusiness } from "../lib/platform-legal/footer";
 import { syntheticPreviewEnabled } from "../lib/synthetic-preview";
@@ -61,11 +62,13 @@ async function introSite(): Promise<IntroSiteChoice> {
 }
 
 export default async function Page() {
-  const [business, intro] = await Promise.all([footerBusiness(), introSite()]);
+  const [business, intro, agent] = await Promise.all([footerBusiness(), introSite(), headers()]);
+  /* 요금에 홈페이지 제작 · 관리를 넣을지 — 파는 날(요청마다 본다)부터, 앱 밖에서만 */
+  const sells = homepageWorkOpen() && !isAppRequest(agent.get("user-agent"));
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ORGANIZATION_JSON_LD) }} />
-      <HomePage business={business} intro={intro} />
+      <HomePage business={business} intro={intro} sells={sells} />
     </>
   );
 }

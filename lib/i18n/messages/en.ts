@@ -992,6 +992,7 @@ export const en: Catalog = {
   "homepage.work.care.more": "Add another month",
   "homepage.work.care.buy": "Hand it over for a month",
   "homepage.work.make.fold": "Website making",
+  "homepage.work.make.tag": "Done for you",
   "homepage.work.make.look": "What you get",
   "sample.mark": "(example)",
   "homepage.work.make.alt": "Example of a finished website",

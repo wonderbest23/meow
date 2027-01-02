@@ -9,6 +9,7 @@ import { EmptyState } from "../BusinessEmptyState";
 import frame from "../chat/page.module.css";
 import styles from "./page.module.css";
 import { StatusBadge } from "../../../components/status-badge";
+import { HomepageWorkDoor } from "../../../components/homepage-work-card";
 import { HomepageLeadActions } from "../../../components/homepage-lead-actions";
 import { InquiryReply } from "../../../components/inquiry-reply";
 import { TalkThread } from "../../../components/talktalk-thread";
@@ -34,6 +35,9 @@ function shortTime(iso: string) {
     ? at.toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" })
     : at.toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" });
 }
+
+/** 가장 최근에 문의가 온 홈페이지 */
+const recentLead = (leads: Inquiry[]) => leads.reduce((last, item) => timeOf(item.lead.createdAt) > timeOf(last.lead.createdAt) ? item : last);
 
 /*
  * 내 문의 — 메신저처럼: 왼쪽은 문의 목록, 누르면 오른쪽(휴대폰은 전체 화면)에 손님 메시지와 연락처.
@@ -111,6 +115,8 @@ export default function InquiriesPage() {
             : <AppButton type="button" variant="secondary" onClick={() => refresh(true)}><RefreshCw size={14} aria-hidden /> 새로 확인</AppButton>) : undefined} /> : <ul className={styles.rows}>
           {shown.map(row => row.kind === "talk" ? <li key={row.id}><TalkRow item={row.item} current={row.id === selected?.id} onOpen={() => setSelectedId(row.id)} /></li> : row.kind === "kakao" ? <li key={row.id}><KakaoRow item={row.item} current={row.id === selected?.id} onOpen={() => setSelectedId(row.id)} /></li> : <li key={row.id}><LeadRow item={row.item} current={row.id === selected?.id} onOpen={() => setSelectedId(row.id)} /></li>)}
         </ul>}
+        {/* 홈페이지로 문의가 오기 시작했으면 — 그 홈페이지를 맡기는 길 한 줄(가장 최근 문의의 사업) */}
+        {leads?.length ? <div className={styles.offer}><HomepageWorkDoor planId={recentLead(leads).planId} place="inquiry" /></div> : null}
         {talkError && items !== null ? <p className={styles.notice} role="alert" data-talk-list-error="">{TALK_UI.listFailed}</p> : null}
         {kakaoError && items !== null ? <p className={styles.notice} role="alert" data-kakao-list-error="">{KAKAO_UI.listFailed}</p> : null}
       </aside>

@@ -227,7 +227,14 @@
 .tileTitle { display: block; font-size: 20px; font-weight: 590; line-height: 25px; }
 .tileArrow { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; opacity: .5; }
 .tileArrow svg { width: 24px; height: 24px; }
-.priceNote { margin: 24px 24px 0; color: rgba(255, 255, 255, .5); font-size: 13px; line-height: 1.5; text-align: center; }
+/* 유료 상품 요금 — 이름과 기간 · 값. 상자 없이 가는 선으로 */
+.paidTitle { margin: 48px 24px 0; font-size: 18px; font-weight: 590; line-height: 25px; text-align: left; }
+.paid { margin: 8px 24px 0; }
+.paid > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; border-bottom: 1px solid rgba(255, 255, 255, .12); }
+.paid dt { min-width: 0; font-size: 16px; font-weight: 590; line-height: 24px; word-break: keep-all; }
+.paid small { margin-left: 4px; color: rgba(255, 255, 255, .5); font-size: 14px; font-weight: 400; line-height: 21px; }
+.paid dd { flex: none; margin: 0; font-size: 18px; font-weight: 590; font-variant-numeric: tabular-nums; }
+.paidNote { margin: 12px 24px 0; color: rgba(255, 255, 255, .5); font-size: 13px; line-height: 1.5; text-align: left; }
 .faq { margin: 72px 24px 0; }
 .faqHeader { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .faqTitle { font-size: 28px; font-weight: 590; line-height: 33.6px; letter-spacing: -0.56px; text-align: left; }
@@ -299,7 +306,9 @@
   .tiles { width: min(980px, 100% - 48px); grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 68px auto 0; }
   .tile { padding: 24px 24px 32px; border-radius: 32px; }
   .tileVisual { height: 254px; }
-  .priceNote { width: min(980px, 100% - 48px); margin: 24px auto 0; }
+  .paidTitle { width: min(980px, 100% - 48px); margin: 48px auto 0; }
+  .paid { width: min(980px, 100% - 48px); margin: 8px auto 0; }
+  .paidNote { width: min(980px, 100% - 48px); margin: 12px auto 0; }
   .faq { width: min(980px, 100% - 48px); margin: 112px auto 0; }
   .faqHeader { margin-bottom: 28px; }
   .faqTitle { font-size: 44px; line-height: 52.8px; letter-spacing: -0.88px; }

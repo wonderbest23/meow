@@ -992,6 +992,7 @@ export const vi: Catalog = {
   "homepage.work.care.more": "Giao thêm một tháng",
   "homepage.work.care.buy": "Giao một tháng",
   "homepage.work.make.fold": "Làm trang web",
+  "homepage.work.make.tag": "Làm hộ",
   "homepage.work.make.look": "Kết quả",
   "sample.mark": "(ví dụ)",
   "homepage.work.make.alt": "Ví dụ trang web hoàn chỉnh",

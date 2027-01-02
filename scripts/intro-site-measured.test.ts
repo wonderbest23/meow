@@ -88,7 +88,7 @@ rule("스위치 연결 — 꺼져 있으면 로그인을 읽지 않고, 미리�
   assert.match(fn, /syntheticPreviewEnabled\(\) && \(await cookies\(\)\)\.get\(INTRO_SITE_PREVIEW_COOKIE\)/, "쿠키는 합성 미리보기일 때만 읽는다");
   const off = fn.indexOf("if (!preview && !introSiteEnabled() && !webAppOnlyEnabled()) return off"), auth = fn.indexOf("getAuthenticatedUser");
   assert.ok(off > 0 && auth > off, "스위치가 꺼졌으면 로그인을 읽기 전에 돌아간다");
-  assert.match(page, /<HomePage business=\{business\} intro=\{intro\} \/>/);
+  assert.match(page, /<HomePage business=\{business\} intro=\{intro\} sells=\{sells\} \/>/);
   assert.match(home, /intro = INTRO_OFF/, "HomePage 의 기본값은 꺼짐");
   assert.match(home, /if \(intro\.on\) return \(\s*<main className=\{homeLanding\.page\}>\s*<IntroSite /, "켜졌을 때만 새 소개 화면");
   assert.equal(home.match(/\{legalFooter\}/g)?.length, 2, "법정 바닥글은 두 화면 모두 같은 것");

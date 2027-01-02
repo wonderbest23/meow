@@ -9,6 +9,8 @@ import { ensureProjectForPlan } from "../../../../lib/plan-builder/project-bridg
 import { getLandingForProject, saveLandingDraft } from "../../../../lib/landing/repository";
 import { landingDraftFromPlan, planLandingReadiness } from "../../../../lib/landing/from-plan";
 import { seedLandingSourceSnapshot } from "../../../../lib/landing/source-update";
+import { needsHomepagePick } from "../../../../lib/landing/pick-three";
+import { homepageMakeHired } from "../../../../lib/payments/homepage-work-orders";
 import { aiPhotosStatusFor } from "../../../../lib/landing/ai-photos-status";
 import type { LandingSiteRecord } from "../../../../lib/landing/domain";
 
@@ -79,7 +81,9 @@ export async function POST(request: Request) {
 
   const entitlement = { editable: editableFor(identity), planPaid: access.paid, aiDrafts: homepageAiDraftsOpenTo(identity) };
   /* 사진 상태(쓸 수 있는가 · 동의 · 만들 자리 수) — 다시 연 화면이 'AI 사진 0장' 홈페이지에 [사진 만들기] 줄을 남길지 이 답으로 안다(따로 묻지 않는다). 꺼진 운영 기본은 언제나 false · "none" · 0 */
-  const photosFor = (site: LandingSiteRecord) => aiPhotosStatusFor(identity, site.draft, plan);
+  /* hired — 시안을 고르기 전인데 제작을 이미 맡겼다(담당자가 만든다). 화면이 '시안 셋 고르기'로 결제한 손님을 막지 않게 한다. 주문을 못 읽으면 예전 그대로 */
+  const hired = async (site: LandingSiteRecord) => Boolean(identity.userId) && needsHomepagePick(site) && await homepageMakeHired(identity.userId!, plan.id).catch(() => false);
+  const photosFor = async (site: LandingSiteRecord) => ({ ...(await aiPhotosStatusFor(identity, site.draft, plan)), hired: await hired(site) });
 
   const linkedProjectId = await findProjectIdByPlan(plan.id, identity.hash);
   const existing = linkedProjectId ? await getLandingForProject(linkedProjectId, identity.hash) : null;

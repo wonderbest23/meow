@@ -209,6 +209,14 @@
 .tileName { margin: 0; color: #6b7684; font-size: 1rem; line-height: 1.4; font-weight: 600; word-break: keep-all; }
 .price { color: #191f28; font-size: 2.25rem; line-height: 1.2; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .tile p { margin: 0; color: #4e5968; font-size: 1rem; line-height: 1.6; word-break: keep-all; text-wrap: pretty; }
+/* 유료 상품 요금 — 이름과 기간 · 값. 상자 없이 가는 선으로 */
+.paidTitle { width: 100%; max-width: 560px; margin: 48px 0 0; color: #191f28; font-size: 1.125rem; line-height: 1.4; font-weight: 700; text-align: left; }
+.paid { width: 100%; max-width: 560px; margin: 8px 0 0; text-align: left; }
+.paid > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; border-bottom: 1px solid #e5e8eb; }
+.paid dt { min-width: 0; color: #191f28; font-size: 1rem; line-height: 1.5; font-weight: 600; word-break: keep-all; }
+.paid small { margin-left: 4px; color: #6b7684; font-size: .875rem; font-weight: 400; }
+.paid dd { flex: none; margin: 0; color: #191f28; font-size: 1.125rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.paidNote { width: 100%; max-width: 560px; margin: 12px 0 0; color: #4e5968; font-size: .875rem; line-height: 1.6; text-align: left; word-break: keep-all; }
 .note { margin: 16px 0 0; color: #4e5968; font-size: .875rem; line-height: 1.6; text-align: center; word-break: keep-all; }
 .note + .note { margin-top: 4px; }
 

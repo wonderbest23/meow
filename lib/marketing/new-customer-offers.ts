@@ -1,4 +1,4 @@
-import { HOMEPAGE_WORK_SALE_FROM } from "../payments/domain";
+import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_CARE_DAYS, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_CARE_PRODUCT_NAME, HOMEPAGE_MAKE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_PRODUCT_NAME, HOMEPAGE_WORK_SALE_FROM } from "../payments/domain";
 import type { SellableProduct } from "../payments/plan-orders";
 
 /*
@@ -31,3 +31,15 @@ export const NEW_CUSTOMER_OFFERS: Record<SellableProduct, NewCustomerOffer> = {
   "homepage-make": { onSale: true, from: HOMEPAGE_WORK_SALE_FROM, prices: ["HOMEPAGE_MAKE_PRODUCT_AMOUNT", "HOMEPAGE_MAKE_ADDRESS_AMOUNT"] },
   "homepage-care": { onSale: true, from: HOMEPAGE_WORK_SALE_FROM, prices: ["HOMEPAGE_CARE_PRODUCT_AMOUNT"] },
 };
+
+/**
+ * 첫 화면 · 소개 화면의 유료 상품 요금 — 위 목록에서 지금 파는 것 모두(시험이 맞대 본다: scripts/rule-paid-offer-moments.test.ts).
+ * sells — 홈페이지 제작 · 관리를 지금 파는지. 서버(app/page.tsx)가 정한다(파는 날 · 앱 안이 아님)
+ */
+export const paidPrices = (sells: boolean): Array<{ name: string; unit: string; amount: number }> => [
+  { name: "도메인 연결", unit: "1년", amount: DOMAIN_PRODUCT_AMOUNT },
+  ...(sells ? [
+    { name: HOMEPAGE_MAKE_PRODUCT_NAME, unit: "대행", amount: HOMEPAGE_MAKE_PRODUCT_AMOUNT },
+    { name: HOMEPAGE_CARE_PRODUCT_NAME, unit: `${HOMEPAGE_CARE_DAYS}일`, amount: HOMEPAGE_CARE_PRODUCT_AMOUNT },
+  ] : []),
+];

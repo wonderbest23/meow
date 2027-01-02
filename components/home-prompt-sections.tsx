@@ -20,6 +20,7 @@
 import { withIeyo } from "../lib/josa";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, ClipboardCheck, Download, FileText, Globe, ListChecks, MessageCircle, ReceiptText, type LucideIcon } from "lucide-react";
+import { paidPrices } from "../lib/marketing/new-customer-offers";
 import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PLAN_FREE_DAILY_LIMIT } from "../lib/payments/domain";
 import { PPT_GENERATION_VERIFIED } from "../lib/plan-builder/deck-availability";
 import { PUBLIC_SAMPLE } from "../lib/plan-builder/sample-id";
@@ -217,7 +218,7 @@ export function TaskShowcase({ skin }: { skin?: ShowcaseSkin } = {}) {
 }
 
 /** signedIn — 로그인했는지(확인 전이면 null). 지금 구간은 로그인 여부와 상관없이 같은 예시로 보낸다 */
-export function HomePromptSections(_props: { signedIn?: boolean | null } = {}) {
+export function HomePromptSections({ sells = false }: { signedIn?: boolean | null; /** 홈페이지 제작 · 관리를 지금 파는지(서버가 정한다) */ sells?: boolean } = {}) {
   const inApp = useInApp();
   const formats = PPT_GENERATION_VERIFIED ? "PDF·Word·PPT" : "PDF·Word";
   return <div className={styles.sections}>
@@ -280,8 +281,10 @@ export function HomePromptSections(_props: { signedIn?: boolean | null } = {}) {
           <p>만들기·수정·공개, AI 채우기 하루 {HOMEPAGE_AI_FILL_DAILY_LIMIT}번</p>
         </article>
       </div>
-      {/* 홈페이지 주소(도메인) 비용 — 약관에만 있고 요금표에 없었다(점검 2026-11-16). 값은 결제 상수 그대로 */}
-      <p className={styles.note}>홈페이지는 무료 주소로 공개돼요. 이미 가진 도메인을 연결하면 1년 {withIeyo(won(DOMAIN_PRODUCT_AMOUNT))}(부가세 포함).</p>
+      {/* 돈을 내는 상품 — 지금 파는 것만(lib/marketing/new-customer-offers.ts). 값은 결제 상수 그대로 */}
+      <h3 className={styles.paidTitle}>유료 상품</h3>
+      <dl className={styles.paid}>{paidPrices(sells).map(item => <div key={item.name}><dt>{item.name}{" "}<small>{item.unit}</small></dt><dd>{won(item.amount)}</dd></div>)}</dl>
+      <p className={styles.paidNote}>부가세 포함 · 도메인 연결은 이미 가진 도메인만</p>
     </section>
 
     {/* 문구는 예전 첫 화면(home-service-overview)의 질문·답 그대로 — 금액은 결제 상수에서 */}

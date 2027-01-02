@@ -697,3 +697,8 @@
 .startPath a b { display:block; font-size:1rem; font-weight:600; line-height:1.45; }
 .startPath a small { display:block; font-size:.875rem; line-height:1.5; color:var(--app-muted); word-break:keep-all; }
 .startPath a > svg { color:var(--app-muted); }
+/* 홈페이지 줄에 딸린 유료 안내 — 할 일이 아니라 동그라미가 없고, 글은 위 줄과 같은 자리에서 시작한다. 권할 것이 없으면 칸도 없다 */
+.startPath .startOffer:empty { display:none; }
+.startPath .startOffer a { grid-template-columns:24px minmax(0,1fr) auto 18px; }
+.startPath .startOffer a::before { content:""; }
+.startPath .startOffer small { display:inline; }

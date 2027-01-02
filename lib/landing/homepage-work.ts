@@ -1,4 +1,4 @@
-import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_MAKE_ADDRESS_AMOUNT, HOMEPAGE_CARE_DAYS, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_RENEW_DAYS, HOMEPAGE_MAKE_DAYS, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_WORK_SALE_FROM } from "../payments/domain";
+import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_MAKE_ADDRESS_AMOUNT, HOMEPAGE_MAKE_PRODUCT_AMOUNT, HOMEPAGE_CARE_DAYS, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_CARE_RENEW_DAYS, HOMEPAGE_MAKE_DAYS, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_WORK_SALE_FROM } from "../payments/domain";
 
 /*
  * 홈페이지 제작 · 홈페이지 관리 — 일의 단계(순수 함수, 화면과 서버가 같이 쓴다).
@@ -160,6 +160,16 @@ export function homepageCareRefund(amount: number, work: HomepageWork, until: st
 /** 두 상품을 지금 파는지 — 약관을 알린 뒤 정한 날부터(한국 0시). 서버만 판단하고 화면은 서버가 알려 준 값을 쓴다 */
 export function homepageWorkOnSale(now = Date.now(), from = HOMEPAGE_WORK_SALE_FROM): boolean {
   return now >= Date.parse(`${from}T00:00:00+09:00`);
+}
+
+/**
+ * 지금 이 사업에 권할 상품 하나(값과 함께) — 계획서 끝 · 공개한 홈페이지 · 문의 목록이 같은 답을 쓴다.
+ * 파는지 · 이미 맡겼는지는 서버가 정한 값 그대로. 앱 안(값을 보일 수 없다)이거나 앱인지 아직 모르면(null) 없다. 규칙 시험: scripts/rule-paid-offer-moments.test.ts
+ */
+export function homepageWorkDoor(view: { offer: boolean; careOffer: boolean } | null, inApp: boolean | null): { kind: HomepageWorkKind; amount: number } | null {
+  if (!view || inApp !== false) return null;
+  if (view.careOffer) return { kind: "care", amount: HOMEPAGE_CARE_PRODUCT_AMOUNT };
+  return view.offer ? { kind: "make", amount: HOMEPAGE_MAKE_PRODUCT_AMOUNT } : null;
 }
 
 /** 운영자가 손님에게 보낼 문자 글 — 지금 단계에 맞는 한 가지 */

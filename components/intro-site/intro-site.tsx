@@ -23,6 +23,7 @@ import { withIeyo } from "../../lib/josa";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, Play, ReceiptText, Smartphone } from "lucide-react";
+import { paidPrices } from "../../lib/marketing/new-customer-offers";
 import { DOMAIN_PRODUCT_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PLAN_FREE_DAILY_LIMIT } from "../../lib/payments/domain";
 import { PPT_GENERATION_VERIFIED } from "../../lib/plan-builder/deck-availability";
 import { PUBLIC_SAMPLE } from "../../lib/plan-builder/sample-id";
@@ -157,7 +158,7 @@ function LangChip() {
 }
 
 /** title — 첫 화면 큰 제목(어드민 문구 promptHome.title, 줄바꿈 = 제목 줄바꿈) · device · play — 앱 받기 단추가 갈 가게 */
-export function IntroSite({ title, device = "desktop", play = null, webOpen = false }: { title: string; device?: Device; play?: string | null; webOpen?: boolean }) {
+export function IntroSite({ title, device = "desktop", play = null, webOpen = false, sells = false }: { title: string; device?: Device; play?: string | null; webOpen?: boolean; /** 홈페이지 제작 · 관리를 지금 파는지(서버가 정한다) */ sells?: boolean }) {
   const stores: Stores = { device, play };
   const door = startDoor(device, play, webOpen);
   const faqs = useFaqs(door);
@@ -321,7 +322,10 @@ export function IntroSite({ title, device = "desktop", play = null, webOpen = fa
                 <span className={styles.tileFoot}><span className={styles.tileText}><span className={styles.tileLabel}>홈페이지</span><span className={styles.tileTitle}>무료<br />AI 채우기 하루 {HOMEPAGE_AI_FILL_DAILY_LIMIT}번</span></span><span className={styles.tileArrow} aria-hidden="true"><ArrowUpRight size={24} strokeWidth={2} /></span></span>
               </a>
             </div>
-            <p className={styles.priceNote}>홈페이지는 무료 주소로 공개돼요. 이미 가진 도메인 연결은 1년 {withIeyo(won(DOMAIN_PRODUCT_AMOUNT))}(부가세 포함).</p>
+            {/* 돈을 내는 상품 — 지금 파는 것만(lib/marketing/new-customer-offers.ts). 값은 결제 상수 그대로 */}
+            <h3 className={styles.paidTitle}>유료 상품</h3>
+            <dl className={styles.paid}>{paidPrices(sells).map(item => <div key={item.name}><dt>{item.name}{" "}<small>{item.unit}</small></dt><dd>{won(item.amount)}</dd></div>)}</dl>
+            <p className={styles.paidNote}>부가세 포함 · 도메인 연결은 이미 가진 도메인만</p>
             <div id="faq" className={styles.faq}>
               <div className={styles.faqHeader}><h2 className={styles.faqTitle}>자주 묻는 질문</h2><a className={styles.faqAll} href={BUSINESS_INFO_LINK.href}>{BUSINESS_INFO_LINK.label}<ChevronRight size={18} aria-hidden="true" /></a></div>
               <ul className={styles.faqList}>{faqs.map((faq, index) => <FaqItem key={faq.q} faq={faq} index={index} />)}</ul>
