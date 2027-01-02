@@ -247,7 +247,7 @@ suites.push("talk-web-search", "talk-web-search-cost"); // 웹 검색 값이 사
 suites.push("talk-web-search-first"); // 사실 질문은 웹 검색(일 시작 없음) + 깨끗한 출처 줄 · 사이트 일은 일 시작 · 스위치 꺼짐이면 그대로(가짜 AI 대본)
 suites.push("intro-site-measured");
 suites.push("screen-rules-load"); // 화면 규칙 파일이 모두 읽힌다(합치기로 생긴 같은 import 두 줄 등)
-suites.push("hero-lens"); // 첫 화면 블랙홀 렌즈 — 대체 길 · 넘침 · 글/단추가 위 · 숨으면 멈춤 · 세로 스크롤 양보
+suites.push("hero-swipe"); // 밀어 여는 첫 화면 — 갇히지 않음 · 한 번만 · 겹치지 않음 · 대체 그림 · 숨으면 멈춤 · 느린 기기
 suites.push("first-loading"); // 첫 로딩은 한 모양(2026-12-07 사장님 '홈페이지처럼 나사 배경으로') — 모든 loading.tsx 는 자기 돌림표 없이 공용 부품 · 앱 첫 로딩 = FirstLoading(그림 하나가 로고 둘레를 돈다 · 별 몇 점 · 로고 — 2026-12-08 사장님 '우주 속으로 게이지가 돌아가는 느낌') · 움직이는 층은 모두 움직임 줄이기에서 멈춤 · 값은 우리 것 표 · 움직임 줄이기 · 가벼운 그림 · 앱 껍데기 시작 화면도 같은 값
 suites.push("web-app-only");
 suites.push("vault-info");

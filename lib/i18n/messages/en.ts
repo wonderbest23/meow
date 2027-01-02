@@ -1009,4 +1009,9 @@ export const en: Catalog = {
   "homepage.work.make.buy": "Hand it over",
   "homepage.work.make.next": "Address from year two",
   "homepage.work.make.next.value": "{price} a year",
+  "hero.sub": "Just say it. From plan to opening day",
+  "hero.swipe": "Swipe up",
+  "hero.free": "Your business plan\nand website are free",
+  "hero.card.homepage": "Sample website",
+  "hero.card.plan": "Sample business plan",
 };

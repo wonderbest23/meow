@@ -1009,4 +1009,9 @@ export const ja: Catalog = {
   "homepage.work.make.buy": "任せる",
   "homepage.work.make.next": "翌年のアドレス",
   "homepage.work.make.next.value": "1年 {price}",
+  "hero.sub": "話すだけで、計画書から開業準備まで",
+  "hero.swipe": "上にスワイプ",
+  "hero.free": "事業計画書も\nホームページも無料です",
+  "hero.card.homepage": "ホームページの例",
+  "hero.card.plan": "事業計画書の例",
 };

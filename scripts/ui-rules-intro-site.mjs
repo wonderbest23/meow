@@ -23,7 +23,15 @@ import { mv } from "../lib/measured/index.mjs";
 
 /* 휴대폰 판(375) — 실측 표(11 문서 4장 58행)에서 읽는다 */
 const PHONE_M = { width: mv("intro/intro.phone.width.m"), height: mv("intro/intro.phone.height.m"), radius: mv("intro/intro.phone.radius.m") };
-const M = { ...JSON.parse(readFileSync(new URL("../lib/landing/intro-site-measured.json", import.meta.url), "utf8")), phoneM: PHONE_M };
+/* 첫 화면은 참고 앱을 떠난 우리 것(2027-01-02 사장님 "첫 화면에 넣어" — 밀어 여는 블랙홀) — 값은 lib/look/ours.json heroSwipe 에서 읽는다 */
+const SWIPE = JSON.parse(readFileSync(new URL("../lib/look/ours.json", import.meta.url), "utf8")).heroSwipe.vars;
+const M = { ...JSON.parse(readFileSync(new URL("../lib/landing/intro-site-measured.json", import.meta.url), "utf8")), phoneM: PHONE_M, swipe: SWIPE };
+/* 밀어 여는 첫 화면은 처음 온 사람에게만 닫힌 모습 — 어느 모습을 볼지 정하고 연다(lib/landing/hero-swipe.ts SWIPED_KEY) */
+const SWIPED_KEY = "oneul-hero-swiped";
+const openIntro = async (page, BASE, seen) => {
+  await page.evaluate((key, on) => { try { if (on) localStorage.setItem(key, "1"); else localStorage.removeItem(key); } catch { /* 저장이 막힌 창 */ } }, SWIPED_KEY, seen).catch(() => {});
+  await page.goto(`${BASE}/`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+};
 
 /* 맨 위(스크롤 0)에서 재는 값 — 화면 안에서 돈다 */
 const MEASURE = (m) => {
@@ -45,20 +53,20 @@ const MEASURE = (m) => {
   const frame = hero?.firstElementChild;
   if (frame) {
     const f = box(frame);
-    if (!near(f.left, m.hero.inset.m) || !near(f.width, W - 2 * m.hero.inset.m) || !near(f.height, H - m.hero.shorter.m)) out.push(`첫 화면 판 x${f.left} · ${f.width} × ${f.height} ≠ x${m.hero.inset.m} · ${W - 2 * m.hero.inset.m} × ${H - m.hero.shorter.m}`);
-    if (cs(frame).borderBottomLeftRadius !== m.hero.round.m + "px") out.push(`첫 화면 판 아래 모서리 ${cs(frame).borderBottomLeftRadius} ≠ ${m.hero.round.m}px`);
+    const low = H <= 720, tall = Math.max(H, 560);
+    if (!near(f.left, 0) || !near(f.width, W) || f.height < tall || f.height > tall + 96) out.push(`첫 화면 판 x${f.left} · ${f.width} × ${f.height} ≠ 화면 가득(x0 · ${W} × ${tall}~${tall + 96})`);
+    if (frame.dataset.swipe !== "closed") out.push(`처음 온 사람인데 첫 화면이 닫힌 모습이 아니에요(${frame.dataset.swipe})`);
     const h1 = frame.querySelector("h1"), sub = h1?.nextElementSibling, text = h1?.parentElement;
-    if (text && !near(box(text).top - f.top, f.height * 0.3)) out.push(`글 묶음 위 ${Math.round(box(text).top - f.top)} ≠ 판 높이의 30%(${Math.round(f.height * 0.3)})`);
-    if (h1 && cs(h1).color !== "rgb(255, 255, 255)") out.push(`첫 화면 제목 글자 ${cs(h1).color} ≠ 흰색(어두운 우주 영상 위)`);
-    if (h1) { const s = cs(h1), lines = Math.round(box(h1).height / parseFloat(s.lineHeight)); if (s.fontSize !== "36px" || s.fontWeight !== "590" || s.lineHeight !== "46.8px" || lines !== 2) out.push(`제목 ${s.fontSize} ${s.fontWeight} 줄높이 ${s.lineHeight} · ${lines}줄 ≠ 36px 590 46.8px · 2줄`); }
-    if (h1 && sub) { const s = cs(sub), gap = box(sub).top - box(h1).bottom, lines = Math.round(box(sub).height / parseFloat(s.lineHeight)); if (s.fontSize !== "18px" || s.lineHeight !== "21.6px" || !near(gap, 9) || lines !== 1) out.push(`부제 ${s.fontSize} 줄높이 ${s.lineHeight} · 제목 아래 ${Math.round(gap)} · ${lines}줄 ≠ 18px 21.6px · 9 · 1줄`); }
-    const chevron = frame.querySelector("a[href='#intro']");
-    if (!chevron) out.push("아래 화살표 없음");
-    // 화살표는 위아래로 까딱인다(움직임 중 상자가 4px 안팎 움직임) — 자리는 계산된 bottom 값으로 본다
-    else { const c = box(chevron), bottom = cs(chevron).bottom; if (!near(c.width, 29) || !near(c.height, 29) || bottom !== m.hero.chevron.bottom.m + "px") out.push(`화살표 ${c.width} × ${c.height} · 판 아래 ${bottom} ≠ 29 × 29 · ${m.hero.chevron.bottom.m}px`); }
-    if (frame.querySelector("button, input, textarea, form")) out.push("첫 화면에 단추 · 입력칸이 있어요(실측: 화살표만)");
+    if (h1 && cs(h1).color !== "rgb(255, 255, 255)") out.push(`첫 화면 제목 글자 ${cs(h1).color} ≠ 흰색(어두운 우주 위)`);
+    if (h1) { const s = cs(h1), want = m.swipe[low ? "--hs-title-low" : "--hs-title"], lines = Math.round(box(h1).height / parseFloat(s.lineHeight)); if (s.fontSize !== want || lines !== 2) out.push(`제목 ${s.fontSize} · ${lines}줄 ≠ ${want} · 2줄`); }
+    if (h1 && sub) { const s = cs(sub), gap = box(sub).top - box(h1).bottom, lines = Math.round(box(sub).height / parseFloat(s.lineHeight)); if (s.fontSize !== m.swipe["--hs-sub-size"] || gap < 8 || gap > 16 || lines !== 1) out.push(`부제 ${s.fontSize} · 제목 아래 ${Math.round(gap)} · ${lines}줄 ≠ ${m.swipe["--hs-sub-size"]} · 8~16 · 1줄`); }
+    const hint = frame.querySelector("[data-hero=hint]"), start = frame.querySelector("[data-hero=start]");
+    if (!hint || cs(hint).visibility !== "visible") out.push("밀어 올리라는 글이 없음");
+    else { const c = box(hint); if (c.height < 44 || c.width < 44 || c.bottom > H) out.push(`'위로 쓸어올리세요' 누르는 자리 ${Math.round(c.width)} × ${Math.round(c.height)} · 아래 ${Math.round(c.bottom)} (44 이상 · 화면 ${H} 안)`); }
+    if (!start || cs(start).visibility !== "hidden") out.push("밀기 전인데 첫 화면 시작 단추가 보여요(채운 단추는 머리줄 알약 하나)");
+    if (frame.querySelector("input, textarea, form")) out.push("첫 화면에 입력칸이 있어요");
     /*
-     * 제목 · 부제 대비 — 영상이 가장 밝을 때(흰색)를 기준으로 4.5 이상. 글 묶음 뒤 어둠 판(::before)의 진하기 a 로 보면
+     * 제목 · 부제 대비 — 뒤가 가장 밝을 때(흰색)를 기준으로 4.5 이상. 글 묶음 뒤 어둠 판(::before)의 진하기 a 로 보면
      * 바탕은 흰색 × (1 − a) 회색이 된다(가림막 그라데이션은 더 어둡게만 하므로 빼고 본다). 번짐(blur)이 글자까지 오지 않게 판이 글 묶음보다 번짐 × 2 이상 넓어야 한다.
      */
     if (text) {
@@ -446,10 +454,13 @@ const BIG_TEXT = (scale) => {
   return out;
 };
 export async function bigTextCheck({ page, BASE, violations, sleep }) {
+  for (const seen of [false, true]) await bigText({ page, BASE, violations, sleep, seen });
+}
+async function bigText({ page, BASE, violations, sleep, seen }) {
   const w = mv("intro/intro.phone.screen.width"), h = mv("intro/intro.phone.screen.height");
-  const label = `${w}px · 새 소개 화면 · 글자 크기 ${BIG_TEXT_SCALE * 100}%`;
+  const label = `${w}px · 새 소개 화면(${seen ? "펼친 첫 화면" : "밀기 전"}) · 글자 크기 ${BIG_TEXT_SCALE * 100}%`;
   await page.setViewport({ width: w, height: h, isMobile: true, hasTouch: true });
-  await page.goto(`${BASE}/`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+  await openIntro(page, BASE, seen);
   if (!(await page.$("[data-intro-site]"))) { violations.push(`${label} · 검사 못 함: 새 소개 화면이 없어요`); return; }
   await sleep(1500);
   for (const item of await page.evaluate(BIG_TEXT, BIG_TEXT_SCALE).catch(error => [`재기 실패: ${String(error).slice(0, 120)}`])) violations.push(`${label} · ${item}`);
@@ -472,7 +483,7 @@ export async function introSiteRule({ page, BASE, width, check, violations, slee
   try {
     for (const w of [width, 412]) {
       await page.setViewport({ width: w, height: w === 412 ? 915 : 812, isMobile: true, hasTouch: true });
-      await page.goto(`${BASE}/`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+      await openIntro(page, BASE, false);
       await page.waitForSelector("[data-intro-site]", { timeout: 20000 }).catch(() => {});
       if (!(await page.$("[data-intro-site]"))) { violations.push(`${at(w)} · 검사 못 함: 시험 쿠키(syn_intro=1)를 달아도 새 소개 화면이 없어요`); continue; }
       await sleep(1500);
@@ -559,7 +570,7 @@ export async function introSiteRule({ page, BASE, width, check, violations, slee
       const label = `1440px · 새 소개 화면(${mode})`;
       if (mode === "움직임 줄이기") await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
       try {
-        await page.goto(`${BASE}/`, { waitUntil: "networkidle2", timeout: 120000 }).catch(() => {});
+        await openIntro(page, BASE, false);
         if (!(await page.$("[data-intro-site]"))) { violations.push(`${label} · 검사 못 함: 새 소개 화면이 없어요`); continue; }
         await sleep(1500);
         await structureCheck({ page, label, violations });

@@ -3,7 +3,7 @@
  * 경계 701px 은 참고 사이트 CSS 의 (width <= 700px) / (width >= 701px) 와 같다(2026-12-05 폭을 바꿔 가며 잼: 700 → 36px · 68, 720 → 56px · 77). 820 실측: 결과물 글 칸이 184 로 좁아지는 것까지 같다.
  * 값을 바꾸면 scripts/intro-site-measured.test.ts 가 막는다.
  * 뿌리에 plan-ui 를 단다 — globals.css 의 '모든 단추 굵기 700 · 모서리 · 아이콘 숨김' 정규화가 실측 값(590 · 알약 90 · 아이콘)을 덮지 않게(플랜 빌더와 같은 예외).
- * 우리 것으로 둔 것: 브랜드 파랑(머리말) · 우주 영상과 가림막 · 영상 출처 줄 · 화면 그림(우리 앱 캡처).
+ * 우리 것으로 둔 것: 브랜드 파랑(머리말) · 밀어 여는 블랙홀 첫 화면(hero-swipe) · 화면 그림(우리 앱 캡처).
  */
 .site { position: relative; color: #000; font-family: var(--font-sans); word-break: keep-all; }
 .site *, .site *::before, .site *::after { box-sizing: border-box; }
@@ -35,8 +35,10 @@
 @keyframes intro-blur-in { from { opacity: 0; filter: blur(14px); } to { opacity: 1; filter: blur(0); } }
 .topbar[data-tone="light"] { background-color: rgba(255, 255, 255, .78); }
 .topbar[data-tone="dark"] { background-color: rgba(0, 0, 0, .62); color: #fff; }
-/* 우리 첫 화면은 어두운 우주 영상 — 맨 위(투명)에서는 흰 글자(참고 쪽은 밝은 영상 위 검정 글자) */
+/* 우리 첫 화면은 어두운 우주 — 맨 위(투명)에서는 흰 글자(참고 쪽은 밝은 영상 위 검정 글자) */
 .topbar[data-tone="clear"] { color: #fff; }
+/* 첫 화면의 흰 카드가 밑으로 지나가도 흰 로고 · 글자가 읽히게 — 진하기 .58 은 뒤가 흰색일 때 대비 4.5 이상이 되는 값(검은 하늘 위에서는 보이지 않는다) */
+.topbar[data-tone="clear"]::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(180deg, rgba(3, 3, 8, .58) 0%, rgba(3, 3, 8, .58) 75%, rgba(3, 3, 8, 0) 100%); pointer-events: none; }
 .topbar[data-tone="menu"] { background-color: #fff; }
 .topbar[data-hidden] { transform: translateY(-77px); }
 .topbarColumn { position: relative; min-height: inherit; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 0 10px 0 16px; }
@@ -116,35 +118,12 @@
   box-shadow: 0 26px 57px rgba(0, 0, 0, .13), 0 105px 105px rgba(0, 0, 0, .12), 0 235px 141px rgba(0, 0, 0, .07), 0 418px 167px rgba(0, 0, 0, .02);
 }
 
-/* ── 첫 화면: 판 좌우 12 · 아래 40 둥글게 · 높이 화면 − 16 · 글 묶음 위 30% ── */
-.hero { position: relative; height: 100vh; }
-.heroFrame { position: absolute; top: 0; left: 12px; right: 12px; height: calc(100% - 16px); overflow: hidden; isolation: isolate; border-radius: 0 0 40px 40px; background: #06060a; color: #fff; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-/* 블랙홀 렌즈(hero-lens.tsx) — 영상 바로 위 · 가림막 아래. 누르기는 받지 않는다(글 · 화살표 · 출처가 그대로 눌림). 쉬는 동안 · 대체 길에서는 투명 = 영상 그대로 */
-.heroLens { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; }
-.heroLens[data-lens="active"] { opacity: 1; }
-.heroVideo { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 46%; pointer-events: none; }
-/* 글자 자리만 살짝 어둡게(지금 첫 화면의 가림막 값 그대로 — 우리 영상이 어두워서) */
-.heroVeil { position: absolute; z-index: -1; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(4, 4, 8, .62) 0%, rgba(4, 4, 8, .18) 30%, rgba(4, 4, 8, 0) 44%, rgba(4, 4, 8, .2) 60%, rgba(4, 4, 8, .7) 100%); }
-.heroText { position: absolute; top: 30%; left: 50%; width: calc(100% - 48px); transform: translateX(-50%); text-align: center; }
-/*
- * 글 뒤 어둠 판 — 참고 앱은 밝은 그림 위 검은 글자라 따로 처리가 없다(CSS 실측: 그림자 · 덮개 없음). 우리는 블랙홀 밝은 고리 위 흰 글자라
- * 영상이 흰색일 때도 대비 4.5 이상이 되게: 진하기 .58 → 바탕 최대 rgb(109) · 흰 글자 5.1:1. 번짐 24 · 글 묶음보다 56 넓게(번짐 × 2 = 48 이상이라 글자 자리는 다 진함).
- * 대입: 값은 실측이 아니라 대비 기준(WCAG 4.5)에서 계산. 화면 규칙 scripts/ui-rules-intro-site.mjs 가 같은 식으로 잰다.
- */
-.heroText::before { content: ""; position: absolute; z-index: -1; inset: -56px; border-radius: 50%; background: rgba(4, 4, 8, .58); filter: blur(24px); pointer-events: none; }
-/* 어두운 우주 영상 위 — 전역 h1 글자색(짙은 잉크)이 물려 오지 않게 흰색을 직접 */
-.heroTitle { color: #fff; font-size: 36px; font-weight: 590; line-height: 1.3; letter-spacing: -0.03em; text-shadow: 0 2px 22px rgba(0, 0, 0, .3); }
-.heroSubtitle { margin-top: 9px; font-size: 18px; font-weight: 590; line-height: 1.2; letter-spacing: -0.01em; color: rgba(255, 255, 255, .92); text-shadow: 0 1px 12px rgba(0, 0, 0, .35); }
-/* 부제 .86 → .92 · 출처 .5 → .8: 영상이 흰색일 때(가림막 + 글 뒤 어둠 판 위 바탕 약 rgb(109) · 출처 자리 rgb(87))에도 대비 4.5 이상(4.8 · 5.3 — 화면 규칙 LEGIBLE) */
-.heroTitle, .heroSubtitle { animation: intro-rise .9s cubic-bezier(.22, 1, .36, 1) both; }
-@keyframes intro-rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
-/* 아래 화살표 29 — 판 아래에서 16 · 0.6초 나타난 뒤 2.4초마다 4px. 누르는 자리는 44 로 넓힌다 */
-.heroChevron { position: absolute; left: 50%; bottom: 16px; width: 29px; height: 29px; margin-left: -14.5px; display: flex; align-items: center; justify-content: center; color: rgba(255, 255, 255, .86); animation: intro-fade .6s ease both, intro-bob 2.4s ease-in-out .6s infinite; }
-.heroChevron::before { content: ""; position: absolute; inset: -7.5px; }
-@keyframes intro-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes intro-bob { 0%, 100% { transform: none; } 50% { transform: translateY(4px); } }
-/* 출처 줄은 가운데 화살표(29 + 누르는 자리 7.5)의 왼쪽 칸에만 — 큰 글자면 줄을 바꿔 위로 늘어나고 화살표와 겹치지 않는다 */
-.heroCredit { position: absolute; left: 32px; right: calc(50% + 22px); bottom: 10px; color: rgba(255, 255, 255, .8); font-size: 10px; }
+/* ── 첫 화면 — 생김새는 hero-swipe.module.css. 펼친 첫 화면의 시작 단추가 보이는 동안 머리줄 알약은 숨는다(채운 단추는 한 화면에 하나 · 자리는 그대로) ── */
+.hero { position: relative; overflow: clip; isolation: isolate; border-radius: 0 0 32px 32px; }
+.heroPill { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 54px; padding: 8px 16px; border-radius: 90px; background: var(--hs-start-bg); color: var(--hs-start-ink); font-size: var(--hs-start-size); font-weight: 590; line-height: 1.2; letter-spacing: -0.02em; transition: scale var(--press-out) var(--press-ease); }
+/* 첫 화면 위에 있는 동안은 쪽 바탕도 같은 색(lib/look/ours.json --hs-bg) — 아이폰 사파리는 상태 줄을 쪽 바탕색으로 칠한다. 흰 구간으로 내려가면 흰 바탕으로 돌아온다 */
+body:has(.topbar[data-tone="clear"]) { background: #030308; }
+.topbar[data-tone="clear"][data-quiet] .topbarPill { opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s linear .2s, scale var(--press-out) var(--press-ease); }
 
 /* ── 뒤판: 흰 바탕 · 흐린 결과물 화면 층(#1a1a1c · 흐림 25 · 가림 .6) · 검정 층 ── */
 .flow { position: relative; }
@@ -268,12 +247,6 @@
   .bottomPill { min-height: 48px; margin-top: 34px; padding: 0 18px; font-size: 17px; letter-spacing: -0.34px; }
   .white { border-radius: 0 0 60px 60px; }
 
-  .heroFrame { left: 23px; right: 23px; height: calc(100% - 32px); border-radius: 0 0 81px 81px; }
-  .heroText { top: 34.9%; width: 560px; }
-  .heroTitle { font-size: 56px; }
-  .heroSubtitle { margin-top: 13px; font-size: 24px; }
-  .heroChevron { bottom: 24px; }
-  .heroCredit { left: 64px; bottom: 14px; }
 
   .intro { padding: 143px 0 132px; }
   .introEyebrow { font-size: 18px; line-height: 25.2px; }
@@ -318,12 +291,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .topbar, .heroTitle, .heroSubtitle, .heroChevron, .researchCard img { animation: none; }
-  .topbar, .topbarPill, .bottomPill, .menuPanel, .menuIcon > span, .screen, .tile, .questionChevron, .panel { transition: none; }
+  .topbar, .researchCard img { animation: none; }
+  .topbar, .topbarPill, .heroPill, .bottomPill, .menuPanel, .menuIcon > span, .screen, .tile, .questionChevron, .panel { transition: none; }
 }
 
 /* ── 앱 받기(앱 내려받기 전용 첫 화면 · 2026-12-05) ── */
-.topbarPill, .bottomPill, .storeButton { border: 0; font-family: inherit; cursor: pointer; }
+.topbarPill, .heroPill, .bottomPill, .storeButton { border: 0; font-family: inherit; cursor: pointer; }
 .getApp { position: relative; }
 .getApp[data-place="bottom"] { display: inline-block; }
 /* QR 카드 — 실측 1440: 판 358 · 안쪽 38 30 41 · r35 · 흰 바탕 · 그림자 0 1px 24px rgba(0,0,0,.12) */
@@ -342,13 +315,15 @@
 /* 가게 단추 · 바닥 단추: 카드가 단추 왼쪽 −4 · 단추 가운데 높이에 겹쳐 뜬다(바닥은 대입: 가게 단추 카드와 같게) */
 /* 좁은 창(PC 표시 · 700 이하 — 참고 쪽은 휴대폰 표시라 카드가 없다): 대입 — 카드를 단추 가운데에 맞춰 화면 안에 */
 .getApp[data-place="store"] .qrDrop, .getApp[data-place="bottom"] .qrDrop { top: 50%; left: 50%; margin: -191px 0 0 -179px; }
+/* 첫 화면 단추는 판 맨 아래 — 카드는 단추 위로 뜬다(아래로 뜨면 둥근 판 끝에서 잘린다) */
+.getApp[data-place="hero"] .qrDrop { bottom: calc(100% + 12px); left: 50%; margin-left: -179px; }
 /* 소개 구간은 단추가 나란히 선다 — 카드는 단추가 아니라 줄 가운데에(단추 하나에 맞추면 휴대폰 폭 밖으로 나간다) */
 .getApp[data-place="store"] { position: static; }
 /* 언어 칩 — 실측: 26 · 16/18px 500 · 흐리게 .6 · 꺾쇠 칸 26(18) · 사이 4 → 메뉴 168 · r18 · 안쪽 8 · 칩 아래 12 · 줄 152 × 40 r12 · 안쪽 0 12 */
 .lang { position: relative; display: flex; align-items: center; }
 .chip { display: flex; align-items: center; flex-shrink: 0; gap: 4px; min-height: 26px; padding: 0; border: 0; background: transparent; color: inherit; font-family: inherit; font-size: 16px; font-weight: 500; line-height: 21.6px; letter-spacing: -0.36px; opacity: .6; cursor: pointer; transition: opacity .1s, scale var(--press-out) var(--press-ease); }
 .chip:hover, .lang[data-open] .chip { opacity: 1; }
-/* 맨 위 우주 영상 위(투명 머리줄)에서는 흰 글자 × .6 이 2.8:1 — 그 자리만 흐리게 하지 않는다(대입: 참고 쪽은 밝은 영상 위 검은 글자 × .6 = 5.9:1) */
+/* 맨 위 어두운 첫 화면 위(투명 머리줄)에서는 흰 글자 × .6 이 2.8:1 — 그 자리만 흐리게 하지 않는다(대입: 참고 쪽은 밝은 영상 위 검은 글자 × .6 = 5.9:1) */
 .topbar[data-tone="clear"] .chip { opacity: 1; }
 .chipChevron { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; transition: transform .16s; }
 .chipChevron svg { width: 18px; height: 18px; }

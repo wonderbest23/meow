@@ -81,6 +81,8 @@ async function shoot(page, screen, planId) {
   // 구른 자리로 모양을 정하는 화면 — 사진 · 글꼴이 다 온 뒤의 자리로 한 번 더 재게 한다(먼저 온 사진에 따라 값이 달랐다)
   await page.evaluate(async () => { await document.fonts.ready; for (const name of ["scroll", "resize"]) window.dispatchEvent(new Event(name)); });
   await sleep(150);
+  // 스크립트로 움직이는 첫 화면(hero-swipe)은 15초 그대로 두면 제자리에 멎는다 — 멎은 모습을 적어야 찍을 때마다 값이 같다
+  if (!screen.loading && await page.evaluate(() => Boolean(document.querySelector("[data-swipe]"))) && !(await page.waitForFunction(() => document.querySelector("[data-swipe]")?.hasAttribute("data-rest"), { timeout: 30000 }).then(() => true, () => false))) return { name, path, error: "첫 화면의 움직임이 멎지 않는다 — components/intro-site/hero-swipe.tsx 의 data-rest" };
   const got = await page.evaluate(pageLook, clock.from), scene = await page.evaluate(talkScene), pictures = [];
   if (!screen.loading && ((samples[name] && samples[name] !== shotOf(got)) || ((scene || (path === "/" && screen.guest)) && samples[TALK_SCENE] !== short(scene)))) return { name, path, error: "우리 화면을 찍어 소개 화면 · 찾아보기에 거는 그림이 옛것이다 — node --import tsx scripts/preview/shoot-sample-media.mts <미리보기 주소>" };
   // 그림 파일이 같은 이름으로 바뀌어도 안다

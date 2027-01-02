@@ -165,29 +165,18 @@ rule("머리줄 — 고정 · 최소 높이 68/77 · 알약 최소 40/48 · 흐�
   assert.match(tsx, /if \(y < 200 \|\| menuRef\.current \|\| y < lastY - 4\) setHidden\(false\)/, "맨 위 · 메뉴가 열림 · 올림이면 보인다");
 });
 
-rule("첫 화면 — 판 12/23 · 아래 40/81 · 높이 화면−16/32 · 글 30%/34.9% · 제목 36/56 590 · 부제 18/24 · 화살표 29 아래 16/24 · 단추 없음", () => {
-  const H = M.hero;
-  expect(".heroFrame", "left", H.inset.m); expect(".heroFrame", "right", H.inset.m);
-  expect(".heroFrame", "left", H.inset.w, true);
-  expect(".heroFrame", "border-radius", `0 0 ${H.round.m}px ${H.round.m}px`);
-  expect(".heroFrame", "border-radius", `0 0 ${H.round.w}px ${H.round.w}px`, true);
-  expect(".heroFrame", "height", `calc(100% - ${H.shorter.m}px)`);
-  expect(".heroFrame", "height", `calc(100% - ${H.shorter.w}px)`, true);
-  expect(".heroText", "top", H.textTop.m); expect(".heroText", "top", H.textTop.w, true);
-  expect(".heroText", "width", H.textWidth.m); expect(".heroText", "width", H.textWidth.w, true);
-  expect(".heroTitle", "font-size", H.title.fontSize.m); expect(".heroTitle", "font-size", H.title.fontSize.w, true);
-  expect(".heroTitle", "font-weight", String(H.title.fontWeight));
-  expect(".heroTitle", "line-height", String(H.title.lineHeight));
-  expect(".heroTitle", "letter-spacing", H.title.letterSpacing);
-  expect(".heroSubtitle", "font-size", H.subtitle.fontSize.m); expect(".heroSubtitle", "font-size", H.subtitle.fontSize.w, true);
-  expect(".heroSubtitle", "line-height", String(H.subtitle.lineHeight));
-  expect(".heroSubtitle", "margin-top", H.subtitle.gap.m); expect(".heroSubtitle", "margin-top", H.subtitle.gap.w, true);
-  expect(".heroChevron", "width", H.chevron.size);
-  expect(".heroChevron", "bottom", H.chevron.bottom.m); expect(".heroChevron", "bottom", H.chevron.bottom.w, true);
-  const hero = tsx.slice(tsx.indexOf("<section className={styles.hero}"), tsx.indexOf("<div className={styles.flow}>"));
-  assert.doesNotMatch(hero, /<form|<textarea|<button/, "첫 화면에는 단추 · 입력칸이 없다(실측: 화살표만)");
-  assert.match(hero, /<br \/>/, "제목은 2줄");
-  assert.match(hero, /NASA\/JPL-Caltech/, "우리 영상의 출처 줄은 남긴다");
+/*
+ * 2027-01-02 바꿈 — 참고 앱 첫 화면(영상 판 · 제목 · 화살표)을 일부러 떠났다: 사장님 "첫 화면에 넣어"(위로 밀면 블랙홀에서 홈페이지 · 사업계획서 · 대화가 튀어나오는 시안).
+ * 잰 값(M.hero)은 기록으로 남긴다. 새 첫 화면의 값 · 흐름 · 대비 · 멈춤은 scripts/hero-swipe.test.ts 와 scripts/ui-rules.d/hero-swipe.mjs 가 본다 — 여기서는 이 화면이 그것만 쓰는지를 본다.
+ */
+rule("첫 화면 — 밀어 여는 부품 하나 · 큰 제목은 어드민 문구 · 입력칸 없음 · 예전 첫 화면의 모양이 남아 있지 않다", () => {
+  assert.ok(M.hero?.title && M.hero?.chevron, "참고 앱에서 잰 값은 기록으로 남긴다");
+  const hero = tsx.slice(tsx.indexOf("<section className={styles.hero}"), tsx.indexOf("<div className={styles.flow}>")), swipe = read("components/intro-site/hero-swipe.tsx");
+  assert.equal(hero.match(/<[A-Z]\w+/g)?.join(" "), "<HeroSwipe <StartButton", "첫 화면은 HeroSwipe 하나(그 안의 시작 단추는 다른 시작 단추와 같은 것)");
+  assert.match(hero, /<HeroSwipe title=\{title\} talk=\{door\}/, "제목은 어드민 문구, 대화 카드는 시작 단추와 같은 문");
+  assert.doesNotMatch(hero + swipe, /<form|<textarea|<input/, "첫 화면에는 입력칸이 없다");
+  assert.match(swipe, /<h1 id="intro-hero-title" className=\{styles\.title\}>\{lines\(title\)\}<\/h1>/); assert.match(swipe, /<br \/>/, "어드민 문구의 줄바꿈이 제목의 줄바꿈");
+  for (const gone of ["heroFrame", "heroVideo", "heroLens", "heroVeil", "heroText", "heroTitle", "heroSubtitle", "heroChevron", "heroCredit"]) assert.ok(!css.includes(`.${gone}`) && !tsx.includes(gone), `예전 첫 화면의 .${gone} 이 남아 있다`);
 });
 
 rule("흰 판 · 바닥 — 아래 32/60 · 그림자 4겹 · 바닥 #fafafa · 흰 판 뒤 sticky · 높이는 내용(위 · 아래 여백 88/176) · 흰 판이 40/54 덮음 · 제목 28/44 · 알약 최소 44/48 · 로고 · © · 링크 줄은 그리지 않음(법정 바닥글 하나)", () => {
@@ -364,7 +353,7 @@ rule("링크 · 그림 — 있는 화면 · 있는 파일 · 같은 쪽 구간�
  */
 rule("시작 단추는 기기에 맞는 문 하나(startDoor) — 앱 받기 단추는 그대로, Play 는 주소가 있을 때만, PC 는 QR 카드", () => {
   for (const banned of ["newChatHref", "newChatEntryHref", "NEW_CHAT"]) assert.ok(!tsx.includes(banned), `옛 웹 대화 길 ${banned} 가 남아 있다`);
-  assert.equal(tsx.match(/<StartButton door=\{door\} stores=\{stores\}/g)?.length, 3, "시작 단추 셋: 머리줄 · 소개 · 바닥 — 모두 같은 판단(startDoor)");
+  assert.equal(tsx.match(/<StartButton door=\{door\} stores=\{stores\}/g)?.length, 4, "시작 단추 넷: 머리줄 · 첫 화면 · 소개 · 바닥 — 모두 같은 판단(startDoor)");
   assert.match(tsx, /const door = startDoor\(device, play, webOpen\);/, "판단은 한 곳에서");
   assert.equal(tsx.match(/data-start-web=/g)?.length, 1, "웹 대화로 가는 단추는 StartButton 하나에서만 그린다");
   assert.ok(!/href="\/plan/.test(tsx), "주소를 직접 적은 웹 시작 링크는 없다(startDoor 가 정한다)");
@@ -373,8 +362,6 @@ rule("시작 단추는 기기에 맞는 문 하나(startDoor) — 앱 받기 단
   assert.match(tsx, /\{play && <GetApp stores=\{stores\} store="play"/, "Play 단추는 등록 주소가 있을 때만");
   assert.match(tsx, /if \(onPhone\(stores\.device\)\) \{[\s\S]*?target="_blank"/, "휴대폰은 가게 링크(새 창)");
   assert.match(tsx, /<QrCard id=\{id\} play=\{stores\.play\} \/>/, "PC 는 QR 카드");
-  expect(".heroTitle", "color", "#fff");
-  expect(".heroText::before", "background", "rgba(4, 4, 8, .58)"); expect(".heroText::before", "inset", "-56px"); expect(".heroText::before", "filter", "blur(24px)");
   assert.match(read("components/support-chat-launcher.tsx"), /querySelector\("\.public-landing, \[data-intro-site\]"\)/, "새 소개 화면에서는 떠 있는 상담 단추를 숨긴다");
   expect(".qrPanel", "width", "358px"); expect(".qrPanel", "padding", "38px 30px 41px"); expect(".qrPanel", "border-radius", "35px");
   expect(".qrPanel", "box-shadow", "0 1px 24px rgba(0, 0, 0, .12)"); expect(".qr", "width", "223px"); expect(".qrCaption", "font-size", "14px");

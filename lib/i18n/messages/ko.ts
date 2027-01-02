@@ -1021,6 +1021,11 @@ export const ko = {
   "homepage.work.make.buy": "제작 신청하기",
   "homepage.work.make.next": "도메인 연장",
   "homepage.work.make.next.value": "1년 {price}",
+  "hero.sub": "말하면 계획서부터 개업 준비까지 도와드려요",
+  "hero.swipe": "위로 쓸어올리세요",
+  "hero.free": "사업계획서도\n홈페이지도 무료예요",
+  "hero.card.homepage": "예시 홈페이지",
+  "hero.card.plan": "예시 사업계획서",
 } as const;
 
 export type MessageKey = keyof typeof ko;
