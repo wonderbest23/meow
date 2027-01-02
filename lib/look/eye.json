@@ -213,6 +213,15 @@
       "cap": 14
     },
     {
+      "name": "펼친 첫 화면",
+      "path": "/",
+      "guest": true,
+      "press": [
+        "위로 쓸어올리세요"
+      ],
+      "cap": 1
+    },
+    {
       "name": "로그인",
       "path": "/account",
       "guest": true,

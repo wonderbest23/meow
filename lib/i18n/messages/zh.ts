@@ -1009,4 +1009,9 @@ export const zh: Catalog = {
   "homepage.work.make.buy": "委托",
   "homepage.work.make.next": "第二年起的网址",
   "homepage.work.make.next.value": "每年{price}",
+  "hero.sub": "说出来，从计划书到开业准备",
+  "hero.swipe": "向上滑动",
+  "hero.free": "商业计划书和网站\n都免费",
+  "hero.card.homepage": "网站示例",
+  "hero.card.plan": "商业计划书示例",
 };

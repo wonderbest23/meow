@@ -128,7 +128,7 @@ rule("6) 시작 단추 — 누른 기기에서 실제로 시작되는 곳으로(
   }
   const site = read("components/intro-site/intro-site.tsx").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
   assert.match(site, /startDoor\(device, play, webOpen\)/, "소개 화면이 이 판단 하나를 쓴다");
-  assert.equal(site.match(/<StartButton /g)?.length, 3, "시작 단추 셋(머리줄 · 소개 · 마지막)이 같은 부품이다");
+  assert.equal(site.match(/<StartButton /g)?.length, 4, "시작 단추 넷(머리줄 · 첫 화면 · 소개 · 마지막)이 같은 부품이다");
   assert.ok(!/href=\{storeHref\}/.test(site), "'무료로 시작' 자리가 가게 주소를 따로 고르지 않는다");
   assert.match(read("app/page.tsx"), /webOpen: !webAppOnlyEnabled\(\)/, "웹이 열려 있는지 서버가 넘긴다");
 });

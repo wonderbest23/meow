@@ -4,7 +4,7 @@
  * 새 소개 화면(첫 화면) — 참고 앱의 소개 사이트를 잰 값 그대로의 구조 · 순서 · 배치 · 크기(2026-12-04 실측, 표: lib/landing/intro-site-measured.json).
  * 스위치 뒤(lib/landing/intro-site.ts — 기본 꺼짐 · 운영자 또는 환경값). 꺼져 있으면 app/home-page.tsx 는 지금 첫 화면을 그대로 그린다.
  *   순서  머리줄(고정, 내리면 숨고 올리면 나옴 · 구간 색 따라 투명 → 흰 .78 → 검정 .62)
- *         → 첫 화면(영상 판 · 제목 2줄 · 부제 1줄 · 아래 화살표 — 단추 없음)
+ *         → 첫 화면(위로 밀면 펼쳐지는 블랙홀 — 2027-01-02 사장님 "첫 화면에 넣어", hero-swipe.tsx. 참고 앱 첫 화면을 일부러 떠난 우리 것)
  *         → 소개(머리말 · 제목 2줄 · 단추 둘 · 흰 휴대폰 판 · 할 일 알약 띠)
  *         → 결과물(뒤판이 흐린 화면 + 어둡게 바뀜 · 글 → 화면 카드 · 출처 두 줄)
  *         → 요금과 질문(검정으로 넘어감 · 그림 → 제목 → 부제 → 타일 셋 → 자주 묻는 질문, 처음엔 다 접힘). 참고 앱의 알약 링크 셋 자리는 비운다 —
@@ -12,7 +12,7 @@
  *         → 흰 판이 둥근 아래 모서리 + 큰 그림자로 끝나면 뒤에 고정된 마지막 시작 단추(큰 제목 · 검은 알약)가 드러난다
  *         → 그 아래 바닥글은 법정 바닥글(app/home-page.tsx — 로고 · 링크 · 사업자 정보 · ©) 하나뿐. 참고 앱 바닥의 로고 · © · 링크 2열은 이 바닥글이 맡는다
  *   글자색: 어두운 구간의 제목은 흰색(실측 — 스크롤 등장 효과 없음). 전역 :where(h1, h2, h3, h4) 글자색이 물려 오지 않게 .site 에서 inherit.
- *   참고 앱의 글 · 이름 · 캐릭터 · 그림 · 영상은 쓰지 않는다. 글은 우리 말, 첫 화면 영상은 우리 우주 영상, 휴대폰 · 카드 화면은 우리 앱을 합성 미리보기(가짜 AI)로 찍은 것.
+ *   참고 앱의 글 · 이름 · 캐릭터 · 그림 · 영상은 쓰지 않는다. 글은 우리 말, 첫 화면 블랙홀은 직접 그린 것(hero-sky.ts), 휴대폰 · 카드 화면은 우리 앱을 합성 미리보기(가짜 AI)로 찍은 것.
  *   시작 단추(2026-12-25 사장님 "첫로딩부터 가입, 및 사용환경 … 쉽게 사용가능한지") — 누른 기기에서 실제로 시작되는 곳 하나로(lib/landing/app-download.ts startDoor):
  *     앱이 있는 기기(아이폰)는 가게 링크, 앱이 없는 기기(PC · Play 등록 전 안드로이드)는 웹 대화. PC 에는 앱 받기(App Store 단추 → QR 카드 실측 358 · r35 · QR 223)도 옆에 둔다.
  *   폭 — PC 도 휴대폰 틀(430px) 안에서 이 휴대폰 배치 그대로. 701px 부터의 넓은 배치는 휴대폰을 가로로 돌렸을 때만 쓰인다.
@@ -31,8 +31,7 @@ import { introLayerOpacity, type IntroTone } from "../../lib/landing/intro-site"
 import { HOME_LOGO } from "../../lib/landing/home-logo";
 import { APP_STORE_URL, DOWNLOAD_QR, startDoor, storeFor, type Device, type StartDoor } from "../../lib/landing/app-download";
 import { TaskShowcase } from "../home-prompt-sections";
-import { SPACE_VIDEO } from "../home-prompt-hero";
-import { HeroLens } from "./hero-lens";
+import { HeroSwipe } from "./hero-swipe";
 import styles from "./intro-site.module.css";
 import { useBackLayer } from "../../lib/client/back-stack";
 
@@ -71,7 +70,7 @@ function QrCard({ id, play }: { id: string; play: string | null }) {
 }
 
 /** 앱 받기 단추 하나 — 휴대폰: 가게 링크(새 창) · PC: 단추 → QR 카드. place 로 카드 자리를 고른다 */
-function GetApp({ stores, store, place, className, children }: { stores: Stores; store?: "apple" | "play"; place: "top" | "store" | "bottom"; className: string; children: ReactNode }) {
+function GetApp({ stores, store, place, className, children }: { stores: Stores; store?: "apple" | "play"; place: "top" | "hero" | "store" | "bottom"; className: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const id = `intro-qr-${place}-${store ?? "device"}`;
@@ -96,7 +95,7 @@ function GetApp({ stores, store, place, className, children }: { stores: Stores;
 }
 
 /** 시작 단추 하나 — 웹에서 시작하는 기기는 대화로 바로, 앱이 있는 기기는 앱 받기(startDoor 가 정한다) */
-function StartButton({ door, stores, place, className, children }: { door: StartDoor; stores: Stores; place: "top" | "store" | "bottom"; className: string; children?: ReactNode }) {
+function StartButton({ door, stores, place, className, children }: { door: StartDoor; stores: Stores; place: "top" | "hero" | "store" | "bottom"; className: string; children?: ReactNode }) {
   if (door.kind === "store") return <GetApp stores={stores} place={place} className={className}>{children ?? door.label}</GetApp>;
   return <Link className={className} href={door.href} data-start-web={place}>{children ?? door.label}</Link>;
 }
@@ -165,20 +164,14 @@ export function IntroSite({ title, device = "desktop", play = null, webOpen = fa
   const [tone, setTone] = useState<IntroTone>("clear");
   const [hidden, setHidden] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [spaceVideo, setSpaceVideo] = useState("");
+  /** 펼친 첫 화면의 시작 단추가 보이는 동안 — 머리줄 알약은 숨는다(채운 단추는 한 화면에 하나) */
+  const [heroStart, setHeroStart] = useState(false);
   const menuRef = useRef(false);
   const topbar = useRef<HTMLElement>(null);
   const research = useRef<HTMLElement>(null);
   const price = useRef<HTMLElement>(null);
   const researchLayer = useRef<HTMLDivElement>(null);
   const priceLayer = useRef<HTMLDivElement>(null);
-
-  /* 첫 화면 영상 — 지금 첫 화면과 같은 파일 · 같은 조건(움직임 줄이기 · 데이터 절약이면 정지 그림만) */
-  useEffect(() => {
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
-    if (!reduced && !saveData) setSpaceVideo(window.innerWidth < 700 ? SPACE_VIDEO.narrow : SPACE_VIDEO.wide);
-  }, []);
 
   /*
    * 스크롤 하나로 세 가지를 맞춘다 — 뒤판 색 층의 진하기(introLayerOpacity), 머리줄 바탕(그 아래 구간의 data-intro-tone),
@@ -223,12 +216,11 @@ export function IntroSite({ title, device = "desktop", play = null, webOpen = fa
     return () => window.removeEventListener("keydown", onKey);
   }, [menuOpen]);
 
-  const titleLines = title.split("\n");
   const toTop = () => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
   return <div className={`${styles.site} plan-ui`} data-intro-site="">
     {/* 머리줄 — 지금 첫 화면의 머리말 대신. 알약은 시작 단추 하나(기기마다 시작되는 곳) */}
-    <header ref={topbar} className={styles.topbar} data-tone={menuOpen ? "menu" : tone} data-hidden={hidden || undefined} data-intro-topbar="">
+    <header ref={topbar} className={styles.topbar} data-tone={menuOpen ? "menu" : tone} data-hidden={hidden || undefined} data-quiet={heroStart || undefined} data-intro-topbar="">
       <div className={styles.topbarColumn}>
         <a className={styles.logo} href="/" aria-label="오늘창업 처음으로" onClick={event => { event.preventDefault(); setMenuOpen(false); toTop(); }}>
           <img src={HOME_LOGO.src} width={HOME_LOGO.width} height={HOME_LOGO.height} alt="오늘창업" />
@@ -250,18 +242,8 @@ export function IntroSite({ title, device = "desktop", play = null, webOpen = fa
     <div className={styles.stage}>
       <div className={styles.white}>
         <section className={styles.hero} data-intro-tone="clear" aria-labelledby="intro-hero-title">
-          <div className={styles.heroFrame}>
-            <video key={spaceVideo} className={styles.heroVideo} src={spaceVideo || undefined} poster={SPACE_VIDEO.poster} autoPlay muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} />
-            {/* 누르고 끌면 블랙홀이 손가락을 따라 휘는 렌즈(WebGL) — 없거나 움직임 줄이기면 영상 그대로 */}
-            <HeroLens poster={SPACE_VIDEO.poster} />
-            <div className={styles.heroVeil} aria-hidden="true" />
-            <div className={styles.heroText}>
-              <h1 id="intro-hero-title" className={styles.heroTitle}>{titleLines.map((line, index) => <span key={index}>{line}{index < titleLines.length - 1 ? <br /> : null}</span>)}</h1>
-              <p className={styles.heroSubtitle}>말하면 계획서부터 개업 준비까지</p>
-            </div>
-            <a className={styles.heroChevron} href="#intro" aria-label="아래로"><ChevronDown size={21} strokeWidth={2.2} aria-hidden="true" /></a>
-            <p className={styles.heroCredit}>영상 NASA/JPL-Caltech/R. Hurt (IPAC)</p>
-          </div>
+          {/* 위로 밀면 블랙홀에서 홈페이지 · 사업계획서 · 대화 화면이 튀어나온다 — 아래 단추는 다른 시작 단추와 같은 문 */}
+          <HeroSwipe title={title} talk={door} onStart={setHeroStart} start={<StartButton door={door} stores={stores} place="hero" className={styles.heroPill} />} />
         </section>
 
         <div className={styles.flow}>

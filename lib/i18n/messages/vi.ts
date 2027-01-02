@@ -1009,4 +1009,9 @@ export const vi: Catalog = {
   "homepage.work.make.buy": "Giao việc",
   "homepage.work.make.next": "Địa chỉ từ năm thứ hai",
   "homepage.work.make.next.value": "{price} một năm",
+  "hero.sub": "Chỉ cần nói, từ kế hoạch đến ngày khai trương",
+  "hero.swipe": "Vuốt lên",
+  "hero.free": "Kế hoạch kinh doanh\nvà trang web đều miễn phí",
+  "hero.card.homepage": "Trang web mẫu",
+  "hero.card.plan": "Kế hoạch kinh doanh mẫu",
 };
