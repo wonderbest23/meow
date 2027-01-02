@@ -76,6 +76,9 @@ export async function listHomepageWork(filter: { ownerId?: string; planId?: stri
   return rows.flatMap(row => toOrder(row) ?? []).filter(order => !filter.planId || order.planId === filter.planId);
 }
 
+/** 이 사업의 홈페이지 제작을 맡겼는지(환불한 것은 아니다) */
+export const homepageMakeHired = async (ownerId: string, planId: string): Promise<boolean> => (await listHomepageWork({ ownerId, planId })).some(order => order.kind === "make");
+
 async function readOrder(orderId: string): Promise<HomepageWorkOrder> {
   const [order] = await listHomepageWork({ orderId });
   if (!order) throw notFound();

@@ -1,10 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { koreanText } from "../lib/client/user-error";
 import { LOCALE_TAGS, type Locale } from "../lib/i18n";
 import { useLocale, useT } from "../lib/i18n/client";
-import { HOMEPAGE_FIX_MAX } from "../lib/landing/homepage-work";
+import { trackFunnel } from "../lib/funnel/client";
+import { HOMEPAGE_FIX_MAX, homepageWorkDoor, type HomepageWorkKind } from "../lib/landing/homepage-work";
+import { nativePlatform } from "../lib/native-app";
+import { homepageHref } from "../lib/plan-builder/journey";
 import { normalizePurchaseDomain, registrarOf, validateRegistrant } from "../lib/landing/domain-purchase";
 import type { HomepageWorkView } from "../lib/payments/homepage-work-orders";
 import { HOMEPAGE_MAKE_ADDRESS_AMOUNT, HOMEPAGE_CARE_FIX_COUNT, HOMEPAGE_CARE_PRODUCT_AMOUNT, HOMEPAGE_MAKE_FIX_COUNT, HOMEPAGE_MAKE_PRODUCT_AMOUNT } from "../lib/payments/domain";
@@ -17,6 +22,7 @@ import styles from "./homepage-work-card.module.css";
 /*
  * 홈페이지 제작 · 홈페이지 관리 — 홈페이지 화면의 손님 쪽(2026-12-28 사장님 "이 값으로 시작" · "제작이면 그냥 제작이지 뭔 밑에 설명을").
  *   HomepageWorkStatus — 화면 맨 위 한 칸: 만드는 중 → 다 만들었어요(공개 · 고쳐 주세요) → 내 주소 정하기 → 고치는 중
+ *   HomepageWorkDoor   — 다른 화면(계획서 끝 · 문의 목록)에서 그 칸으로 가는 한 줄: 상품 이름 · 값
  *   HomepageWorkOffer  — 접는 칸 안: 맡기기 · 관리(값은 웹에서만. 앱 안에서는 값 · 사는 길을 보이지 않는다)
  * 제목 하나 · 설명은 한 줄까지 · 채운 단추 하나(lib/look/tidy.json). 할 수 있는지는 서버(app/api/plan/homepage-work)가 정하고 화면은 그 답만 그린다.
  */
@@ -177,6 +183,27 @@ const Rows = ({ items }: { items: Array<[string, string]> }) => <dl className={s
 export function homepageWorkFold(view: HomepageWorkView | null, inApp: boolean, t: T): string | null {
   if (view?.care || (view?.careOffer && !inApp)) return t("homepage.work.care.fold");
   return view?.offer && !inApp ? t("homepage.work.make.fold") : null;
+}
+
+export const homepageWorkPrice = (amount: number, t: T) => won(t, amount);
+
+/** 이름 옆 한 낱말 — 직접 만드는 홈페이지(무료)와 갈리게 '대행', 기간이 있는 관리는 '30일' */
+export const homepageWorkTag = (kind: HomepageWorkKind, t: T) => t(kind === "make" ? "homepage.work.make.tag" : "homepage.work.care.month");
+
+/** 계획서 끝 · 문의 목록의 한 줄 — 권할 것이 없으면(파는 날 전 · 이미 맡김 · 앱 안) 아무것도 그리지 않는다. 값과 들어 있는 것은 누른 자리에서 본다 */
+export function HomepageWorkDoor({ planId, place }: { planId: string; place: "plan" | "inquiry" }) {
+  const t = useT();
+  const { view } = useHomepageWork(planId, null);
+  const [inApp, setInApp] = useState<boolean | null>(null);
+  useEffect(() => { setInApp(nativePlatform() !== null); }, []);
+  const door = homepageWorkDoor(view, inApp), product = door?.kind;
+  useEffect(() => { if (product) trackFunnel("paid_offer_view", { place, product }); }, [place, product]);
+  if (!door) return null;
+  return <Link className={styles.door} href={`${homepageHref(planId)}#hk-expert`} data-paid-offer={place} onClick={() => trackFunnel("paid_offer_click", { place, product: door.kind })}>
+    <b>{t(door.kind === "make" ? "homepage.work.make.fold" : "homepage.work.care.fold")} <small>{homepageWorkTag(door.kind, t)}</small></b>
+    <strong>{won(t, door.amount)}</strong>
+    <ChevronRight size={18} aria-hidden="true" />
+  </Link>;
 }
 
 export function HomepageWorkOffer({ state, planId, inApp }: { state: HomepageWorkState; planId: string; inApp: boolean }) {

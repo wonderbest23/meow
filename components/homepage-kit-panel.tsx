@@ -14,7 +14,8 @@ import { InquiryReplySwitch } from "./inquiry-reply-switch";
 import { TalkTalkConnect } from "./talktalk-connect";
 import { KakaoConnect } from "./kakao-connect";
 import { HomepageExpertConsult } from "./homepage-expert-consult";
-import { homepageWorkAsks, homepageWorkFold, HomepageWorkOffer, type HomepageWorkAsk, HomepageWorkStatus, useHomepageWork } from "./homepage-work-card";
+import { homepageWorkDoor } from "../lib/landing/homepage-work";
+import { homepageWorkAsks, homepageWorkFold, HomepageWorkOffer, homepageWorkPrice, homepageWorkTag, type HomepageWorkAsk, HomepageWorkStatus, useHomepageWork } from "./homepage-work-card";
 import { useT } from "../lib/i18n/client";
 import { BRAINWAVE_PAGES } from "../lib/landing/brainwave/catalog";
 import { homepageMissingInfo } from "../lib/landing/publish-check";
@@ -49,10 +50,10 @@ import "./homepage-kit.css";
 type Action = "idle" | "saving" | "saved" | "publishing" | "unpublishing";
 
 /* 접는 줄 — 이름 · 지금 상태 · 화살표. 누르면 그 자리에서 펼쳐진다. id 는 왼쪽 목록에서 바로 찾아오는 자리 */
-function Fold({ title, badge, children, id }: { title: string; badge?: ReactNode; children: ReactNode; id: string }) {
+function Fold({ title, tag, badge, children, id }: { title: string; /** 이름 옆 한 낱말 */ tag?: string; badge?: ReactNode; children: ReactNode; id: string }) {
   return (
     <details className="hk-fold" id={id}>
-      <summary><strong>{title}</strong>{badge}<ChevronDown size={18} className="hk-fold-chev" aria-hidden /></summary>
+      <summary><strong>{title}{tag ? <> <small>{tag}</small></> : null}</strong>{badge}<ChevronDown size={18} className="hk-fold-chev" aria-hidden /></summary>
       <div className="hk-fold-body">{children}</div>
     </details>
   );
@@ -262,23 +263,38 @@ export function HomepageKitPanel({
   /* 예시 사업 · 아직 저장 안 된 홈페이지에는 맡기기가 없다 */
   const work = useHomepageWork(projectId && planId ? planId : null, publishedAt), t = useT();
   const workFold = homepageWorkFold(work.view, inApp, t), asking = homepageWorkAsks(work.view, publishedAt);
+  /* 권할 상품과 값 — 접힌 줄에서 바로 보인다 */
+  const workDoor = homepageWorkDoor(work.view, inApp);
+  /* 공개했으면 이 칸이 미리보기 위로 올라온다(2027-01-02 사장님 "시작해" — 막 공개한 손님이 맨 아래까지 내려가야 보였다). 손님이 답할 차례면 그 칸이 먼저 */
+  const workUp = Boolean(workFold && planId && published && !asking);
   useEffect(() => { onAsking?.(asking); }, [asking]); // eslint-disable-line react-hooks/exhaustive-deps -- 묻는지가 바뀔 때만 알린다
   const liveUpToDate = isLiveUpToDate(site);
   const [domainReady, setDomainReady] = useState(false);
   /*
    * 주소 끝의 #hk-… 로 왔으면(내 문의의 '번호 등록하러 가기' 등) 그 칸을 펼쳐 내려 준다 —
    * 이 화면은 늦게 그려져 브라우저가 스스로 그 칸을 못 찾고, 칸이 접혀 있으면 찾아도 안 보인다.
+   * 맡기는 칸은 서버 답이 와야 이름과 자리가 정해진다 — 답을 기다렸다가 편다(답이 없으면 1.5초 뒤). 한 번 편 뒤에는 공개로 자리가 바뀌어도 다시 펴지 않는다.
    */
+  const hashShown = useRef(false), workRead = work.view !== null;
   useEffect(() => {
-    const id = window.location.hash.slice(1);
-    if (!/^hk-[a-z-]+$/.test(id)) return;
-    const timer = window.setTimeout(() => {
-      const target = document.getElementById(id);
-      if (target instanceof HTMLDetailsElement) target.open = true;
-      target?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 150);
-    return () => window.clearTimeout(timer);
-  }, []);
+    let timer = 0;
+    const show = (again: boolean) => {
+      const id = window.location.hash.slice(1);
+      if (!/^hk-[a-z-]+$/.test(id)) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const target = document.getElementById(id);
+        if (!target || (!again && hashShown.current)) return;
+        hashShown.current = true;
+        if (target instanceof HTMLDetailsElement) target.open = true;
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, id === "hk-expert" && !workRead ? 1500 : 150);
+    };
+    const onHash = () => show(true);
+    show(false);
+    window.addEventListener("hashchange", onHash);
+    return () => { window.clearTimeout(timer); window.removeEventListener("hashchange", onHash); };
+  }, [workRead]);
   /* 손님 연락 방법 — 바꾸면 문의 버튼의 이동·글이 한 번에 따라간다(applyContactMethod) */
   const contact = draft.contact ?? DEFAULT_CONTACT;
   const contactInfo = CONTACT_METHOD_INFO[contact.method];
@@ -338,6 +354,10 @@ export function HomepageKitPanel({
       </div>
     </header>
   );
+
+  /* 홈페이지 제작 · 관리(2026-12-28) — 맡길 수 있거나 관리받는 중일 때. 만드는 동안은 맨 위 칸이 알리므로 비우고, 그 밖(앱 안 · 아직 안 파는 때)은 전문가 상담 그대로 */
+  const expert = workFold && planId ? <Fold id="hk-expert" title={workFold} tag={workDoor ? homepageWorkTag(workDoor.kind, t) : undefined} badge={workDoor ? <span className="hk-fold-price">{homepageWorkPrice(workDoor.amount, t)}</span> : null}><HomepageWorkOffer state={work} planId={planId} inApp={inApp} /></Fold>
+    : work.view?.make ? null : <Fold id="hk-expert" title="전문가 상담"><HomepageExpertConsult planId={planId ?? null} /></Fold>;
 
   /* 접는 줄 — 연락 방법 · 사업자 정보 · 도메인 · 문의 · 맡기기 */
   const rest = <div className="hk-folds">
@@ -444,9 +464,7 @@ export function HomepageKitPanel({
       <a className="hk-inquiries-link" href="/plan/inquiries">받은 문의 보기<ChevronRight size={18} aria-hidden /></a>
     </Fold>
 
-    {/* 홈페이지 제작 · 관리(2026-12-28) — 맡길 수 있거나 관리받는 중일 때. 만드는 동안은 맨 위 칸이 알리므로 비우고, 그 밖(앱 안 · 아직 안 파는 때)은 전문가 상담 그대로 */}
-    {workFold && planId ? <Fold id="hk-expert" title={workFold}><HomepageWorkOffer state={work} planId={planId} inApp={inApp} /></Fold>
-      : work.view?.make ? null : <Fold id="hk-expert" title="전문가 상담"><HomepageExpertConsult planId={planId ?? null} /></Fold>}
+    {workUp ? null : expert}
   </div>;
 
   return (
@@ -460,6 +478,7 @@ export function HomepageKitPanel({
       <span style={SR_ONLY} role="alert">{messageAlert ? message : ""}</span>
 
       <HomepageWorkStatus state={work} busy={busy} publishedAt={publishedAt} onPublish={onPublish} />
+      {workUp ? <div className="hk-folds">{expert}</div> : null}
 
       {/* 미리보기 하나와 그 아래 단추 하나 — 디자인을 바꾸는 일은 '홈페이지 고치기' 안에, 색은 디자인을 따라온다 */}
       <div className="hk-mock" id="hk-preview">

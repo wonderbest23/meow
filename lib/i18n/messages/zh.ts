@@ -992,6 +992,7 @@ export const zh: Catalog = {
   "homepage.work.care.more": "再委托一个月",
   "homepage.work.care.buy": "委托一个月",
   "homepage.work.make.fold": "网站制作",
+  "homepage.work.make.tag": "代做",
   "homepage.work.make.look": "成品样子",
   "sample.mark": "(示例)",
   "homepage.work.make.alt": "成品网站示例",

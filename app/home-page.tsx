@@ -55,11 +55,14 @@ function Home({
   onStart,
   business,
   intro,
+  sells,
 }: {
   onStart: () => void;
   business: HomeFooterBusiness | null;
   /** 새 소개 화면 스위치(app/page.tsx 가 정한다) — 꺼져 있으면 아래 지금 첫 화면 그대로 */
   intro: IntroSiteChoice;
+  /** 홈페이지 제작 · 관리를 지금 파는지(서버가 정한다) — 요금에 넣는다 */
+  sells: boolean;
 }) {
   /*
    * 바닥글 사업자 정보 — 서버(app/page.tsx)가 읽어 첫 HTML 에 바로 그린다. 예전엔 화면이 뜬 뒤 운영 상태 API 를 따로 불러
@@ -228,7 +231,7 @@ function Home({
   /* 새 소개 화면(참고 앱 소개 사이트 실측판) — 스위치가 켜졌을 때만. 제목은 같은 어드민 문구, 바닥글은 같은 법정 바닥글 */
   if (intro.on) return (
     <main className={homeLanding.page}>
-      <IntroSite title={sc("promptHome.title")} device={intro.device} play={intro.play ?? null} webOpen={intro.webOpen} />
+      <IntroSite title={sc("promptHome.title")} device={intro.device} play={intro.play ?? null} webOpen={intro.webOpen} sells={sells} />
       {legalFooter}
     </main>
   );
@@ -241,7 +244,7 @@ function Home({
         </div>
         <div className={homeLanding.content}>
           <HomePromptHero title={sc("promptHome.title")} subtitle={scBr("promptHome.subtitle")} hidden={siteCopy.hidden} signedIn={signedIn} />
-          <HomePromptSections signedIn={signedIn} />
+          <HomePromptSections signedIn={signedIn} sells={sells} />
         </div>
       </div>
       <div className={homeLanding.reveal}>
@@ -256,7 +259,7 @@ function Home({
 
 const INTRO_OFF: IntroSiteChoice = { on: false, keepSignedIn: false };
 
-export default function HomePage({ business = null, intro = INTRO_OFF }: { business?: HomeFooterBusiness | null; intro?: IntroSiteChoice }) {
+export default function HomePage({ business = null, intro = INTRO_OFF, sells = false }: { business?: HomeFooterBusiness | null; intro?: IntroSiteChoice; sells?: boolean }) {
   const router = useRouter();
   const [screen, setScreen] = useState<Screen>("home");
   const [selectedProject, setSelectedProject] = useState<RankedOpportunity | null>(null);
@@ -328,5 +331,5 @@ export default function HomePage({ business = null, intro = INTRO_OFF }: { busin
     return <div role="status">예전 결과물을 불러오고 있어요.</div>;
   }
   // 새 기획은 대화로 시작하고, 이미 작성한 예전 결과물 경로(?view=project)는 유지한다.
-  return <Home business={business} intro={intro} onStart={() => router.push(TALK_HOME)} />;
+  return <Home business={business} intro={intro} sells={sells} onStart={() => router.push(TALK_HOME)} />;
 }

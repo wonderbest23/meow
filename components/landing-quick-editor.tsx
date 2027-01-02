@@ -92,7 +92,7 @@ export function LandingQuickEditor({
   return (
     <section className="landing-quick-editor">
       <header className="landing-quick-heading">
-        <div className="report-title-row"><Globe2 /><div><small>홈페이지 제작비 포함</small><h3>내 사업 홈페이지</h3></div></div>
+        <div className="report-title-row"><Globe2 /><div><small>무료</small><h3>내 사업 홈페이지</h3></div></div>
         <div className="landing-report-actions">
           <button title="추천 설정으로 되돌리기" aria-label="추천 설정으로 되돌리기" onClick={onReset}>처음 설정</button>
           <button className="landing-fullscreen-trigger" onClick={onPreview}><Maximize2 /> 전체화면</button>
@@ -103,7 +103,7 @@ export function LandingQuickEditor({
       <div className="landing-included-banner">
         <span><Check /></span>
         {/* 내 도메인 연결은 따로 파는 상품이다 — '도메인만 사 오면 된다'고 하면 연결비를 숨기는 셈이 된다 */}
-        <div><strong>홈페이지 제작과 무료 주소는 무료예요.</strong><p>별도 제작비 없이 무료 주소로 바로 공개돼요. 내 도메인(예: mybusiness.kr)으로 연결하려면 도메인 연결 상품({DOMAIN_PRODUCT_AMOUNT.toLocaleString("ko-KR")}원/1년)을 따로 신청해요.</p></div>
+        <div><strong>홈페이지를 만들고 공개하는 것은 무료예요.</strong><p>무료 주소로 바로 공개돼요. 내 도메인(예: mybusiness.kr)으로 연결하려면 도메인 연결 상품({DOMAIN_PRODUCT_AMOUNT.toLocaleString("ko-KR")}원/1년)을 따로 신청해요.</p></div>
         <em>{published || demo ? (unpublishedEdits ? "공개 중 · 고친 내용은 아직 공개 전" : "공개 중") : "공개 전"}</em>
       </div>
 

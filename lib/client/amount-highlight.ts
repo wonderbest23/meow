@@ -36,8 +36,8 @@ export function highlightAmounts(root: HTMLElement | null, on: boolean): () => v
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const node = walker.currentNode as Text;
-      // 표 · 그래프 안은 숫자뿐이라 칠하지 않는다
-      if (!node.data.trim() || node.parentElement?.closest("table, figure, svg, pre, code, button, nav")) continue;
+      // 표 · 그래프 안은 숫자뿐이라 칠하지 않는다. 계획서 뒤의 '이제 시작해요'(우리 상품 값이 있다)는 계획서 글이 아니다
+      if (!node.data.trim() || node.parentElement?.closest("table, figure, svg, pre, code, button, nav, [data-start-path]")) continue;
       for (const [start, end] of amountRanges(node.data)) { const range = new Range(); range.setStart(node, start); range.setEnd(node, end); ranges.push(range); }
     }
     registry.set(AMOUNT_HIGHLIGHT, new Highlight(...ranges));

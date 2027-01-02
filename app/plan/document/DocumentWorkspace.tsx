@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronLeft, ChevronRight, List, X, FileDown, FileText, Presentation, Check, RotateCcw, RefreshCw, Download, MessageSquare, PenLine, Highlighter } from "lucide-react";
 import { highlightAmounts } from "../../../lib/client/amount-highlight";
@@ -10,6 +10,7 @@ import PlanLoading from "../PlanLoading";
 import { EmptyState } from "../BusinessEmptyState";
 import frame from "../chat/page.module.css";
 import styles from "./DocumentWorkspace.module.css";
+import { HomepageWorkDoor } from "../../../components/homepage-work-card";
 import { StatusBadge } from "../../../components/status-badge";
 import type { assembleSections } from "../../../lib/plan-builder/plan-store";
 import type { EditState } from "./use-document-edits";
@@ -168,11 +169,11 @@ function StartPath({ planId, homepage }: { planId: string; homepage: HomepageSta
   if (!steps.length) return null;
   return <section className={styles.startPath} aria-labelledby="start-path-title" data-start-path="">
     <h2 id="start-path-title">{t("plan.start.title")}</h2>
-    <ol>{steps.map(step => <li key={step.id}><Link href={step.href} data-start-step={step.id} data-done={step.done || undefined} onClick={() => trackFunnel("start_path_click", { step: step.id })}>
+    <ol>{steps.map(step => <Fragment key={step.id}><li><Link href={step.href} data-start-step={step.id} data-done={step.done || undefined} onClick={() => trackFunnel("start_path_click", { step: step.id })}>
       <i aria-hidden="true">{step.done ? <Check size={16} strokeWidth={2.5} /> : null}</i>
       <span><b>{step.title}</b><small>{step.done ? t("plan.start.done") : step.line}</small></span>
       <ChevronRight size={18} aria-hidden="true" />
-    </Link></li>)}</ol>
+    </Link></li>{/* 직접 만들기(무료) 바로 아래 — 맡기면 얼마인지 */step.id === "homepage" ? <li className={styles.startOffer}><HomepageWorkDoor planId={planId} place="plan" /></li> : null}</Fragment>)}</ol>
   </section>;
 }
 

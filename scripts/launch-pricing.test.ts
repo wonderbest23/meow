@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { paidPrices } from "../lib/marketing/new-customer-offers";
 import * as paymentDomain from "../lib/payments/domain";
 import { BUNDLE_PRODUCT_NAME, DOMAIN_PRODUCT_AMOUNT, DOMAIN_PURCHASE_PRODUCT_AMOUNT, DOMAIN_PURCHASE_REGISTRATION_AMOUNT, HOMEPAGE_AI_FILL_DAILY_LIMIT, PACKAGE_AMOUNT, PLAN_FREE_DAILY_LIMIT, PLAN_LAST_SOLD_TERMS_VERSION, TERMS_VERSION } from "../lib/payments/domain";
 import * as planOrders from "../lib/payments/plan-orders";
@@ -40,7 +41,9 @@ const homeSections = readFileSync("components/home-prompt-sections.tsx", "utf8")
 const priceBlock = homeSections.slice(homeSections.indexOf('id="price"'), homeSections.indexOf('id="faq"'));
 const faqBlock = homeSections.slice(homeSections.indexOf('id="faq"'));
 for (const [name, block] of [["요금표", priceBlock], ["자주 묻는 질문", faqBlock]] as const) {
-  assert.match(block, /won\(DOMAIN_PRODUCT_AMOUNT\)/, `첫 화면 ${name}에 도메인 연결 비용이 없다`);
+  // 요금표는 지금 파는 상품의 목록(paidPrices)을 그대로 그린다 — 도메인 연결은 언제나 들어 있다
+  assert.match(block, name === "요금표" ? /paidPrices\(sells\)\.map\(.*won\(item\.amount\)/ : /won\(DOMAIN_PRODUCT_AMOUNT\)/, `첫 화면 ${name}에 도메인 연결 비용이 없다`);
+  for (const sells of [false, true]) assert.ok(paidPrices(sells).some(item => item.name === "도메인 연결" && item.amount === DOMAIN_PRODUCT_AMOUNT), "요금표의 도메인 연결 값");
   // 도메인 대신 사기는 새 주문을 받지 않는다(결제 준비 길 product_closed) — 첫 화면은 그 값을 말하지 않는다(scripts/rule-advertised-products-on-sale.test.ts)
   assert.doesNotMatch(block, /DOMAIN_PURCHASE_PRODUCT_AMOUNT/, `첫 화면 ${name}이 팔지 않는 도메인 구매 값을 말한다`);
 }

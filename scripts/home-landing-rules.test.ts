@@ -96,7 +96,7 @@ const SPACE_VIDEO = Object.fromEntries([...constant(heroTsx, "SPACE_VIDEO").matc
   assert.ok(sheetAt > 0 && sheetAt < revealAt && revealAt < footerAt, "판 → 마지막 단추 → 바닥글 순서");
   assert.match(homePage, /<HomeClosing \/>/);
   assert.match(homePage, /<HomePromptHero title=\{sc\("promptHome\.title"\)\} subtitle=\{scBr\("promptHome\.subtitle"\)\} hidden=\{siteCopy\.hidden\} signedIn=\{signedIn\} \/>/, "어드민 홈 문구 편집이 첫 화면 제목 · 부제에 그대로 걸린다");
-  assert.match(read("app/page.tsx"), /<HomePage business=\{business\}(?: intro=\{intro\})? \/>/, "바닥글 사업자 정보는 서버가 읽어 첫 HTML 에 그린다");
+  assert.match(read("app/page.tsx"), /<HomePage business=\{business\}(?: intro=\{intro\})?(?: sells=\{sells\})? \/>/, "바닥글 사업자 정보는 서버가 읽어 첫 HTML 에 그린다");
 }
 
 // 3) 첫 화면 단추 · 링크는 있는 곳으로만

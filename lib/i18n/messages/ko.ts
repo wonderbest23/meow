@@ -1004,6 +1004,7 @@ export const ko = {
   "homepage.work.care.more": "30일 연장하기",
   "homepage.work.care.buy": "관리 신청하기",
   "homepage.work.make.fold": "홈페이지 제작",
+  "homepage.work.make.tag": "대행",
   "homepage.work.make.look": "완성 화면",
   "sample.mark": "(예시)",
   "homepage.work.make.alt": "완성한 홈페이지 예시",

@@ -502,7 +502,7 @@ export function HomepageScreen() {
       if (!alive || epoch !== planOwnerEpoch()) return;
 
       if (res.ok) {
-        const data = (await res.json()) as { site: LandingSiteRecord; projectId: string; editable?: boolean; created?: boolean; aiDrafts?: boolean; photosAvailable?: boolean; photosConsent?: string; photoJobs?: number };
+        const data = (await res.json()) as { site: LandingSiteRecord; projectId: string; editable?: boolean; created?: boolean; aiDrafts?: boolean; photosAvailable?: boolean; photosConsent?: string; photoJobs?: number; hired?: boolean };
         if (!alive || epoch !== planOwnerEpoch()) return;
         /*
          * 사진 상태를 여는 답에서 받는다 — AI 사진이 한 장도 없는 홈페이지(처음 만들 때 한도 · 실패)도 다시 열면 만들 길이 남는다.
@@ -531,13 +531,15 @@ export function HomepageScreen() {
         aiDraftsRef.current = data.aiDrafts === true;
         const pick = Boolean(data.editable) && needsHomepagePick(data.site);
         pickingRef.current = pick;
-        if (pick) setPickStage("loading");
+        /* '홈페이지 제작'을 누르고 왔거나(#hk-expert) 이미 맡겼으면(담당자가 만든다) 시안 고르기로 덮지 않는다 — 고르기 전이라는 것은 그대로라(사진도 안 만든다) 맡기지 않았으면 다음에 열 때 고른다 */
+        const cover = pick && !data.hired && window.location.hash !== "#hk-expert";
+        if (cover) setPickStage("loading");
         /* 글을 채운 뒤 AI 시안 셋(설계도 · 시안 그림)을 한 번 그린다 — 스위치가 이 계정에 닫혀 있으면 404 로 끝나고 예전 시안 셋 그대로 */
         const toPick = () => { if (alive && epoch === planOwnerEpoch()) setPickStage((stage) => (stage === "loading" ? "pick" : stage)); };
         if ((data.created && data.site.draft.pageData?.brainwave) || retriesAutoAiFill(data.site, pick)) {
           const filling = runAiFill(data.projectId, data.site.updatedAt, true);
-          if (pick) void filling.then(() => drawPickDrafts(data.projectId)).finally(toPick);
-        } else if (pick) void readPhotoReply(data.projectId).then(() => drawPickDrafts(data.projectId)).finally(toPick);
+          if (cover) void filling.then(() => drawPickDrafts(data.projectId)).finally(toPick);
+        } else if (cover) void readPhotoReply(data.projectId).then(() => drawPickDrafts(data.projectId)).finally(toPick);
         return;
       }
 

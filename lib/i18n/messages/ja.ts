@@ -992,6 +992,7 @@ export const ja: Catalog = {
   "homepage.work.care.more": "もう1か月任せる",
   "homepage.work.care.buy": "1か月任せる",
   "homepage.work.make.fold": "ホームページ制作",
+  "homepage.work.make.tag": "代行",
   "homepage.work.make.look": "できあがり",
   "sample.mark": "(例)",
   "homepage.work.make.alt": "完成したホームページの例",

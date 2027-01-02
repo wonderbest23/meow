@@ -16,6 +16,8 @@ import { z } from "zod";
  *  studio_open          사업 작업실을 열었다 (tab, entry: new | business, layout: wide | narrow)
  *  start_path_view      다 쓴 계획서 끝의 '이제 시작해요'를 보았다 (steps: 줄 수, done: 끝난 줄 수)
  *  start_path_click     그 줄을 눌렀다 (step: license | office | registration | homepage | tax | marketing)
+ *  paid_offer_view      유료 상품 안내 한 줄을 보았다 (place: plan | inquiry, product: make | care)
+ *  paid_offer_click     그 줄을 눌렀다
  *  studio_tab_view      작업실에서 다른 탭을 봤다 (tab, source: click | link | auto, layout)
  */
 export const funnelEventNames = [
@@ -31,6 +33,8 @@ export const funnelEventNames = [
   "studio_tab_view",
   "start_path_view",
   "start_path_click",
+  "paid_offer_view",
+  "paid_offer_click",
 ] as const;
 
 export type FunnelEventName = (typeof funnelEventNames)[number];
