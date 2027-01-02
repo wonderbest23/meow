@@ -162,6 +162,28 @@ await rule("d) 겹치지 않는다 — 제목 아래에 빛, 그 아래에 카�
   }
 });
 
+/* 2027-01-02 PR 검사: 기운 옆 카드의 모서리가 375 · 412 폭에서 7px 넘게 잘렸다. 어느 카드가 어느 자리에 앉아도(눌러서 바꾼다) · 마우스로 기울여도 화면 안 */
+await rule("d) 카드는 화면 안에 앉는다 — 모서리 넷을 원근까지 셈해서(모든 폭 · 모든 카드 · 모든 자리 · 기울기 끝까지)", () => {
+  const { CARDS, SLOTS, TILT, VIEW, seatX, heroUnit } = need(), rad = Math.PI / 180;
+  for (const w of [320, 360, 375, 393, 412, 430]) for (const h of [560, 664, 812, 932]) for (const k of [heroUnit(w, h) / 375, .5]) for (const card of CARDS) for (const slot of SLOTS) for (const tilt of [-1, 0, 1]) for (const nod of [-1, 0, 1]) {
+    const mid = seatX(card, slot, { w, k }) * k + tilt * (slot === SLOTS[0] ? TILT.front : TILT.side), ry = (slot.ry + tilt * TILT.turn) * rad, r = slot.r * rad;
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      /* CSS 차례 그대로 — rotateX → rotateY → rotateZ → 옮기기 → 원근 */
+      const rx = nod * TILT.nod * rad, px = sx * card.w / 2 * slot.s * k, y = sy * card.h / 2 * slot.s * k, py = y * Math.cos(rx), pz = y * Math.sin(rx);
+      const across = (mid + (px * Math.cos(ry) + pz * Math.sin(ry)) * Math.cos(r) - py * Math.sin(r)) * VIEW / (VIEW + px * Math.sin(ry) - pz * Math.cos(ry));
+      assert.ok(Math.abs(across) <= w / 2, `폭 ${w} · ${card.id} 카드가 자리 ${SLOTS.indexOf(slot)} 에서 ${(Math.abs(across) - w / 2).toFixed(1)}px 잘린다(기울기 ${tilt})`);
+    }
+    if (slot.x) assert.ok(Math.sign(seatX(card, slot, { w, k })) === Math.sign(slot.x) && Math.abs(seatX(card, slot, { w, k })) > 50, `폭 ${w} · ${card.id} 가 앞 카드 뒤로 숨는다`);
+  }
+  assert.equal(seatX(CARDS[2], SLOTS[2], { w: 1440, k: 1 }), SLOTS[2].x, "넓은 화면에서는 정한 자리 그대로");
+  assert.match(src, /seatX\(/, "그리는 쪽이 정한 자리를 그대로 쓴다 — seatX 로 앉힌다");
+  assert.ok(css.includes(`perspective: ${VIEW}px`), "셈한 원근(VIEW)과 화면의 perspective 가 다르다");
+});
+
+await rule("d) 쉬는 중에 화면을 돌려도 새 자리로 간다 — 크기가 바뀌면 그리기 고리를 깨운다", () => {
+  assert.match(src, /new ResizeObserver\(\(\) => \{ measure\(\); if \(calm\) settle\(\); else \{ paint\(\); wake\(\); \} \}\)/);
+});
+
 await rule("d) 카드는 제자리에 멈춘다 — 2.5초 안에 · 크게 넘치지 않고 · 탭을 바꿨다 와도 튀지 않는다", () => {
   const { spring, move } = need();
   for (const [k, z] of [[92, .66], [150, .8], [260, .62], [46, .78]]) {

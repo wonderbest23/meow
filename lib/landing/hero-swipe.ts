@@ -31,6 +31,25 @@ export const CARDS = [
   { id: "talk", w: 150, h: 305, round: 19, spin: 160, swirl: -2.1 },
 ] as const;
 
+/** 카드를 보는 거리(px) — hero-swipe.module.css .cards 의 perspective 와 같다 */
+export const VIEW = 1100;
+/** 손가락 · 마우스를 끝까지 옮겼을 때 — 앞 카드 · 옆 카드가 밀리는 px, 옆으로 · 위아래로 기우는 각도 */
+export const TILT = { front: 10, side: 5, turn: 7, nod: 5 } as const;
+/** 카드 모서리와 화면 끝 사이 — 끝까지 기울여도 잘리지 않는 만큼 */
+const EDGE = 9;
+
+/**
+ * 카드가 앉는 가로 자리(SLOTS 와 같은 단위) — 정한 자리로 가되, 기운 모서리가 화면 밖으로 잘리면 그만큼 안으로 당긴다.
+ * 카드마다 폭 · 높이가 달라 같은 자리라도 당기는 정도가 다르다.
+ */
+export function seatX(card: { w: number; h: number }, slot: { x: number; r: number; s: number; ry: number }, { w, k }: { w: number; k: number }): number {
+  if (!slot.x) return 0;
+  const side = Math.sign(slot.x), rad = Math.PI / 180, half = card.w / 2 * slot.s * k, tall = card.h / 2 * slot.s * k;
+  const near = VIEW / (VIEW + side * half * Math.sin(slot.ry * rad)); // 바깥쪽 모서리가 앞으로 나와 커 보이는 만큼
+  const reach = half * Math.cos(slot.ry * rad) * Math.cos(slot.r * rad) + tall * Math.abs(Math.sin(slot.r * rad));
+  return side * Math.min(Math.abs(slot.x), ((w / 2 - EDGE) / near - reach) / k);
+}
+
 /** 그래픽 장치가 없을 때의 정지 그림 — 셰이더로 그린 장면 하나, 블랙홀은 그림 한가운데(만드는 법: scripts/preview/shoot-hero-still.mjs) */
 export const STILL = { src: "/home/hero-sky.webp", size: 1000 } as const;
 

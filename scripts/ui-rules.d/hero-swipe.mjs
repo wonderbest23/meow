@@ -47,6 +47,8 @@ export default async function heroSwipe({ page, BASE, width, mobile, check, viol
     if (s.secondBox.b > s.frontBox.t + nose) say(`${where}: 제목 아래(${Math.round(s.secondBox.b)})와 앞 카드 위(${Math.round(s.frontBox.t)})가 겹쳐요`);
     if (s.frontBox.b > s.startBox.t + nose) say(`${where}: 앞 카드 아래(${Math.round(s.frontBox.b)})와 예시 글(${Math.round(s.startBox.t)})이 겹쳐요`);
   };
+  /* 공통 넘침 검사는 오른쪽만 본다 — 카드는 양쪽 모두, 자리를 바꾼 뒤에도 */
+  const within = (s, where) => { for (const c of s.cards) if (c.l < 0 || c.r > width) say(`${where}: ${c.n} 카드가 화면 밖으로 잘려요(${Math.round(c.l)} ~ ${Math.round(c.r)} / ${width})`); };
   const isOpen = s => s?.swipe === "open" && s.second && s.start && s.cards.every(c => c.op > .95);
 
   const marks = await page.evaluateOnNewDocument(`window.__swipes = []; new MutationObserver(() => { const f = document.querySelector("[data-swipe]"); if (f && window.__swipes.at(-1) !== f.dataset.swipe) window.__swipes.push(f.dataset.swipe); }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-swipe"] });
@@ -71,7 +73,7 @@ export default async function heroSwipe({ page, BASE, width, mobile, check, viol
     await sleep(1400); s = await look();
     if (s.y !== 0) say(`미는 동안 화면이 ${s.y} 만큼 딸려 내려갔어요`);
     if (s.solid.length !== 1) say(`펼친 첫 화면에 채운 단추가 ${s.solid.length}개예요(${s.solid.join(" · ")}) — 하나여야 해요`);
-    apart(s, "펼친 뒤"); await check(page, "펼친 첫 화면", width);
+    apart(s, "펼친 뒤"); within(s, "펼친 뒤"); await check(page, "펼친 첫 화면", width);
 
     /* d) 옆 카드 */
     const side = s.cards.find(c => c.n === "plan");

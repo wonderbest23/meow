@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { ChevronUp } from "lucide-react";
 import { useT } from "../../lib/i18n/client";
 import type { StartDoor } from "../../lib/landing/app-download";
-import { CARDS, clamp, coast, createGovernor, createHeroLoop, flicked, HERO, HERO_BOOT, heroStart, heroUnit, mix, move, openLayout, opensByKey, passedBy, pullOf, SLOTS, smooth, spring, STILL, SWIPED_KEY, type Spring } from "../../lib/landing/hero-swipe";
+import { CARDS, clamp, coast, createGovernor, createHeroLoop, flicked, HERO, HERO_BOOT, heroStart, heroUnit, mix, move, openLayout, opensByKey, passedBy, pullOf, seatX, SLOTS, smooth, spring, STILL, SWIPED_KEY, TILT, type Spring } from "../../lib/landing/hero-swipe";
 import { oursVars } from "../../lib/look/ours";
 import { PUBLIC_SAMPLE } from "../../lib/plan-builder/sample-id";
 import { createSky, type Sky } from "./hero-sky";
@@ -19,7 +19,7 @@ import styles from "./hero-swipe.module.css";
 const rad = Math.PI / 180;
 /** 카드 한 장의 움직임 — out 0(블랙홀 속) → 1(제자리), 나머지는 자리(SLOTS)로 가는 용수철 */
 type Card = { node: HTMLElement; slot: number; spin: number; swirl: number; out: Spring; x: Spring; y: Spring; r: Spring; s: Spring; ry: Spring };
-const PLACE = ["x", "y", "r", "s", "ry"] as const;
+const PLACE = ["y", "r", "s", "ry"] as const;
 
 /** 전에 밀어 연 사람인가 — 저장이 막힌 창은 처음 온 것으로 */
 const swipedBefore = () => { try { return Boolean(localStorage.getItem(SWIPED_KEY)); } catch { return false; } };
@@ -52,7 +52,7 @@ export function HeroSwipe({ title, talk, start, onStart }: { title: string; /** 
       const to = SLOTS[slot];
       return { node: part(card.id), slot, spin: card.spin, swirl: card.swirl, out: spring(0, 92, .66), x: spring(to.x, 150, .8), y: spring(to.y, 150, .8), r: spring(to.r, 150, .8), s: spring(to.s, 150, .8), ry: spring(to.ry, 150, .8) };
     });
-    const springs = [pull, tiltX, tiltY, ...Object.values(cam), gone, line, button, ...cards.flatMap(card => [card.out, ...PLACE.map(key => card[key])])];
+    const springs = [pull, tiltX, tiltY, ...Object.values(cam), gone, line, button, ...cards.flatMap(card => [card.out, card.x, ...PLACE.map(key => card[key])])];
 
     /* ── 시계: life 이 화면이 산 시간 · t 하늘이 흐른 시간 · since 펼친 뒤 · idle 만지지 않은 뒤 ── */
     let life = 0, t = 0, since = opened ? 9 : 0, idle = 0, poke = 3.4, last = 0, skip = false;
@@ -64,6 +64,11 @@ export function HeroSwipe({ title, talk, start, onStart }: { title: string; /** 
     let governor = createGovernor(1), W = 1, H = 1, full = 1, unit = 1, hole = 0, zoom = 1, k = 1, mid = 0;
     const toStill = () => { sky = null; skyOn = false; frame.dataset.sky = "still"; };
     if (!sky) toStill();
+    /** 카드를 제 자리로 — 가로는 그 카드의 모서리가 화면 안에 들어오는 데까지 */
+    const seat = (card: Card) => {
+      for (const key of PLACE) card[key].to = SLOTS[card.slot][key];
+      card.x.to = seatX(CARDS[cards.indexOf(card)], SLOTS[card.slot], { w: W, k });
+    };
     const resize = () => {
       if (sky) sky.size(Math.max(1, Math.round(W * governor.scale())), Math.max(1, Math.round(full * governor.scale())));
     };
@@ -82,6 +87,7 @@ export function HeroSwipe({ title, talk, start, onStart }: { title: string; /** 
       ({ hole, zoom, k, mid } = fitted);
       full = Math.max(1, frame.clientHeight); unit = heroUnit(W, H);
       if (opened) cam.cy.to = hole / H * 100;
+      cards.forEach(seat);
       resize();
     };
 
@@ -118,11 +124,11 @@ export function HeroSwipe({ title, talk, start, onStart }: { title: string; /** 
       for (const card of cards) {
         const s = card.out.x, q = clamp(s), turn = (1 - q) * card.swirl, z = SLOTS[card.slot].z;
         const dx = card.x.x * k * s, dy = (mid + card.y.x * k + (calm ? 0 : Math.sin(t * .9 + card.swirl * 3) * 3 * q * float) - holeY) * s;
-        const x = dx * Math.cos(turn) - dy * Math.sin(turn) + tiltX.x * (card.slot ? 5 : 10), y = holeY + dx * Math.sin(turn) + dy * Math.cos(turn) + tiltY.x * 4;
+        const x = dx * Math.cos(turn) - dy * Math.sin(turn) + tiltX.x * (card.slot ? TILT.side : TILT.front), y = holeY + dx * Math.sin(turn) + dy * Math.cos(turn) + tiltY.x * 4;
         card.node.style.visibility = s > .01 ? "inherit" : "hidden";
         card.node.style.opacity = smooth(.01, .1, s).toFixed(3);
         card.node.style.zIndex = String(z);
-        card.node.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotateZ(${(card.r.x + (1 - q) * card.spin).toFixed(2)}deg) rotateY(${(card.ry.x + (1 - q) * 64 + tiltX.x * 7).toFixed(2)}deg) rotateX(${(-tiltY.x * 5 + (1 - q) * 30).toFixed(2)}deg) scale(${(Math.max(.012, s) * card.s.x * k).toFixed(4)})`;
+        card.node.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotateZ(${(card.r.x + (1 - q) * card.spin).toFixed(2)}deg) rotateY(${(card.ry.x + (1 - q) * 64 + tiltX.x * TILT.turn).toFixed(2)}deg) rotateX(${(-tiltY.x * TILT.nod + (1 - q) * 30).toFixed(2)}deg) scale(${(Math.max(.012, s) * card.s.x * k).toFixed(4)})`;
         card.node.style.filter = q < .985 ? `brightness(${(1 + 2.4 * (1 - q)).toFixed(2)})` : "";
       }
     };
@@ -241,7 +247,7 @@ export function HeroSwipe({ title, talk, start, onStart }: { title: string; /** 
       event.preventDefault();
       const front = cards.find(other => other.slot === 0)!;
       front.slot = card.slot; card.slot = 0;
-      for (const moved of [front, card]) for (const key of PLACE) moved[key].to = SLOTS[moved.slot][key];
+      seat(front); seat(card);
       if (calm) settle(); else wake();
     });
     cards.forEach((card, i) => card.node.addEventListener("click", onCard[i]));
@@ -260,12 +266,13 @@ export function HeroSwipe({ title, talk, start, onStart }: { title: string; /** 
 
     /* ── 시작 ── */
     measure();
+    for (const card of cards) card.x.x = card.x.to;
     governor = createGovernor(Math.min(window.devicePixelRatio || 1, 1.6, Math.sqrt(1_100_000 / (W * full))));
     resize();
     if (opened) { frame.dataset.swipe = "open"; cam.cy.x = cam.cy.to; since = 0; line.to = button.to = 1; if (calm) for (const card of cards) card.out.to = 1; }
     else { frame.dataset.swipe = "closed"; frame.addEventListener("wheel", onWheel, { passive: false }); window.addEventListener("keydown", onKey); window.addEventListener("scroll", onScroll, { passive: true }); }
-    /* 크기가 바뀌면 캔버스가 지워진다 — 같은 장면 안에서 바로 다시 그린다 */
-    const onSize = new ResizeObserver(() => { measure(); if (calm) settle(); else paint(); });
+    /* 크기가 바뀌면 캔버스가 지워진다 — 같은 장면 안에서 바로 다시 그리고, 쉬는 중이었어도 새 자리까지 움직인다 */
+    const onSize = new ResizeObserver(() => { measure(); if (calm) settle(); else { paint(); wake(); } });
     onSize.observe(stage); onSize.observe(second); onSize.observe(cta);
     onVisibility(); wake();
 
